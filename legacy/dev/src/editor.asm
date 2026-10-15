@@ -77,7 +77,8 @@ org 0
 %define NUMCOUNT -3356
 %define LCDPREV -5278
 %define LCDVALID -5280
-%define STACKSIZE 5282
+%define TRIMFOCUS -5282
+%define STACKSIZE 5284
 %define DMA 0xe75e
 
 jmp entry
@@ -240,9 +241,9 @@ wait_event:
  cmp al,'N'
  je pad_sound
  cmp al,'^'
- je sound_prev
+ je cursor_up
  cmp al,'!'
- je sound_next
+ je cursor_down
 
  or al,al
  jz wait_event
@@ -475,6 +476,39 @@ pad_sound:
  cmp al,[0xe40a]
  je redraw
  jmp change_sound_from_pad
+cursor_up:
+ cmp word [bp+PAGE],0
+ je .edit
+ cmp word [bp+PAGE],2
+ je tools_up
+ jmp sound_prev
+.edit:
+ cmp word [bp+FOCUS],2
+ jne wait_event
+ mov ax,[bp+TRIMFOCUS]
+ mov [bp+FOCUS],ax
+ jmp redraw
+cursor_down:
+ cmp word [bp+PAGE],0
+ je .edit
+ cmp word [bp+PAGE],2
+ je tools_down
+ jmp sound_next
+.edit:
+ mov ax,[bp+FOCUS]
+ cmp ax,2
+ jae wait_event
+ mov [bp+TRIMFOCUS],ax
+ jmp pitch_focus
+tools_up:
+
+ cmp word [bp+FOCUS],7
+ je wait_event
+ jmp level_focus
+tools_down:
+ cmp word [bp+FOCUS],7
+ jne wait_event
+ jmp pitch_focus
 sound_prev:
  cmp word [bp+PAGE],5
  je list_prev
@@ -2429,6 +2463,14 @@ draw:
  mov ax,si
  add al,'0'
  call character
+ cmp word [bp+FOCUS],2
+ jne .pitch_focus_done
+ mov bx,40
+ mov dx,43
+ mov cx,44
+ mov ax,9
+ call invert_rect
+.pitch_focus_done:
  cmp word [bp+PAGE],0
  je .main_pitch_done
  mov bx,96
@@ -2493,6 +2535,22 @@ draw:
  mov si,msg_zoomkeys
  jmp .keys
 .filter_done:
+ cmp word [bp+FOCUS],6
+ jne .level_focus_check
+ mov bx,142
+ mov dx,43
+ mov cx,24
+ mov ax,9
+ call invert_rect
+.level_focus_check:
+ cmp word [bp+FOCUS],7
+ jne .tools_focus_done
+ mov bx,40
+ mov dx,34
+ mov cx,44
+ mov ax,9
+ call invert_rect
+.tools_focus_done:
  mov si,msg_keys
  cmp word [bp+PAGE],2
  jne .keys
