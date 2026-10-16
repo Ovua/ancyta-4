@@ -151,9 +151,11 @@ section .primary start=0
 %define STACKSIZE 12288
 %define DMA 0xe75e
 
+push si
 xor si,si
 jmp entry
 times 8-($-$$) db 0
+push si
 mov si,1
 jmp entry
 times 16-($-$$) db 0
@@ -259,6 +261,7 @@ select_sound:
  mov al,[ss:bx+IDS]
  xor ah,ah
  mov [bp+SID],ax
+ call selected_sound_defaults
  mov cx,36
  mul cx
  add ax,0x4800
@@ -454,7 +457,7 @@ soft2:
  cmp word [bp+PAGE],13
  je trim_end
  cmp word [bp+PAGE],9
- je process_options
+ je wait_event
  cmp word [bp+PAGE],10
  je wait_event
  cmp word [bp+PAGE],12
@@ -468,7 +471,7 @@ soft2:
  cmp word [bp+REC],0
  je wait_event
  cmp word [bp+PAGE],1
- je chop_parameter
+ je wait_event
  cmp word [bp+PAGE],2
  je native_filter_page
  cmp word [bp+PAGE],3
@@ -2688,6 +2691,7 @@ leave_editor:
  mov ax,[bp+EXITKEY]
  mov sp,bp
  pop bp
+ pop si
  retf
 lcd_write:
  push ax
@@ -3635,7 +3639,7 @@ msg_tools db 'PITCH     FILTER    LEVEL     BACK      ',0
 msg_sens db 'SENS:',0
 msg_position db 'POSITION:',0
 msg_count db 'SLICES:',0
-msg_chopkeys db 'TYPE      PARAM     OK        BACK      ',0
+msg_chopkeys db 'TYPE                OK        BACK      ',0
 msg_confirm db 'ADD TO PADS BANK',0
 msg_original db 'ONLY CHOPS / ORIGINAL KEPT IN SOUNDS',0
 msg_silent db 'NO AUDIBLE ATTACKS',0
@@ -3902,5 +3906,14 @@ effects_entry_mode:
  mov word [bp+PTYPE],3
  mov ax,1
  call 0xfbb0:384
+.done:
+ ret
+
+selected_sound_defaults:
+ cmp word [bp+FXMODE],0
+ je .done
+ push ax
+ call process_defaults
+ pop ax
 .done:
  ret

@@ -3,216 +3,144 @@ jmp near live_event
 nop
 jmp near live_cleanup
 nop
-jmp near live_start
+jmp near live_event
 nop
-jmp near live_service
+jmp near live_event
 nop
-
 live_event:
-.loop:
- call 0xf100:56
- or al,al
- jnz .return
- call live_service_inner
- cmp word [bp+LSTATE],2
- je .loop
  xor ax,ax
-.return:
  retf
-live_service:
- pusha
- push es
- call live_service_inner
- pop es
- popa
- retf
-live_service_inner:
- cmp word [bp+LSTATE],2
- jne .return
- call 0xfbb0:480
- jc .ended
- mov [bp+LRAW],ax
- mov [bp+LRAW+2],dx
- sub ax,[bp+POUTBASE]
- sbb dx,[bp+POUTBASE+2]
-
- cmp dx,[bp+PFRAMES+2]
- jb .position
- ja .right_plane
- cmp ax,[bp+PFRAMES]
- jb .position
-.right_plane:
- sub ax,[bp+PFRAMES]
- sbb dx,[bp+PFRAMES+2]
-.position:
- mov [bp+LPOS],ax
- mov [bp+LPOS+2],dx
- mov bx,[bp+PDONE]
- mov cx,[bp+PDONE+2]
- cmp cx,[bp+PFRAMES+2]
- jne .lead
- cmp bx,[bp+PFRAMES]
- jae .return
-.lead:
- sub bx,ax
- sbb cx,dx
- js .underrun
- or cx,cx
- jnz .return
- cmp bx,256
- jbe .underrun
- cmp bx,4096
- jae .return
- call 0xf100:92
- ret
-.underrun:
- call 0xf100:88
- mov word [bp+ERR],-26
-.ended:
- mov ax,[bp+PDONE]
- mov dx,[bp+PDONE+2]
- cmp dx,[bp+PFRAMES+2]
- jne .incomplete
- cmp ax,[bp+PFRAMES]
- jae .finished
-.incomplete:
- mov word [bp+ERR],-26
-.finished:
- mov word [bp+LSTATE],0
- xor ax,ax
-.return:
- ret
-
 live_cleanup:
  call 0xf100:88
  mov word [bp+LSTATE],0
- cmp word [bp+LALLOC],0
- je .done
- push 1
- push 0
- push word [bp+LSID]
- call 0xd0c0:0x0b19
- add sp,6
- or ax,ax
- js .failed
- mov word [bp+LALLOC],0
- call 0xf100:80
-.done:
  xor ax,ax
- retf
-.failed:
- mov word [bp+ERR],-23
  retf
 
-live_start:
- cmp word [bp+ERR],-23
- jne .begin
- call 0xb99a:0x1004
- or ax,ax
- js .failed
-.begin:
- call 0xf100:88
- mov word [bp+LSTATE],0
- mov word [bp+ERR],0
- cmp word [bp+LALLOC],0
- jne .reset
- cmp word [0xa7ae],0
- jne .transport
- mov ax,[bp+EN]
- mov dx,[bp+EN+2]
- sub ax,[bp+ST]
- sbb dx,[bp+ST+2]
- add ax,1
- adc dx,0
- mov [bp+PFRAMES],ax
- mov [bp+PFRAMES+2],dx
- or dx,dx
- jnz .allocate
- cmp ax,441
- jb .short
-.allocate:
- call 0xf100:64
- or ax,ax
- js .failed
- mov [bp+LSID],ax
- mov word [bp+LALLOC],1
- mov word [bp+LSTATE],1
- mov word [bp+LDRY],1
- call .reset_position
- call 0xf100:60
+times 0x1040-($-$$) db 0xff
+jmp near cache_load
+nop
+jmp near cache_save
+nop
+jmp near allocation_done
+nop
 
-.initialize:
- call 0xf100:92
- call 0xf100:56
- cmp al,0x78
- je .cancel
- cmp al,0x75
- je .cancel
- cmp al,'A'
- jb .continue
- cmp al,'O'
- jbe .cancel
-.continue:
- mov ax,[bp+PDONE]
- mov dx,[bp+PDONE+2]
- cmp dx,[bp+PFRAMES+2]
- jb .initialize
- cmp ax,[bp+PFRAMES]
- jb .initialize
- cmp word [bp+PTYPE],1
- jne .reset
- call 0xf100:84
- mov word [bp+PBUSY],0
- or ax,ax
- js .scan_failed
-.reset:
- mov word [bp+LSTATE],1
- mov word [bp+LDRY],0
- call .reset_position
- mov word [bp+PSTATE_L],0
- mov word [bp+PSTATE_R],0
- mov word [bp+PFRACL],0
- mov word [bp+PFRACR],0
- mov word [bp+PENV],0
-.prefill:
- call 0xf100:92
- cmp word [bp+PDONE+2],0
- jne .play
- mov ax,[bp+PDONE]
- cmp ax,4096
- jae .play
- cmp word [bp+PFRAMES+2],0
- jne .prefill
- cmp ax,[bp+PFRAMES]
- jb .prefill
-.play:
- push word [bp+LSID]
- mov ax,1
- call 0xfbb0:400
- call 0xcfc6:0x0ce9
- add sp,2
- xor ax,ax
- call 0xfbb0:400
- mov word [bp+LSTATE],2
- xor ax,ax
- retf
-.reset_position:
- mov word [bp+PDONE],0
- mov word [bp+PDONE+2],0
- ret
-.transport:
- mov ax,-20
- jmp .failed
-.short:
- mov ax,-9
-.failed:
- mov [bp+ERR],ax
- xor ax,ax
- retf
-.scan_failed:
- mov ax,[bp+PCANCEL]
-.cancel:
+cache_ptr:
+ cmp ax,128
+ jae .bad
  push ax
- call 0xb99a:0x1004
+ call 0xfbb0:544
  pop ax
+ jc .bad
+ shl ax,4
+ add di,208
+ add di,ax
+ clc
+ ret
+.bad:
+ stc
+ ret
+
+cache_load:
+ pusha
+ push es
+ mov ax,[bp+SID]
+ call cache_ptr
+ jc .done
+ cmp word [bp+PTYPE],5
+ je .comp
+ cmp word [bp+PTYPE],4
+ je .sat
+ cmp word [bp+PTYPE],2
+ jne .done
+ test byte [es:di],4
+ jz .done
+ mov ax,[es:di+14]
+ mov [bp+PVAL],ax
+ mov [bp+SPRIOR],ax
+ mov si,[bp+SID]
+ shl si,1
+ mov [ss:bp+si+SPERCENT],ax
+ jmp .done
+.comp:
+ test byte [es:di],1
+ jz .done
+ mov ax,[es:di+2]
+ mov [bp+PVAL],ax
+ mov ax,[es:di+4]
+ mov [bp+PRATIO],ax
+ mov ax,[es:di+6]
+ mov [bp+PATTACK],ax
+ mov ax,[es:di+8]
+ mov [bp+PRELEASE],ax
+ jmp .done
+.sat:
+ test byte [es:di],2
+ jz .done
+ xor ax,ax
+ mov al,[es:di+10]
+ mov [bp+PVAL],ax
+ mov al,[es:di+11]
+ mov [bp+PMIX],ax
+ mov al,[es:di+12]
+ mov [bp+POUTPUT],ax
+.done:
+ pop es
+ popa
+ retf
+
+cache_save:
+ pusha
+ push es
+ mov ax,[bp+SID]
+ call cache_ptr
+ jc .done
+ cmp word [bp+PTYPE],5
+ je .comp
+ cmp word [bp+PTYPE],4
+ je .sat
+ cmp word [bp+PTYPE],2
+ jne .done
+ mov ax,[bp+PVAL]
+ mov [es:di+14],ax
+ or byte [es:di],4
+ jmp .done
+.comp:
+ mov ax,[bp+PVAL]
+ mov [es:di+2],ax
+ mov ax,[bp+PRATIO]
+ mov [es:di+4],ax
+ mov ax,[bp+PATTACK]
+ mov [es:di+6],ax
+ mov ax,[bp+PRELEASE]
+ mov [es:di+8],ax
+ or byte [es:di],1
+ jmp .done
+.sat:
+ mov ax,[bp+PVAL]
+ mov [es:di+10],al
+ mov ax,[bp+PMIX]
+ mov [es:di+11],al
+ mov ax,[bp+POUTPUT]
+ mov [es:di+12],al
+ or byte [es:di],2
+.done:
+ pop es
+ popa
+ retf
+
+allocation_done:
+ mov ax,[bp-2]
+ pushf
+ pusha
+ push es
+ call cache_ptr
+ jc .done
+ mov word [es:di],0
+.done:
+ pop es
+ popa
+ popf
+ pop di
+ pop si
+ leave
  retf

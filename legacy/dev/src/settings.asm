@@ -1,6 +1,6 @@
 application_entry:
  push bp
- sub sp,208
+ sub sp,2256
  mov bp,sp
  pusha
  push ds
@@ -9,7 +9,7 @@ application_entry:
  pop es
  mov di,bp
  xor ax,ax
- mov cx,104
+ mov cx,1128
  cld
  rep stosw
  mov byte [bp],0xea
@@ -43,7 +43,7 @@ application_entry:
  pop ds
  popa
  mov ax,[bp+12]
- lea sp,[bp+208]
+ lea sp,[bp+2256]
  pop bp
  retf
 application_int43:

@@ -213,6 +213,7 @@ effects_selection:
 effects_types db 3,5,4,2
 process_defaults:
  call 0xb99a:0x500
+ call 0xb99a:0x1040
  ret
 process_value_delta:
  or di,di
@@ -955,7 +956,7 @@ msg_proc_stop db 'STOP SEQUENCER TO PREPARE',0
 msg_stretch_limit db 'TOO MANY ATTACKS / TRIM SOUND',0
 msg_proc_cancelled db 'CANCELLED / ORIGINAL KEPT',0
 msg_proc_blank db 0
-msg_proc_keys db '          OPTIONS             BACK      ',0
+msg_proc_keys db '                              BACK      ',0
 msg_proc_optionkeys db 'PLAY/STP                      BACK      ',0
 msg_proc_busykeys db '                              CANCEL    ',0
 msg_edit_title db 'EDIT SOUND / ACTIONS',0
@@ -977,6 +978,7 @@ process_render_done:
  call process_replace
  or ax,ax
  js .commit_failed
+ call 0xb99a:0x1044
  mov word [bp+PEDIT],0
  mov ax,[bp+PCOMMIT]
  mov word [bp+PCOMMIT],0
@@ -1021,9 +1023,6 @@ process_pad_switch:
  mov [0xd6ad],al
  call 0xb99a:0x300
  jc redraw
- push ax
- call process_defaults
- pop ax
  mov word [bp+PEDIT],0
  mov word [bp+PADAUTOPLAY],1
  mov word [bp+NMARK],0

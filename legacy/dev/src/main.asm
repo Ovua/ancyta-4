@@ -92,6 +92,10 @@ jmp filter_context_mode
 times 528-($-$$) db 0x90
 jmp preview_filter_init
 
+times 544-($-$$) db 0x90
+call group_context
+retf
+
 entry:
  push bp
  sub sp,SIZE
