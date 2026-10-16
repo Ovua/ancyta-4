@@ -1,4 +1,20 @@
 help_key:
+
+ cmp byte [bp-1],'D'
+ je .pad_audio_only
+ cmp byte [bp-1],'N'
+ jne .panel
+.pad_audio_only:
+ test word [bp+6],0x80
+ jz .ignore_pad
+ xor ax,ax
+ mov al,[bp-1]
+ mov si,ax
+ jmp 0xb060:0x06e2
+.ignore_pad:
+ xor si,si
+ jmp 0xb060:0x06ad
+.panel:
  pushf
  pusha
  push ds

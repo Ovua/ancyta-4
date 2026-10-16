@@ -48,7 +48,7 @@ lazy_play:
 lazy_mark:
  cmp word [bp+NMARK],16
  jae wait_event
- call 0xfbb0:448
+ call 0xfbb0:480
  jc wait_event
  sub ax,[bp+BASE]
  sbb dx,[bp+BASE+2]
@@ -88,60 +88,26 @@ lazy_mark:
  mov ax,[bp+NMARK]
  mov [bp+SEL],ax
  jmp redraw
-draw_lazy:
- mov bx,3
- mov dx,2
- mov si,msg_more_title
- cmp word [bp+PAGE],14
- je .title
- mov si,msg_lazy_title
-.title:
- call text
- mov dx,11
- call horizontal_rule
- mov dx,16
- mov si,msg_more_bpm
- cmp word [bp+PAGE],14
- je .first
- mov si,msg_lazy_play
-.first:
- call text
- mov dx,27
- mov si,msg_more_lazy
- cmp word [bp+PAGE],14
- je .second
- mov si,msg_lazy_mark
-.second:
- call text
- mov dx,39
- mov si,msg_lazy_count
- cmp word [bp+PAGE],15
- jne .footer
- call text
- mov ax,[bp+NMARK]
- xor dx,dx
- mov bx,66
- mov di,39
- call number
- mov bx,96
- mov dx,39
- mov si,msg_lazy_limit
- call text
-.footer:
- mov si,msg_more_keys
- cmp word [bp+PAGE],14
- je .keys
- mov si,msg_lazy_keys
-.keys:
- call softkeys
- ret
-msg_more_title db 'CHOP / MORE MODES',0
-msg_more_bpm db 'F1 BPM / TEMPO AND BEAT DIVISION',0
-msg_more_lazy db 'F2 LAZY / TAP CUTS WHILE LISTENING',0
-msg_more_keys db 'BPM       LAZY                BACK      ',0
-msg_lazy_title db 'LAZY CHOP / PADS ADD CUTS',0
-msg_lazy_play db 'F2 PLAY / STOP THE SOURCE',0
-msg_lazy_mark db 'TAP PAD OR F3 AT EACH CUT',0
-msg_lazy_count db 'REGIONS:',0
-msg_lazy_limit db '/ 16  THEN REVIEW',0
+
+lazy_pad:
+ jmp lazy_mark
+chop_numeric:
+ cmp al,'1'
+ je manual_mode
+ cmp al,'2'
+ je auto_chop
+ cmp al,'3'
+ je lazy_mode
+ cmp al,'4'
+ je bpm_mode
+ jmp wait_event
 msg_lazy_keys db 'BACK      PLAY/STP  MARK      REVIEW    ',0
+
+draw_lazy_status:
+ call draw_slice_header
+ mov bx,3
+ mov dx,45
+ mov si,msg_lazy_tap
+ call text
+ ret
+msg_lazy_tap db 'PAD: PLAY / ENTER: CUT',0

@@ -211,6 +211,7 @@ batch_draw:
  call pa_at
  mov si,batch_keys
  call pa_text
+ call 0xfbb0:464
  ret
 batch_title db 'GROUP ASSIGN / COPY PAD PARAMETERS',0
 batch_source db 'SOURCE NOTE: ',0

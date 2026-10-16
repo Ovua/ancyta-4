@@ -81,6 +81,16 @@ times 432-($-$$) db 0x90
 jmp preview_active
 times 448-($-$$) db 0x90
 jmp preview_position
+times 464-($-$$) db 0x90
+jmp native_page
+times 480-($-$$) db 0x90
+jmp preview_position_live
+times 496-($-$$) db 0x90
+jmp custom_page_mode
+times 512-($-$$) db 0x90
+jmp filter_context_mode
+times 528-($-$$) db 0x90
+jmp preview_filter_init
 
 entry:
  push bp
@@ -187,10 +197,16 @@ lcd_gate:
  pushf
  pusha
  push es
+ call settings_context
+ jc .main
+ cmp byte [es:di+200],1
+ je .suppressed
+.main:
  call context
  jc .native
  cmp word [es:di+ACTIVE],0
  je .native
+.suppressed:
  pop es
  popa
  popf
@@ -827,3 +843,85 @@ msg_live_od: db "LIVE OD:ON",0
 %include 'track_mute.asm'
 
 %include "groups.asm"
+
+%include "native_page.asm"
+
+custom_page_mode:
+ push dx
+ push es
+ push di
+ mov dx,ax
+ call settings_context
+ jc .done
+ mov [es:di+200],dl
+.done:
+ pop di
+ pop es
+ pop dx
+ retf
+
+filter_context_mode:
+ push dx
+ push es
+ push di
+ mov dx,ax
+ call settings_context
+ jc .absent
+ cmp dx,2
+ je .read
+ mov [es:di+201],dl
+.read:
+ xor ax,ax
+ mov al,[es:di+201]
+ jmp .done
+.absent:
+ xor ax,ax
+.done:
+ pop di
+ pop es
+ pop dx
+ retf
+
+preview_filter_init:
+ push bp
+ mov bp,sp
+ push word [bp+8]
+ push word [bp+6]
+ call 0xcf55:0x01d9
+ add sp,4
+ pushf
+ pusha
+ push ds
+ push es
+ call group_context
+ jc .done
+ cmp byte [es:di+192],1
+ jne .done
+ xor ax,ax
+ mov al,[es:di+202]
+ cmp ax,35
+ jb .done
+ cmp ax,98
+ ja .done
+ mov cx,24
+ mul cx
+ les si,[0xe5f9]
+ add si,ax
+ add si,0xfcf6
+ lds di,[ss:bp+6]
+ mov bx,14
+ mov cx,5
+.copy:
+ mov al,[es:bx+si]
+ mov [bx+di],al
+ inc bx
+ loop .copy
+ mov al,[es:si+22]
+ mov [di+22],al
+.done:
+ pop es
+ pop ds
+ popa
+ popf
+ pop bp
+ retf

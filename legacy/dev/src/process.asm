@@ -1,116 +1,243 @@
+process_navigation:
+ cmp al,'D'
+ je process_pad
+ cmp al,13
+ je .enter
+ cmp al,'^'
+ je .up
+ cmp al,'!'
+ je .down
+ cmp al,'<'
+ je .left
+ cmp al,'>'
+ je .right
+ jmp process_navigation_done
+.enter:
+ cmp word [bp+PAGE],9
+ je process_options
+ jmp wait_event
+.up:
+ mov word [bp+NUMCOUNT],0
+ mov di,-1
+ jmp .vertical
+.down:
+ mov word [bp+NUMCOUNT],0
+ mov di,1
+.vertical:
+ cmp word [bp+PAGE],9
+ je process_select_delta
+ call parameter_table
+ mov ax,[bp+PAUX]
+ add ax,di
+ cmp ax,0
+ jl wait_event
+ cmp ax,cx
+ jae wait_event
+ mov [bp+PAUX],ax
+ jmp redraw
+.left:
+ mov word [bp+NUMCOUNT],0
+ mov di,-1
+ jmp .horizontal
+.right:
+ mov word [bp+NUMCOUNT],0
+ mov di,1
+.horizontal:
+ cmp word [bp+PAGE],10
+ je process_wheel_delta
+ cmp di,1
+ je process_options
+ jmp process_back
 process_back:
+ cmp word [bp+FXMODE],0
+ je .editor
+ mov word [bp+EXITKEY],0
+ jmp leave_editor
+.editor:
+ call 0xb99a:0x1004
+ or ax,ax
+ js redraw
+ xor ax,ax
+ call 0xfbb0:384
  call stop_preview
  mov word [bp+PAGE],0
  jmp redraw
 process_menu:
+ cmp word [bp+FXMODE],0
+ jne .effects
+ jmp process_back
+.effects:
+ call 0xb99a:0x1004
+ or ax,ax
+ js redraw
+ mov ax,1
+ call 0xfbb0:384
  cmp word [bp+REC],0
  je wait_event
  call stop_preview
+ cmp word [bp+PTYPE],6
+ jne .menu
+ mov word [bp+PTYPE],3
+ call process_defaults
+.menu:
  mov word [bp+PAGE],9
  jmp redraw
 process_options:
+ cmp word [bp+PTYPE],2
+ jne .ready
+ call 0xb99a:0x700
+ mov [bp+PVAL],ax
+.ready:
+ cmp word [bp+PTYPE],3
+ je native_filter_page
  mov word [bp+PAGE],10
  mov word [bp+PAUX],0
  jmp redraw
-process_parameter:
- xor word [bp+PAUX],1
+process_options_back:
+ cmp word [bp+PEDIT],0
+ je .unchanged
+ mov word [bp+PCOMMIT],1
+ cmp word [bp+PTYPE],3
+ jne .apply
+ mov word [bp+PCOMMIT],4
+.apply:
+ cmp word [bp+POUT],-1
+ je process_render
+ cmp word [bp+PDIRTY],0
+ jne process_render
+ jmp process_render_done
+.unchanged:
+ cmp word [bp+PTYPE],3
+ je native_filter_page
+ cmp word [bp+PTYPE],6
+ je trim_page
+ jmp process_menu
+process_number:
+ cmp word [bp+PTYPE],6
+ je wait_event
+ cmp word [bp+NUMCOUNT],5
+ jae wait_event
+ sub al,'0'
+ xor ah,ah
+ mov bx,ax
+ mov ax,[bp+NUMVALUE]
+ cmp word [bp+NUMCOUNT],0
+ jne .append
+ xor ax,ax
+ mov word [bp+NUMSIGN],0
+.append:
+ mov cx,10
+ mul cx
+ or dx,dx
+ jnz .overflow
+ add ax,bx
+ jc .overflow
+ mov [bp+NUMVALUE],ax
+ inc word [bp+NUMCOUNT]
  jmp redraw
+.overflow:
+ jmp wait_event
+process_commit_number:
+ cmp word [bp+NUMCOUNT],0
+ je wait_event
+ mov word [bp+NUMCOUNT],0
+ call selected_parameter
+ mov ax,[bp+NUMVALUE]
+ cmp ax,32767
+ jbe .range
+ mov ax,32767
+.range:
+ cmp word [bp+PTYPE],3
+ jne .threshold
+ xor dx,dx
+ mov cx,100
+ div cx
+.threshold:
+ cmp word [bp+PTYPE],5
+ jne .delta
+ cmp word [bp+PAUX],0
+ jne .delta
+ cmp ax,20
+ jbe .threshold_range
+ mov ax,20
+.threshold_range:
+ cmp word [bp+NUMSIGN],0
+ je .positive
+ neg ax
+.positive:
+ add ax,20
+.delta:
+ mov di,ax
+ sub di,[ss:bp+si]
+ jmp process_value_delta
+process_wheel_delta:
+ mov ax,[0xd69a]
+ cmp ax,1
+ jae .ticks
+ mov ax,1
+.ticks:
+ cmp ax,240
+ jbe .bounded
+ mov ax,240
+.bounded:
+ imul di
+ mov di,ax
+ jmp process_value_delta
 process_numeric:
  cmp al,'1'
  jb wait_event
- cmp al,'5'
+ cmp al,'4'
  ja wait_event
- sub al,'0'
+ sub al,'1'
+ xor ah,ah
+ mov [bp+FXINDEX],ax
+ call effects_selection
+ jmp process_options
+process_select_delta:
+ mov ax,[bp+FXINDEX]
+ add ax,di
+ cmp ax,0
+ jl wait_event
+ cmp ax,3
+ jg wait_event
+ mov [bp+FXINDEX],ax
+ call effects_selection
+ jmp redraw
+effects_selection:
+ mov bx,[bp+FXINDEX]
+ mov al,[cs:bx+effects_types]
  xor ah,ah
  mov [bp+PTYPE],ax
  call process_defaults
- jmp process_options
-process_select_delta:
- mov ax,[bp+PTYPE]
- add ax,di
- cmp ax,1
- jl wait_event
- cmp ax,5
- jg wait_event
- mov [bp+PTYPE],ax
- call process_defaults
- jmp redraw
+ ret
+effects_types db 3,5,4,2
 process_defaults:
- mov word [bp+PDIRTY],1
- mov word [bp+ERR],0
- mov word [bp+PAB],0
- mov word [bp+PAUX],0
- mov ax,[bp+PTYPE]
- mov word [bp+PVAL],0
- cmp ax,1
- je .done
- mov word [bp+PVAL],100
- cmp ax,2
- je .done
- mov word [bp+PVAL],50
- cmp ax,3
- je .done
- mov word [bp+PVAL],2
- cmp ax,4
- je .done
- mov word [bp+PVAL],6
-.done:
+ call 0xb99a:0x500
  ret
 process_value_delta:
- mov ax,[bp+PVAL]
+ or di,di
+ jz redraw
+ call selected_parameter
+ mov ax,[ss:bp+si]
  add ax,di
- xor bx,bx
- mov cx,12
- cmp word [bp+PTYPE],1
- jne .stretch
- mov bx,-12
- jmp .bound
-.stretch:
- cmp word [bp+PTYPE],2
- jne .filter
- mov bx,50
- mov cx,200
- jmp .bound
-.filter:
- cmp word [bp+PTYPE],3
- jne .sat
- mov bx,1
- mov cx,160
- jmp .bound
-.sat:
- cmp word [bp+PTYPE],4
- jne .comp
- mov bx,1
- mov cx,16
- jmp .bound
-.comp:
- mov bx,1
- mov cx,16
-.bound:
- cmp ax,bx
+ cmp ax,[cs:bx+4]
  jge .high
- mov ax,bx
+ mov ax,[cs:bx+4]
 .high:
- cmp ax,cx
+ cmp ax,[cs:bx+6]
  jle .save
- mov ax,cx
+ mov ax,[cs:bx+6]
 .save:
- mov [bp+PVAL],ax
+ mov [ss:bp+si],ax
+ mov word [bp+PEDIT],1
  mov word [bp+PDIRTY],1
  mov word [bp+ERR],0
- jmp redraw
+ jmp live_value_redraw
 process_ab:
  call stop_preview
- mov ax,[bp+SID]
- cmp word [bp+POUT],-1
- je .play
- cmp word [bp+PDIRTY],0
- jne .play
- xor word [bp+PAB],1
- cmp word [bp+PAB],0
- je .play
  mov ax,[bp+POUT]
-.play:
+ cmp ax,-1
+ je redraw
  push ax
  mov ax,1
  call 0xfbb0:400
@@ -121,12 +248,26 @@ process_ab:
  jmp redraw
 
 process_render:
+ call 0xb99a:0x1004
+ or ax,ax
+ js redraw
+ cmp word [bp+POUT],-1
+ je .no_output
+ push 1
+ push 0
+ push word [bp+POUT]
+ call 0xd0c0:0x0b19
+ add sp,6
+ or ax,ax
+ js .cleanup_failed
+ mov word [bp+POUT],-1
+.no_output:
  mov word [bp+PAGE],10
  mov word [bp+ERR],0
  cmp word [0xa7ae],0
  jne .transport_busy
- cmp word [bp+PTYPE],3
- jb .extended
+ cmp word [bp+PTYPE],2
+ je .extended
  call stop_preview
  call 0xd0c0:0x084d
  or ax,ax
@@ -139,6 +280,17 @@ process_render:
  adc dx,0
  mov [bp+PFRAMES],ax
  mov [bp+PFRAMES+2],dx
+ or dx,dx
+ jnz .length_ok
+ cmp ax,441
+ jb .short_zone
+.length_ok:
+ cmp word [bp+PTYPE],1
+ jne .allocate_output
+ call normalize_scan
+ or ax,ax
+ js .scan_failed
+.allocate_output:
  call process_allocate
  or ax,ax
  js .allocation_failed
@@ -147,79 +299,18 @@ process_render:
  mov word [bp+PDONE+2],0
  mov word [bp+PSTATE_L],0
  mov word [bp+PSTATE_R],0
+ mov word [bp+PFRACL],0
+ mov word [bp+PFRACR],0
  mov word [bp+PENV],0
  mov word [bp+PBUSY],1
  mov word [bp+PCANCEL],0
  mov word [bp+PAGE],10
- mov ax,[bp+PVAL]
- dec ax
- shl ax,1
- mov si,ax
- mov ax,[cs:si+filter_coefficients]
- mov [bp+PCOEF],ax
- cmp word [bp+PTYPE],5
+ mov word [bp+LDRY],0
+ cmp word [bp+PTYPE],6
  jne .chunk
- mov ax,[bp+PVAL]
- dec ax
- shl ax,1
- mov si,ax
- mov ax,[cs:si+compressor_thresholds]
- mov [bp+PCOEF],ax
+ mov word [bp+LDRY],1
 .chunk:
- mov ax,[bp+PFRAMES]
- mov dx,[bp+PFRAMES+2]
- sub ax,[bp+PDONE]
- sbb dx,[bp+PDONE+2]
- or dx,dx
- jnz .full_chunk
- cmp ax,256
- jbe .count
-.full_chunk:
- mov ax,256
-.count:
- mov [bp+PCOUNT],ax
- mov si,PLBUF
- xor di,di
- call process_read
- cmp word [bp+STEREO],0
- je .mono
- mov si,PRBUF
- mov di,1
- call process_read
-.mono:
- xor si,si
- mov cx,[bp+PCOUNT]
-.sample:
- cmp word [bp+PTYPE],5
- je .compress
- mov ax,[ss:bp+si+PLBUF]
- mov di,PSTATE_L
- call process_sample
- mov [ss:bp+si+PLBUF],ax
- cmp word [bp+STEREO],0
- je .sample_done
- mov ax,[ss:bp+si+PRBUF]
- mov di,PSTATE_R
- call process_sample
- mov [ss:bp+si+PRBUF],ax
- jmp .sample_done
-.compress:
- call process_compressor
-.sample_done:
- add si,2
- loop .sample
- mov si,PLBUF
- xor di,di
- call process_write
- cmp word [bp+STEREO],0
- je .written
- mov si,PRBUF
- mov di,1
- call process_write
-.written:
- mov ax,[bp+PCOUNT]
- add [bp+PDONE],ax
- adc word [bp+PDONE+2],0
+ call live_chunk
 
  call process_poll
  cmp al,0x75
@@ -247,7 +338,7 @@ process_render:
  mov word [bp+PDIRTY],0
  mov word [bp+PAB],0
  call process_refresh
- jmp redraw
+ jmp process_render_done
 .cancel:
  push 1
  push 0
@@ -259,12 +350,14 @@ process_render:
  mov word [bp+POUT],-1
  mov word [bp+PBUSY],0
  mov word [bp+ERR],-22
+ mov word [bp+PEDIT],0
  call load_record
  call process_refresh
  cmp word [bp+PCANCEL],0
  je redraw
  mov ax,[bp+PCANCEL]
  mov [bp+EXITKEY],ax
+ mov word [bp+PEDIT],0
  jmp leave_editor
  .cleanup_failed:
  mov word [bp+PBUSY],0
@@ -277,12 +370,25 @@ process_render:
 .slots_full:
  mov word [bp+ERR],-3
  jmp redraw
+.short_zone:
+ mov word [bp+ERR],-9
+ jmp redraw
+.scan_failed:
+ mov word [bp+PBUSY],0
+ mov [bp+ERR],ax
+ cmp word [bp+PCANCEL],0
+ je redraw
+ mov ax,[bp+PCANCEL]
+ mov [bp+EXITKEY],ax
+ mov word [bp+PEDIT],0
+ jmp leave_editor
 .allocation_failed:
+ mov word [bp+PBUSY],0
  mov [bp+ERR],ax
  jmp redraw
 .extended:
 
- jmp process_time_pitch
+ jmp process_time_stretch
 
 process_poll:
  xor ax,ax
@@ -316,6 +422,10 @@ process_allocate:
  jb .name
  mov byte [bp+NAME+10],'_'
  mov byte [bp+NAME+11],'P'
+ cmp word [bp+PTYPE],6
+ jne .suffix_ready
+ mov byte [bp+NAME+11],'Z'
+.suffix_ready:
  mov byte [bp+NAME+16],0
  mov word [bp+SERIAL],1
 .unique:
@@ -429,22 +539,83 @@ process_sample:
  push bx
  push cx
  push dx
+ call process_sample_inner
+ pop dx
+ pop cx
+ pop bx
+ ret
+process_sample_inner:
+ cmp word [bp+PTYPE],1
+ je .normalize
  cmp word [bp+PTYPE],3
  jne .saturate
+.filter:
+ push ax
+ sub ax,[ss:bp+di]
+ jo .wide_delta
  imul word [bp+PCOEF]
- mov [bp+PTEMP],ax
- mov [bp+PTEMP+2],dx
- mov ax,32767
- sub ax,[bp+PCOEF]
- imul word [ss:bp+di]
- add ax,[bp+PTEMP]
- adc dx,[bp+PTEMP+2]
- mov cx,15
-.filter_shift:
- sar dx,1
- rcr ax,1
- loop .filter_shift
+ jmp .delta_product
+.wide_delta:
+
+ imul word [bp+PCOEF]
+ pop bx
+ push bx
+ test bx,0x8000
+ jnz .negative_delta
+ add dx,[bp+PCOEF]
+ jmp .delta_product
+.negative_delta:
+ sub dx,[bp+PCOEF]
+.delta_product:
+ mov cx,[ss:bp+di-106]
+ add ax,cx
+ adc dx,0
+ mov cx,ax
+ and cx,32767
+ mov [ss:bp+di-106],cx
+ shl ax,1
+ rcl dx,1
+ mov ax,dx
+ add ax,[ss:bp+di]
  mov [ss:bp+di],ax
+ pop bx
+ cmp word [bp+PFILTER],0
+ je .done
+ mov cx,ax
+ mov ax,bx
+ cwd
+ sar cx,15
+ sub ax,[ss:bp+di]
+ sbb dx,cx
+ cmp dx,0
+ jl .hp_negative
+ jg .hp_positive_clip
+ cmp ax,32767
+ jbe .done
+.hp_positive_clip:
+ mov ax,32767
+ jmp .done
+.hp_negative:
+ cmp dx,-1
+ jl .hp_negative_clip
+ cmp ax,0x8000
+ jae .done
+.hp_negative_clip:
+ mov ax,0x8000
+ jmp .done
+.normalize:
+ cmp word [bp+PNORMPEAK],0
+ je .done
+ mov bx,ax
+ test ax,0x8000
+ jz .absolute
+ neg ax
+.absolute:
+ mul word [bp+PNORMTARGET]
+ div word [bp+PNORMPEAK]
+ test bx,0x8000
+ jz .done
+ neg ax
  jmp .done
 .saturate:
  imul word [bp+PVAL]
@@ -466,21 +637,17 @@ process_sample:
 .shape:
  mov bx,ax
  imul ax
- mov cx,15
-.square:
- shr dx,1
- rcr ax,1
- loop .square
+ shl ax,1
+ rcl dx,1
+ mov ax,dx
  cmp ax,32767
  jbe .square_ok
  mov ax,32767
 .square_ok:
  imul bx
- mov cx,15
-.cube:
- sar dx,1
- rcr ax,1
- loop .cube
+ shl ax,1
+ rcl dx,1
+ mov ax,dx
  mov cx,ax
  mov ax,bx
  cwd
@@ -511,15 +678,9 @@ process_sample:
  jae .done
  mov ax,-32768
 .done:
- pop dx
- pop cx
- pop bx
  ret
 
-process_compressor:
- push cx
- push dx
- push bx
+process_compressor_inner:
  mov ax,[ss:bp+si+PLBUF]
  test ax,0x8000
  jz .left_abs
@@ -539,118 +700,108 @@ process_compressor:
 .peak:
  mov ax,bx
  sub ax,[bp+PENV]
- mov cx,736
+ mov cx,[bp+PATTCOEF]
  jnc .attack
  neg ax
- mov cx,7
+ mov cx,[bp+PRELCOEF]
  mul cx
- mov cx,15
-.release_shift:
- shr dx,1
- rcr ax,1
- loop .release_shift
- or ax,ax
- jnz .release_nonzero
- inc ax
-.release_nonzero:
+ add ax,[bp+PFRACL]
+ adc dx,0
+ mov [bp+PFRACL],ax
+ mov ax,dx
  sub [bp+PENV],ax
  jmp .gain
 .attack:
  or ax,ax
  jz .gain
  mul cx
- mov cx,15
-.attack_shift:
- shr dx,1
- rcr ax,1
- loop .attack_shift
- or ax,ax
- jnz .attack_nonzero
- inc ax
-.attack_nonzero:
+ add ax,[bp+PFRACL]
+ adc dx,0
+ mov [bp+PFRACL],ax
+ mov ax,dx
  add [bp+PENV],ax
 .gain:
+ cmp word [bp+PRATIO],1
+ je .done
  mov ax,[bp+PENV]
  cmp ax,[bp+PCOEF]
- jbe .unity
+ jbe .done
  sub ax,[bp+PCOEF]
- shr ax,2
+ xor dx,dx
+ div word [bp+PRATIO]
  add ax,[bp+PCOEF]
  mov bx,32767
  mul bx
  div word [bp+PENV]
  jmp .apply
-.unity:
- mov ax,32767
 .apply:
  mov [bp+PGAIN],ax
  mov ax,[ss:bp+si+PLBUF]
  imul word [bp+PGAIN]
- mov cx,15
-.left:
- sar dx,1
- rcr ax,1
- loop .left
+ shl ax,1
+ rcl dx,1
+ mov ax,dx
  mov [ss:bp+si+PLBUF],ax
  cmp word [bp+STEREO],0
  je .done
  mov ax,[ss:bp+si+PRBUF]
  imul word [bp+PGAIN]
- mov cx,15
-.right:
- sar dx,1
- rcr ax,1
- loop .right
+ shl ax,1
+ rcl dx,1
+ mov ax,dx
  mov [ss:bp+si+PRBUF],ax
 .done:
- pop bx
- pop dx
- pop cx
  ret
 process_refresh:
- call 0xd0c0:0x086f
- push 0
- push ss
- lea ax,[bp+NAMES]
- push ax
- push ss
- lea ax,[bp+IDS]
- push ax
- call 0xb99a:0x27f2
- add sp,10
- mov [bp+NS],ax
- xor si,si
-.find:
- cmp si,ax
- jae .done
- xor bx,bx
- mov bl,[ss:bp+si+IDS]
- cmp bx,[bp+SID]
- je .index
- inc si
- jmp .find
-.index:
- mov [0xe40a],si
-.done:
+ call 0xb99a:0x680
  ret
 
-process_time_pitch:
- mov word [bp+ERR],-21
- jmp redraw
+process_time_stretch:
+ call 0xb99a:0x0800
+ mov [bp+ERR],ax
+ push ax
+ call process_refresh
+ pop ax
+ or ax,ax
+ js .error
+ mov word [bp+PDIRTY],0
+ mov word [bp+PAB],0
+.error:
+ cmp word [bp+PCANCEL],0
+ je process_render_done
+ mov ax,[bp+PCANCEL]
+ mov [bp+EXITKEY],ax
+ mov word [bp+PEDIT],0
+ jmp leave_editor
+
+copy_zone_options:
+ cmp word [bp+REC],0
+ je wait_event
+ call stop_preview
+ mov word [bp+PTYPE],6
+ mov word [bp+PVAL],1
+ mov word [bp+PDIRTY],1
+ mov word [bp+PAB],0
+ mov word [bp+ERR],0
+ jmp process_options
 
 draw_process:
  mov bx,3
  mov dx,2
  mov si,msg_process_title
+ cmp word [bp+PTYPE],6
+ jne .title
+ mov si,msg_copy_title
+.title:
+ cmp word [bp+PAGE],10
+ jne .title_ready
+ mov si,[bp+PTYPE]
+ dec si
+ shl si,1
+ mov si,[cs:si+process_names]
+.title_ready:
  call text
- mov bx,186
- mov dx,2
- mov si,msg_proc_label_a
- cmp word [bp+PAB],0
- je .ab_label
- mov si,msg_proc_label_b
-.ab_label:
- call text
+ call effects_sound_name
  mov dx,11
  call horizontal_rule
  cmp word [bp+PAGE],10
@@ -660,7 +811,7 @@ draw_process:
  mov si,di
  dec si
  shl si,1
- mov si,[cs:si+process_names]
+ mov si,[cs:si+effects_names]
  mov ax,di
  dec ax
  shl ax,3
@@ -668,7 +819,9 @@ draw_process:
  mov dx,ax
  mov bx,3
  call text
- cmp di,[bp+PTYPE]
+ mov ax,[bp+FXINDEX]
+ inc ax
+ cmp di,ax
  jne .next
  dec dx
  mov cx,232
@@ -676,74 +829,28 @@ draw_process:
  call invert_rect
 .next:
  inc di
- cmp di,5
+ cmp di,4
  jbe .item
  jmp .footer
 .options:
- mov si,[bp+PTYPE]
- dec si
- shl si,1
- mov si,[cs:si+process_names]
- mov bx,3
- mov dx,15
- call text
+ cmp word [bp+ERR],0
+ jne .hint_row
+ cmp word [bp+PBUSY],0
+ jne .hint_row
+ cmp word [bp+PTYPE],6
+ jne .parameters
  mov bx,3
  mov dx,26
- mov si,[bp+PTYPE]
- dec si
- shl si,1
- mov si,[cs:si+process_param_names]
+ mov si,msg_copy_exact
  call text
- mov ax,[bp+PVAL]
- cmp word [bp+PTYPE],3
- jne .no_hz
- mov cx,100
- mul cx
- jmp .value
-.no_hz:
- cmp word [bp+PTYPE],5
- jne .not_threshold
- mov cx,3
- mul cx
- neg ax
-.not_threshold:
- xor dx,dx
-.value:
- mov bx,120
- mov di,26
- test ax,0x8000
- jz .number
- push ax
- mov ax,'-'
+ jmp .footer
+.parameters:
+ call draw_parameters
+ jmp .footer
+.hint_row:
+ mov bx,3
  mov dx,26
- call character
- pop ax
- neg ax
- add bx,6
-.number:
- call number
- mov bx,119
- mov dx,25
- mov cx,50
- mov ax,9
- call invert_rect
- mov bx,3
- mov dx,36
- mov si,msg_proc_new
- cmp word [bp+PAB],0
- je .status
- mov si,msg_proc_b
-.status:
- call text
- mov bx,3
- mov dx,46
- mov si,msg_proc_original
- cmp word [bp+PDIRTY],0
- jne .not_rendered
- cmp word [bp+POUT],-1
- je .not_rendered
- mov si,msg_proc_ready
-.not_rendered:
+ mov si,msg_proc_blank
  cmp word [bp+PBUSY],0
  je .error
  mov si,msg_proc_busy
@@ -757,7 +864,6 @@ draw_process:
 .not_playing:
  cmp word [bp+ERR],-21
  jne .not_extended
- mov si,msg_proc_pending
 .not_extended:
  cmp word [bp+ERR],-22
  jne .hint
@@ -767,12 +873,32 @@ draw_process:
  jne .hint_ready
  mov si,msg_rollbackfailed
 .hint_ready:
+ cmp word [bp+ERR],-9
+ jne .hint_draw
+ mov si,msg_shortzone
+.hint_draw:
+ cmp word [bp+ERR],-25
+ jne .hint_final
+ mov si,msg_stretch_limit
+.hint_final:
+ cmp word [bp+ERR],-26
+ jne .not_underrun
+ mov si,msg_live_underrun
+.not_underrun:
+ cmp word [bp+NUMCOUNT],0
+ je .hint_text
+ mov si,msg_enterconfirm
+.hint_text:
  call text
 .footer:
  mov si,msg_proc_keys
  cmp word [bp+PAGE],9
  je .keys
  mov si,msg_proc_optionkeys
+ cmp word [bp+PTYPE],6
+ jne .busy_keys
+ mov si,msg_copy_keys
+.busy_keys:
  cmp word [bp+PBUSY],0
  je .keys
  mov si,msg_proc_busykeys
@@ -793,42 +919,149 @@ draw_edit_menu:
  mov dx,27
  mov si,msg_edit_sounds
  call text
- mov dx,38
- mov si,msg_edit_tools
- call text
  mov si,msg_edit_keys
  call softkeys
  ret
-msg_process_title db 'PROCESS SOUND / OFFLINE',0
-process_names dw msg_proc_pitch,msg_proc_stretch,msg_proc_filter,msg_proc_sat,msg_proc_comp
-msg_proc_pitch db '1 PITCH / KEEP LENGTH',0
-msg_proc_stretch db '2 TIME STRETCH / KEEP PITCH',0
-msg_proc_filter db '3 FILTER / LOW PASS',0
-msg_proc_sat db '4 SATURATOR',0
-msg_proc_comp db '5 COMPRESSOR / LINKED STEREO',0
-process_param_names dw msg_param_pitch,msg_param_time,msg_param_filter,msg_param_sat,msg_param_comp
-msg_param_pitch db 'SEMITONES:',0
-msg_param_time db 'LENGTH %:',0
+msg_process_title db 'PROGRAM / EFFECTS',0
+effects_names dw effect_lpf,effect_comp,effect_sat,effect_stretch
+effect_lpf db '1.LPF',0
+effect_comp db '2.COMPRESSOR',0
+effect_sat db '3.SATURATOR',0
+effect_stretch db '4.TIME STRETCH',0
+process_names dw msg_proc_normalize,msg_proc_stretch,msg_proc_filter,msg_proc_sat,msg_proc_comp,msg_copy_zone
+msg_copy_title db 'EDIT SOUND / COPY ZONE',0
+msg_copy_zone db 'COPY SELECTED START - END',0
+msg_copy_exact db 'EXACT AUDIO / NEW SOUND',0
+msg_copy_keys db 'PLAY/STP            CREATE    BACK      ',0
+msg_proc_normalize db 'NORMALIZE',0
+msg_proc_stretch db 'TIME STRETCH',0
+msg_proc_filter db 'LPF',0
+msg_proc_sat db 'SATURATOR',0
+msg_proc_comp db 'COMPRESSOR',0
+msg_param_peak db 'PEAK %:',0
+msg_param_time db 'TARGET BPM:',0
+msg_source_bpm db 'SOURCE BPM:',0
 msg_param_filter db 'CUTOFF HZ:',0
 msg_param_sat db 'DRIVE X:',0
 msg_param_comp db 'THRESHOLD DB:',0
-msg_proc_new db 'OUTPUT: NEW SOUND / A: ORIGINAL',0
-msg_proc_b db 'OUTPUT: NEW SOUND / B: PROCESSED',0
-msg_proc_original db 'ORIGINAL KEPT / RENDER TO APPLY',0
-msg_proc_ready db 'RENDERED / A-B TO COMPARE',0
+msg_mix db 'MIX %:',0
+msg_output db 'OUTPUT %:',0
+msg_attack db 'ATTACK MS:',0
+msg_release db 'RELEASE MS:',0
+msg_ratio db 'RATIO / 1:',0
 msg_proc_busy db 'RENDERING / F4 CANCEL',0
 msg_proc_failed db 'RENDER FAILED / ORIGINAL KEPT',0
-msg_proc_stop db 'STOP SEQUENCER BEFORE RENDER',0
-msg_proc_pending db 'PROCESS ENGINE IN DEVELOPMENT',0
+msg_proc_stop db 'STOP SEQUENCER TO PREPARE',0
+msg_stretch_limit db 'TOO MANY ATTACKS / TRIM SOUND',0
 msg_proc_cancelled db 'CANCELLED / ORIGINAL KEPT',0
-msg_proc_keys db 'BACK      A/B       RENDER    OPTIONS   ',0
-msg_proc_label_a db 'A:ORIG',0
-msg_proc_label_b db 'B:NEW',0
-msg_proc_optionkeys db 'BACK      A/B       RENDER    SOUNDS    ',0
+msg_proc_blank db 0
+msg_proc_keys db '          OPTIONS             BACK      ',0
+msg_proc_optionkeys db 'PLAY/STP                      BACK      ',0
 msg_proc_busykeys db '                              CANCEL    ',0
 msg_edit_title db 'EDIT SOUND / ACTIONS',0
 msg_edit_trim db 'F1 TRIM / START / END / ZOOM',0
 msg_edit_sounds db 'F2 SOUNDS / SELECT / DELETE',0
-msg_edit_tools db 'F3 PAD TOOLS / PITCH / FILTER',0
-msg_edit_keys db 'TRIM      SOUNDS    TOOLS     BACK      ',0
+msg_edit_keys db 'TRIM      SOUNDS              BACK      ',0
 %include "process_tables.inc"
+%include "normalize.asm"
+
+process_render_done:
+ cmp word [bp+ERR],-22
+ jne .not_cancelled
+ mov word [bp+PEDIT],0
+.not_cancelled:
+ cmp word [bp+PCOMMIT],0
+ je .audition
+ cmp word [bp+ERR],0
+ jne .commit_failed
+ call process_replace
+ or ax,ax
+ js .commit_failed
+ mov word [bp+PEDIT],0
+ mov ax,[bp+PCOMMIT]
+ mov word [bp+PCOMMIT],0
+ cmp ax,2
+ je leave_editor
+ cmp ax,3
+ je process_pad_switch
+ cmp ax,4
+ je native_filter_page
+ jmp process_menu
+.commit_failed:
+ mov word [bp+PCOMMIT],0
+ jmp redraw
+.audition:
+ cmp word [bp+ERR],0
+ jne .clear
+ cmp word [bp+LAUTOPLAY],0
+ je .clear
+ mov word [bp+LAUTOPLAY],0
+ jmp process_ab
+.clear:
+ mov word [bp+LAUTOPLAY],0
+ jmp redraw
+msg_live_underrun db 'PREVIEW STOPPED / BUFFER LOW',0
+
+process_pad:
+ call 0xb99a:0x300
+ jc wait_event
+ cmp al,[0xe40a]
+ je process_live_play
+ mov ax,[bp+PADNOTE]
+ mov [bp+PENDINGPAD],ax
+ cmp word [bp+PEDIT],0
+ je process_pad_switch
+ mov word [bp+PCOMMIT],3
+ jmp process_render
+process_pad_switch:
+ call 0xb99a:0x1004
+ or ax,ax
+ js redraw
+ mov ax,[bp+PENDINGPAD]
+ mov [0xd6ad],al
+ call 0xb99a:0x300
+ jc redraw
+ push ax
+ call process_defaults
+ pop ax
+ mov word [bp+PEDIT],0
+ mov word [bp+PADAUTOPLAY],1
+ mov word [bp+NMARK],0
+ mov word [bp+NUMCOUNT],0
+ jmp select_sound
+
+%include "parameters.asm"
+
+effects_sound_name:
+ cmp word [bp+REC],0
+ je .done
+ cmp word [bp+PAGE],9
+ jne .options
+ mov dx,46
+ mov bx,3
+ jmp .name
+.options:
+ mov dx,2
+ mov bx,135
+.name:
+ push bx
+ call record_ptr
+ mov si,bx
+ pop bx
+ mov cx,16
+.loop:
+ mov al,[es:si]
+ inc si
+ call character
+ add bx,6
+ loop .loop
+.done:
+ mov bx,3
+ ret
+
+normalize_entry:
+ cmp word [bp+REC],0
+ je wait_event
+ mov word [bp+PTYPE],1
+ call process_defaults
+ jmp process_options

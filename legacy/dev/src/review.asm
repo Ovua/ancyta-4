@@ -36,82 +36,34 @@ review_pad:
  jmp play_key
 
 draw_review:
+ call draw_slice_header
  mov bx,3
- mov dx,2
- mov si,msg_review
- call text
- mov ax,[bp+SEL]
- xor dx,dx
- mov bx,150
- mov di,2
- call number
- mov bx,168
- mov dx,2
- mov al,'/'
- call character
- mov ax,[bp+NMARK]
- xor dx,dx
- mov bx,180
- call number
- mov dx,11
- call horizontal_rule
- call record_ptr
- mov si,bx
- mov bx,3
- mov dx,15
- mov cx,16
-.name:
- mov al,[es:si]
- inc si
- call character
- add bx,6
- loop .name
- mov bx,3
- mov dx,26
- mov si,msg_review_start
- call text
- mov si,[bp+SEL]
- shl si,2
- mov ax,[ss:bp+si+MARK-4]
- mov dx,[ss:bp+si+MARK-2]
- mov bx,42
- mov di,26
- call number
- mov bx,123
- mov dx,26
- mov si,msg_review_end
- call text
- mov si,[bp+SEL]
- shl si,2
- mov ax,[ss:bp+si+MARK]
- mov dx,[ss:bp+si+MARK+2]
- sub ax,1
- sbb dx,0
- mov bx,150
- call number
- mov bx,3
- mov dx,36
- mov si,msg_review_len
- call text
- mov si,[bp+SEL]
- shl si,2
- mov ax,[ss:bp+si+MARK]
- mov dx,[ss:bp+si+MARK+2]
- sub ax,[ss:bp+si+MARK-4]
- sbb dx,[ss:bp+si+MARK-2]
- mov bx,42
- mov di,36
- call number
- mov bx,3
- mov dx,46
+ mov dx,45
  mov si,msg_review_pad
  call text
  mov si,msg_review_keys
  call softkeys
  ret
-msg_review db 'CHOP REVIEW',0
-msg_review_start db 'START:',0
-msg_review_end db 'END:',0
-msg_review_len db 'LEN:',0
-msg_review_pad db 'PADS: PREVIEW REGIONS / NO NEW SOUNDS',0
+
+draw_slice_header:
+ mov bx,120
+ mov dx,2
+ mov si,msg_review
+ call text
+ mov ax,[bp+SEL]
+ xor dx,dx
+ mov bx,168
+ mov di,2
+ call number
+ mov bx,186
+ mov dx,2
+ mov al,'/'
+ call character
+ mov ax,[bp+NMARK]
+ xor dx,dx
+ mov bx,198
+ call number
+ ret
+msg_review db 'SLICE',0
+msg_review_pad db 'PADS: AUDITION / F2: EDIT CUT',0
 msg_review_keys db 'BACK      EDIT      PLAY/STP  ASSIGN    ',0

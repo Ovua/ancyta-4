@@ -149,8 +149,11 @@ groups_entry:
  push es
  mov ax,0x8010
  mov ds,ax
+ mov word [bp-22],0
+ mov word [bp-24],0
  mov word [bp-2],1
- mov word [bp-4],0
+ mov word [bp-4],1
+ mov word [bp-20],0
  mov word [bp-6],35
  mov word [bp-8],0
  mov word [bp-10],0
@@ -160,7 +163,7 @@ groups_entry:
  mov byte [0x7664],0
  call group_context
  jc .leave_main
- mov byte [es:di+18],1
+ mov byte [es:di+18],0
 .draw:
  call group_draw
 .wait:
@@ -180,7 +183,23 @@ groups_entry:
  cmp al,'N'
  je .wait
  cmp al,'D'
- je .pad
+ je .wait
+ cmp al,'0'
+ jb .not_digit
+ cmp al,'9'
+ jbe .digit
+.not_digit:
+ cmp al,13
+ je .numeric_enter
+ mov word [bp-22],0
+ cmp al,'<'
+ je .left
+ cmp al,'>'
+ je .right
+ cmp al,'^'
+ je .up
+ cmp al,'!'
+ je .down
  cmp al,0x1c
  je .plus
  cmp al,0x1d
@@ -190,13 +209,13 @@ groups_entry:
  cmp al,'-'
  je .minus
  cmp al,0x78
- je .mode
+ je .wait
  cmp al,0x79
  je .clear
  cmp al,0x7a
  je .undo
  cmp al,0x75
- je .leave_main
+ je .back
  cmp al,'M'
  je .leave_main
  cmp al,'A'
@@ -204,12 +223,39 @@ groups_entry:
  cmp al,'O'
  ja .wait
  jmp .exit
+.digit:
+ cmp word [bp-22],2
+ jae .wait
+ sub al,'0'
+ xor ah,ah
+ mov dx,ax
+ mov ax,[bp-24]
+ cmp word [bp-22],0
+ jne .append
+ xor ax,ax
+.append:
+ imul ax,ax,10
+ add ax,dx
+ mov [bp-24],ax
+ inc word [bp-22]
+ jmp .draw
+.numeric_enter:
+ cmp word [bp-22],0
+ je .pad
+ mov word [bp-22],0
+ mov ax,[bp-24]
+ cmp ax,1
+ jb .draw
+ cmp ax,16
+ ja .draw
+ mov [bp-2],ax
+ jmp .draw
 .confirm:
  cmp al,0x75
  je .cancel
  cmp al,'M'
  je .leave_main
- cmp al,0x78
+ cmp al,13
  jne .wait
  cmp word [bp-8],2
  je .clear_yes
@@ -220,14 +266,16 @@ groups_entry:
  jmp .draw
 .pad:
  xor ax,ax
- mov al,[0xd6ad]
+ mov al,[0xd6a2]
+ add ax,[bp-20]
+ push ax
+ call 0xd9f2:0x000c
+ add sp,2
  cmp ax,35
  jb .wait
  cmp ax,98
  ja .wait
  mov [bp-6],ax
- cmp word [bp-4],0
- jne .draw
  call group_note
  cmp byte [es:bx],128
  jae .draw
@@ -261,13 +309,18 @@ groups_entry:
  jbe .wait
  dec word [bp-2]
  jmp .draw
-.mode:
- xor word [bp-4],1
- call group_context
- jc .leave_main
- mov ax,[bp-4]
- xor ax,1
- mov [es:di+18],al
+.left: mov ax,-1
+ jmp .move
+.right: mov ax,1
+ jmp .move
+.up: mov ax,4
+ jmp .move
+.down: mov ax,-4
+.move:
+ add ax,[bp-20]
+ cmp ax,15
+ ja .wait
+ mov [bp-20],ax
  jmp .draw
 .clear:
  mov word [bp-8],2
@@ -296,10 +349,15 @@ groups_entry:
  mov [es:bx+7],al
  mov word [bp-10],0
  jmp .draw
+.back:
+ xor ax,ax
+ jmp .exit
 .leave_main:
  mov ax,'M'
 .exit:
  mov [bp-16],ax
+ xor ax,ax
+ int 0x43
  call group_context
  jc .restore
  mov byte [es:di+18],0
@@ -328,6 +386,10 @@ group_draw:
  mov si,msg_group_label
  call settings_text
  mov ax,[bp-2]
+ cmp word [bp-22],0
+ je .number_ready
+ mov ax,[bp-24]
+.number_ready:
  call mute_number
  mov bx,0x0020
  mov si,msg_group_bank
@@ -360,6 +422,13 @@ group_draw:
  inc ax
  mov bl,al
  mov ax,3
+ int 0x43
+ mov bl,' '
+ cmp di,[bp-20]
+ jne .cursor
+ mov bl,'>'
+.cursor:
+ mov ax,4
  int 0x43
  mov ax,di
  inc ax
@@ -430,6 +499,7 @@ group_draw:
  mov si,msg_group_confirm
  call settings_text
 .done:
+ call 0xfbb0:464
  pop es
  popa
  ret
@@ -437,14 +507,14 @@ msg_groups: db 'MUTE GROUPS',0
 msg_group_label: db 'GROUP:',0
 msg_group_bank: db 'BANK:',0
 msg_group_assign: db 'EDIT: TAP PADS TO ADD/REMOVE',0
-msg_group_play: db 'PLAY: AUDITION GROUPS WITH PADS',0
+msg_group_play: db 'ARROWS: PAD   ENTER: ADD/REMOVE',0
 msg_group_off: db '--',0
-msg_group_hint: db '* MEMBER   WHEEL +/- SELECTS GROUP',0
-msg_group_footer: db '<Play>    <Clear>   <Undo>    <Main>',0
-msg_group_editfooter: db '<Edit>    <Clear>   <Undo>    <Main>',0
+msg_group_hint: db '* MEMBER     WHEEL: GROUP',0
+msg_group_footer: db '<Play>    <Clear>   <Undo>    <Back>',0
+msg_group_editfooter: db '          <Clear>   <Undo>    <Back>',0
 msg_group_replace: db 'Replace legacy Cutoff 1 on this pad?   ',0
 msg_group_clear: db 'Remove all members of this group?     ',0
-msg_group_confirm: db '<Yes>                         <Cancel>',0
+msg_group_confirm: db 'ENTER: CONFIRM                [Cancel]',0
 
 quick_menu:
  push bp
@@ -498,7 +568,7 @@ quick_menu:
  jmp .done
 .groups:
  call 0xb1b1:0x0055
- call 0xfbb0:352
+ call 0xf100:32
  jmp .done
 .chop:
  call 0xb1b1:0x0055
@@ -517,11 +587,11 @@ quick_menu:
  pop bp
  ret
 msg_quick_title: db 'QUICK TOOLS / ANCYTA',0
-msg_quick_groups: db 'F1  MUTE GROUPS',0
+msg_quick_groups: db 'F1  PROGRAM / PADS / MUTE GROUPS',0
 msg_quick_chop: db 'F2  WAVEFORM / CHOP',0
 msg_quick_assign: db 'F3  PAD / PROGRAM ASSIGN',0
 msg_quick_disk: db 'F4  DISK LOAD / SAVE',0
-msg_quick_footer: db '<Groups>  <Chop>    <Assign>  <Disk>',0
+msg_quick_footer: db '<Program> <Chop>    <Assign>  <Disk>',0
 
 pad_select_mode:
  pushf
@@ -544,6 +614,24 @@ preview_capture:
  call group_context
  jc .done
  mov [es:di+192],dl
+ mov byte [es:di+202],0
+ cmp dl,1
+ jne .done
+ mov ax,[ss:bp-5466]
+ cmp ax,35
+ jb .done
+ cmp ax,98
+ ja .done
+ mov dx,ax
+ push es
+ push di
+ call group_note
+ mov al,[ss:bp-4]
+ cmp [es:bx],al
+ pop di
+ pop es
+ jne .done
+ mov [es:di+202],dl
 .done:
  pop es
  popa
@@ -619,6 +707,13 @@ preview_test_voice:
  ret
 
 preview_position:
+ push bp
+ xor bp,bp
+ jmp preview_position_common
+preview_position_live:
+ push bp
+ mov bp,1
+preview_position_common:
  push bx
  push cx
  push si
@@ -627,15 +722,24 @@ preview_position:
  call group_context
  jc .none
  xor si,si
+ or bp,bp
+ jz .voice
+ mov si,31
 .voice:
  cmp byte [si+0xe599],255
  je .next
  call preview_test_voice
  jnz .read
 .next:
+ or bp,bp
+ jnz .reverse
  inc si
  cmp si,32
  jb .voice
+ jmp .none
+.reverse:
+ dec si
+ jns .voice
 .none:
  stc
  jmp .done
@@ -678,4 +782,5 @@ preview_position:
  pop si
  pop cx
  pop bx
+ pop bp
  retf
