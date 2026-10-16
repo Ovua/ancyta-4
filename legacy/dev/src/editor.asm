@@ -1,6 +1,7 @@
 bits 16
 cpu 186
 org 0
+section .primary start=0
 %define REC -2
 %define SID -4
 %define NS -6
@@ -78,12 +79,41 @@ org 0
 %define LCDPREV -5278
 %define LCDVALID -5280
 %define TRIMFOCUS -5282
-%define STACKSIZE 5284
+%define DESTPGM -5284
+%define OVERWRITE -5286
+%define OCCUPIED -5288
+%define NEWPGM -5290
+%define MINGAP -5292
+%define GAPFRAMES -5296
+%define PTYPE -5298
+%define PVAL -5300
+%define PAUX -5302
+%define POUT -5304
+%define PAB -5306
+%define PFRAMES -5310
+%define PDONE -5314
+%define PINBASE -5318
+%define POUTBASE -5322
+%define PSTATE_L -5324
+%define PSTATE_R -5326
+%define PENV -5328
+%define PCOEF -5330
+%define PCOUNT -5332
+%define PTEMP -5336
+%define PGAIN -5338
+%define PDIRTY -5340
+%define PBUSY -5342
+%define PCANCEL -5344
+%define PLBUF -6000
+%define PRBUF -6512
+%define STACKSIZE 12288
 %define DMA 0xe75e
 
 jmp entry
 times 16-($-$$) db 0
 jmp fifo_read_hook
+times 32-($-$$) db 0
+jmp 0xb99a:2
 entry:
  push bp
  mov bp,sp
@@ -98,10 +128,13 @@ entry:
  xor ax,ax
  mov cx,STACKSIZE/2
  rep stosw
+ mov word [bp+POUT],-1
+ mov word [bp+PTYPE],1
  mov word [bp+PAGE],0
  mov word [bp+FOCUS],0
  mov word [bp+PARTS],8
  mov word [bp+SENS],20
+ mov word [bp+MINGAP],30
  mov word [bp+TYPE],2
  mov word [bp+TEMPO],120
  mov word [bp+DIVISION],2
@@ -137,6 +170,9 @@ entry:
  jb select_sound
  xor ax,ax
 select_sound:
+ mov word [bp+POUT],-1
+ mov word [bp+PAB],0
+ mov word [bp+PDIRTY],1
  mov [0xe40a],ax
  mov bx,ax
  add bx,bp
@@ -186,6 +222,7 @@ wait_event:
  cmp ax,[bp+BANK]
  je .samebank
  mov [bp+BANK],ax
+ mov word [bp+OVERWRITE],0
  call draw
 .samebank:
  pop ax
@@ -256,6 +293,24 @@ wait_event:
  mov [bp+EXITKEY],ax
  jmp leave_editor
 soft1:
+ cmp word [bp+ZOOM],0
+ jne trim_start
+ cmp word [bp+PAGE],14
+ je bpm_mode
+ cmp word [bp+PAGE],15
+ je lazy_back
+ cmp word [bp+PAGE],0
+ je play_key
+ cmp word [bp+PAGE],13
+ je trim_start
+ cmp word [bp+PAGE],9
+ je process_back
+ cmp word [bp+PAGE],10
+ je process_menu
+ cmp word [bp+PAGE],12
+ je trim_page
+ cmp word [bp+PAGE],8
+ je review_back
  cmp word [bp+PAGE],7
  je delete_sound
  cmp word [bp+PAGE],5
@@ -277,10 +332,28 @@ soft1:
  jne refresh_zoom
  jmp redraw
 soft2:
+ cmp word [bp+ZOOM],0
+ jne trim_end
+ cmp word [bp+PAGE],14
+ je lazy_mode
+ cmp word [bp+PAGE],15
+ je lazy_play
+ cmp word [bp+PAGE],0
+ je choose_type
+ cmp word [bp+PAGE],13
+ je trim_end
+ cmp word [bp+PAGE],9
+ je process_ab
+ cmp word [bp+PAGE],10
+ je process_ab
+ cmp word [bp+PAGE],12
+ je open_list
+ cmp word [bp+PAGE],8
+ je review_edit
  cmp word [bp+PAGE],5
  je confirm_delete
  cmp word [bp+PAGE],6
- je auto_chop
+ je grid_chop
  cmp word [bp+REC],0
  je wait_event
  cmp word [bp+PAGE],1
@@ -288,7 +361,7 @@ soft2:
  cmp word [bp+PAGE],2
  je filter_page
  cmp word [bp+PAGE],3
- je wait_event
+ je find_free_program
  cmp word [bp+PAGE],0
  jne wait_event
  mov word [bp+FOCUS],1
@@ -296,26 +369,60 @@ soft2:
  jne refresh_zoom
  jmp redraw
 soft3:
+ cmp word [bp+ZOOM],0
+ jne play_key
+ cmp word [bp+PAGE],15
+ je lazy_mark
+ cmp word [bp+PAGE],0
+ je process_menu
+ cmp word [bp+PAGE],13
+ je tools_page
+ cmp word [bp+PAGE],9
+ je process_render
+ cmp word [bp+PAGE],10
+ je process_render
+ cmp word [bp+PAGE],12
+ je tools_page
+ cmp word [bp+PAGE],8
+ je play_key
  cmp word [bp+PAGE],5
  je list_play
  cmp word [bp+PAGE],6
- je grid_chop
+ je auto_chop
  cmp word [bp+REC],0
  je wait_event
  cmp word [bp+PAGE],0
  je main_action
  cmp word [bp+PAGE],1
- je confirm_create
+ je open_review
  cmp word [bp+PAGE],2
  je level_focus
  jmp wait_event
 soft4:
+ cmp word [bp+ZOOM],0
+ jne close_zoom
+ cmp word [bp+PAGE],14
+ je choose_type
+ cmp word [bp+PAGE],15
+ je open_review
+ cmp word [bp+PAGE],0
+ je edit_menu
+ cmp word [bp+PAGE],13
+ je process_back
+ cmp word [bp+PAGE],9
+ je process_options
+ cmp word [bp+PAGE],10
+ je open_list
+ cmp word [bp+PAGE],12
+ je process_back
+ cmp word [bp+PAGE],8
+ je review_assign
  cmp word [bp+PAGE],7
  je cancel_delete
  cmp word [bp+ZOOM],0
  jne close_zoom
  cmp word [bp+PAGE],6
- je bpm_mode
+ je chop_more
  cmp word [bp+PAGE],3
  je back_chop
  cmp word [bp+PAGE],0
@@ -432,8 +539,12 @@ list_play:
  xor ax,ax
  mov al,[ss:bp+si+IDS]
  push ax
+ mov ax,1
+ call 0xfbb0:400
  call 0xcfc6:0x0ce9
  add sp,2
+ xor ax,ax
+ call 0xfbb0:400
  jmp redraw
 list_prev:
  cmp word [bp+LISTIDX],0
@@ -457,6 +568,10 @@ level_focus:
  mov word [bp+FOCUS],7
  jmp redraw
 pad_sound:
+ cmp word [bp+PAGE],15
+ je lazy_mark
+ cmp word [bp+PAGE],8
+ je review_pad
  cmp word [bp+NS],0
  jle wait_event
  cmp word [bp+PAGE],3
@@ -477,6 +592,13 @@ pad_sound:
  je redraw
  jmp change_sound_from_pad
 cursor_up:
+ cmp word [bp+PAGE],13
+ je .edit
+ cmp word [bp+PAGE],1
+ jne .ordinary
+ cmp word [bp+TYPE],1
+ je transient_focus
+.ordinary:
  cmp word [bp+PAGE],0
  je .edit
  cmp word [bp+PAGE],2
@@ -489,6 +611,13 @@ cursor_up:
  mov [bp+FOCUS],ax
  jmp redraw
 cursor_down:
+ cmp word [bp+PAGE],13
+ je .edit
+ cmp word [bp+PAGE],1
+ jne .ordinary
+ cmp word [bp+TYPE],1
+ je transient_focus
+.ordinary:
  cmp word [bp+PAGE],0
  je .edit
  cmp word [bp+PAGE],2
@@ -500,6 +629,14 @@ cursor_down:
  jae wait_event
  mov [bp+TRIMFOCUS],ax
  jmp pitch_focus
+transient_focus:
+ cmp word [bp+FOCUS],10
+ je .sensitivity
+ mov word [bp+FOCUS],10
+ jmp redraw
+.sensitivity:
+ mov word [bp+FOCUS],5
+ jmp redraw
 tools_up:
 
  cmp word [bp+FOCUS],7
@@ -596,11 +733,16 @@ step_key:
 .fine: mov word [bp+INCR],1
  jmp redraw
 left_key:
+ cmp word [bp+PAGE],13
+ je .start
+ cmp word [bp+PAGE],8
+ je .region
  cmp word [bp+PAGE],2
  je tools_left
  ja wait_event
  cmp word [bp+PAGE],1
  jne .start
+ .region:
  cmp word [bp+SEL],1
  jbe wait_event
  dec word [bp+SEL]
@@ -612,11 +754,16 @@ left_key:
  dec word [bp+FOCUS]
  jmp redraw
 right_key:
+ cmp word [bp+PAGE],13
+ je .end
+ cmp word [bp+PAGE],8
+ je .region
  cmp word [bp+PAGE],2
  je tools_right
  ja wait_event
  cmp word [bp+PAGE],1
  jne .end
+.region:
  mov ax,[bp+SEL]
  inc ax
  cmp ax,[bp+NMARK]
@@ -639,8 +786,19 @@ tools_right:
  jmp level_focus
 
 numeric_key:
+ cmp word [bp+PAGE],6
+ je menu_numeric
+ cmp word [bp+PAGE],12
+ je menu_numeric
+ cmp word [bp+PAGE],14
+ je menu_numeric
+ cmp word [bp+PAGE],9
+ je process_numeric
+ cmp word [bp+PAGE],13
+ je .field
  cmp word [bp+PAGE],0
  jne .other
+.field:
  cmp word [bp+REC],0
  je wait_event
  cmp word [bp+FOCUS],1
@@ -675,8 +833,11 @@ enter_key:
  je list_edit
  cmp word [bp+PAGE],6
  je back_chop
+ cmp word [bp+PAGE],13
+ je .field
  cmp word [bp+PAGE],0
  jne wait_event
+.field:
  cmp word [bp+NUMCOUNT],0
  je wait_event
  mov word [bp+NUMCOUNT],0
@@ -700,22 +861,30 @@ enter_key:
  jmp commit_trim
 
 play_key:
+ cmp word [bp+PAGE],13
+ je .allowed
  cmp word [bp+PAGE],5
  je list_edit
  cmp word [bp+PAGE],6
  je back_chop
  cmp word [bp+REC],0
  je wait_event
+ cmp word [bp+PAGE],8
+ je .allowed
  cmp word [bp+PAGE],2
  ja wait_event
- call 0xcfc6:0x0d75
+.allowed:
+ call 0xfbb0:432
  or ax,ax
  jz .start
- call 0xcfc6:0x0d93
+ call 0xfbb0:416
  jmp redraw
 .start:
+ cmp word [bp+PAGE],8
+ je .preview_region
  cmp word [bp+PAGE],1
  jne .play
+.preview_region:
  cmp word [bp+NMARK],0
  je redraw
 
@@ -741,8 +910,12 @@ play_key:
  popf
 .play:
  push word [bp+SID]
+ mov ax,1
+ call 0xfbb0:400
  call 0xcfc6:0x0ce9
  add sp,2
+ xor ax,ax
+ call 0xfbb0:400
  call record_ptr
  pushf
  cli
@@ -770,12 +943,20 @@ plus:
 minus:
  mov di,-1
 edit_delta:
+ cmp word [bp+PAGE],9
+ je process_select_delta
+ cmp word [bp+PAGE],10
+ je process_value_delta
  cmp word [bp+PAGE],5
  je list_wheel
  cmp word [bp+REC],0
  je wait_event
+ cmp word [bp+PAGE],13
+ je .trim
  cmp word [bp+PAGE],3
+ je assignment_delta
  jae wait_event
+.trim:
  mov ax,[0xd69a]
  or ax,ax
  jnz .ticks
@@ -815,6 +996,8 @@ edit_delta:
  je edit_tempo
  cmp bx,9
  je edit_division
+ cmp bx,10
+ je edit_gap
 .sample_delta:
  mov ax,di
  imul word [bp+INCR]
@@ -1009,9 +1192,16 @@ open_chop:
  mov word [bp+SEL],1
  jmp redraw
 choose_type:
+ cmp word [bp+REC],0
+ je wait_event
+ cmp word [bp+NMARK],0
+ jne .ready
+ call make_grid
+.ready:
  mov word [bp+PAGE],6
  jmp redraw
 manual_mode:
+ call lazy_reset
  mov word [bp+PAGE],1
  mov word [bp+TYPE],0
  mov word [bp+CHOPERR],0
@@ -1196,6 +1386,19 @@ edit_parts:
 .set: mov [bp+PARTS],ax
  call make_grid
  jmp redraw
+edit_gap:
+ mov ax,[bp+MINGAP]
+ add ax,di
+ cmp ax,1
+ jge .high
+ mov ax,1
+.high:
+ cmp ax,500
+ jle .save
+ mov ax,500
+.save:
+ mov [bp+MINGAP],ax
+ jmp auto_chop
 edit_sensitivity:
  mov ax,[bp+SENS]
  add ax,di
@@ -1299,6 +1502,13 @@ make_grid:
  popa
  ret
 auto_chop:
+ mov ax,[bp+MINGAP]
+ mov cx,441
+ mul cx
+ mov cx,10
+ call div32
+ mov [bp+GAPFRAMES],ax
+ mov [bp+GAPFRAMES+2],dx
  mov word [bp+PAGE],1
  mov word [bp+TYPE],1
  mov word [bp+CHOPERR],0
@@ -1317,6 +1527,8 @@ auto_chop:
  jnc .first_attack
  mov word [bp+CHOPERR],2
  mov word [bp+SEL],0
+ cmp word [bp+FOCUS],10
+ je redraw
  mov word [bp+FOCUS],5
  jmp redraw
 .first_attack:
@@ -1344,10 +1556,6 @@ auto_chop:
  mov [bp+PREV],cx
  cmp ax,[bp+SENS]
  jl .next
- mov ax,di
- sub ax,[bp+LAST]
- cmp ax,4
- jb .next
  mov ax,[bp+LEN]
  mov dx,[bp+LEN+2]
  mov cx,di
@@ -1416,6 +1624,22 @@ auto_chop:
  cmp ax,[ss:bx+MARK-4]
  jbe .next
 .ordered:
+ push ax
+ push dx
+ sub ax,[ss:bx+MARK-4]
+ sbb dx,[ss:bx+MARK-2]
+ cmp dx,[bp+GAPFRAMES+2]
+ ja .gap_ok
+ jb .gap_small
+ cmp ax,[bp+GAPFRAMES]
+ jae .gap_ok
+.gap_small:
+ pop dx
+ pop ax
+ jmp .next
+.gap_ok:
+ pop dx
+ pop ax
  mov [ss:bx+MARK],ax
  mov [ss:bx+MARK+2],dx
  inc word [bp+NMARK]
@@ -1436,6 +1660,8 @@ auto_chop:
  mov [ss:bx+MARK],ax
  mov [ss:bx+MARK+2],dx
  mov word [bp+SEL],1
+ cmp word [bp+FOCUS],10
+ je redraw
  mov word [bp+FOCUS],5
  jmp redraw
 
@@ -1534,6 +1760,11 @@ confirm_create:
  cmp word [bp+NMARK],0
  je redraw
  mov word [bp+ERR],0
+ mov word [bp+OVERWRITE],0
+ mov word [bp+NEWPGM],0
+ xor ax,ax
+ mov al,[0xe60e]
+ mov [bp+DESTPGM],ax
  call capture_bank
  mov word [bp+PAGE],3
  jmp redraw
@@ -1567,16 +1798,18 @@ assign_chops:
  mov ax,[bp+BANK]
  test ax,0xffcf
  jnz .bad
- mov ax,[0xe5f9]
+ push word [bp+DESTPGM]
+ call 0xda04:0x002b
+ add sp,2
  mov [bp+TARGETPGM],ax
- mov ax,[0xe5fb]
- mov [bp+TARGETPGM+2],ax
+ mov [bp+TARGETPGM+2],dx
  xor di,di
 .pad:
  mov ax,di
  add ax,[bp+BANK]
  push ax
- call 0xd9f2:0x000c
+ push cs
+ call target_pad_note
  add sp,2
  cmp ax,35
  jb .bad
@@ -1590,7 +1823,8 @@ assign_chops:
  cmp ax,si
  je .next
  push si
- call 0xd9f2:0x000c
+ push cs
+ call target_pad_note
  add sp,2
  cmp al,[ss:bp+di+PADNOTES]
  je .bad
@@ -1601,11 +1835,109 @@ assign_chops:
  inc di
  cmp di,16
  jb .pad
+
+ mov word [bp+OCCUPIED],0
+ xor si,si
+.occupied_loop:
+ xor ax,ax
+ mov al,[ss:bp+si+PADNOTES]
+ mov cx,24
+ mul cx
+ les bx,[bp+TARGETPGM]
+ add bx,ax
+ sub bx,0x30a
+ mov al,[es:bx]
+ cmp al,128
+ jae .free_pad
+ cmp al,[bp+SID]
+ je .free_pad
+ inc word [bp+OCCUPIED]
+.free_pad:
+ inc si
+ cmp si,[bp+NMARK]
+ jb .occupied_loop
+ cmp word [bp+OCCUPIED],0
+ je .commit_ready
+ cmp word [bp+OVERWRITE],1
+ je .commit_ready
+ mov word [bp+OVERWRITE],1
+ jmp redraw
+.commit_ready:
  mov word [bp+ASSIGN],1
  jmp create_chops
 .bad:
  mov word [bp+ERR],-4
  jmp redraw
+assignment_delta:
+ mov ax,[bp+DESTPGM]
+ add ax,di
+ cmp ax,0
+ jl wait_event
+ cmp ax,23
+ ja wait_event
+ mov [bp+DESTPGM],ax
+ mov word [bp+OVERWRITE],0
+ mov word [bp+NEWPGM],0
+ mov word [bp+ERR],0
+ jmp redraw
+find_free_program:
+ xor si,si
+.program:
+ xor ax,ax
+ mov al,[0xe60e]
+ cmp si,ax
+ je .next
+ push si
+ call 0xda04:0x002b
+ add sp,2
+ mov es,dx
+ mov bx,ax
+ add bx,62
+ mov cx,64
+.note:
+ cmp byte [es:bx],0xff
+ jne .next
+ add bx,24
+ loop .note
+ mov [bp+DESTPGM],si
+ mov word [bp+OVERWRITE],0
+ mov word [bp+NEWPGM],1
+ mov word [bp+ERR],0
+ jmp redraw
+.next:
+ inc si
+ cmp si,24
+ jb .program
+ mov word [bp+ERR],-7
+ jmp redraw
+
+target_pad_note:
+ push bp
+ mov bp,sp
+ push si
+ mov si,[bp+6]
+ cmp si,64
+ jae .invalid
+ cmp byte [0x8375],0
+ je .program
+ mov al,[si+0x8376]
+ xor ah,ah
+ jmp .done
+.program:
+
+ mov bx,[bp]
+ les bx,[ss:bx+TARGETPGM]
+ add bx,si
+ mov al,[es:bx+0x73e]
+ xor ah,ah
+ jmp .done
+.invalid:
+ mov ax,34
+.done:
+ pop si
+ pop bp
+ retf
+
 create_chops:
  call stop_preview
  mov word [bp+CREATED],0
@@ -1791,7 +2123,37 @@ create_chops:
  cmp si,16
  jb .commit_pads
  popf
+ push word [bp+DESTPGM]
+ call 0xc887:0x1be8
+ add sp,2
 .done:
+
+ cmp word [bp+ERR],0
+ je .refresh_sounds
+ mov si,[bp+CREATED]
+.rollback:
+ or si,si
+ jz .rollback_done
+ dec si
+ xor ax,ax
+ mov al,[ss:bp+si+NEWIDS]
+ push si
+ push 1
+ push 0
+ push ax
+ call 0xd0c0:0x0b19
+ add sp,6
+ pop si
+ or ax,ax
+ js .rollback_failed
+ dec word [bp+CREATED]
+ jmp .rollback
+.rollback_failed:
+ mov word [bp+ERR],-8
+ jmp .rollback
+.rollback_done:
+ call load_record
+.refresh_sounds:
  call 0xd0c0:0x086f
  push 0
  push ss
@@ -1904,8 +2266,11 @@ full_view:
  mov [bp+VIEWLEN+2],dx
  ret
 zoom_key:
+ cmp word [bp+PAGE],13
+ je .allowed
  cmp word [bp+PAGE],0
  jne wait_event
+.allowed:
  cmp word [bp+REC],0
  je wait_event
  cmp word [bp+ZOOM],0
@@ -2117,6 +2482,8 @@ text_mode:
  int 0x43
  ret
 leave_editor:
+ xor ax,ax
+ call 0xfbb0:384
  call stop_preview
  call text_mode
  call 0xd0c0:0x086f
@@ -2130,10 +2497,10 @@ leave_editor:
  pop bp
  retf
 stop_preview:
- call 0xcfc6:0x0d75
+ call 0xfbb0:432
  or ax,ax
  jz .done
- call 0xcfc6:0x0d93
+ call 0xfbb0:416
 .done:
  ret
 lcd_write:
@@ -2257,6 +2624,31 @@ draw:
  xor ax,ax
  mov cx,960
  rep stosw
+ cmp word [bp+PAGE],14
+ je .lazy
+ cmp word [bp+PAGE],15
+ jne .not_lazy
+.lazy:
+ call draw_lazy
+ jmp .flush
+.not_lazy:
+ cmp word [bp+PAGE],9
+ je .process
+ cmp word [bp+PAGE],10
+ je .process
+ cmp word [bp+PAGE],12
+ je .editmenu
+ cmp word [bp+PAGE],8
+ jne .not_review
+ call draw_review
+ jmp .flush
+.process:
+ call draw_process
+ jmp .flush
+.editmenu:
+ call draw_edit_menu
+ jmp .flush
+.not_review:
  cmp word [bp+PAGE],7
  je .delete
  cmp word [bp+PAGE],5
@@ -2299,6 +2691,8 @@ draw:
  call text
  jmp .flush
 .ready_wave:
+ cmp word [bp+PAGE],3
+ je .confirm
  mov bx,3
 .frame_h:
  mov dx,12
@@ -2471,6 +2865,8 @@ draw:
  mov ax,9
  call invert_rect
 .pitch_focus_done:
+ cmp word [bp+PAGE],13
+ je .main_pitch_done
  cmp word [bp+PAGE],0
  je .main_pitch_done
  mov bx,96
@@ -2519,6 +2915,13 @@ draw:
  je .main_keys
  mov si,msg_padkeys
 .main_keys:
+ cmp word [bp+PAGE],13
+ jne .overview_keys
+ mov si,msg_trimkeys
+ jmp .main_ready
+.overview_keys:
+ mov si,msg_rootkeys
+ jmp .main_ready
  cmp word [bp+PADMODE],0
  jne .main_ready
  cmp word [bp+NS],1
@@ -2600,6 +3003,8 @@ draw:
  jne .too_many
  cmp word [bp+FOCUS],3
  je .count_hint
+ cmp word [bp+FOCUS],10
+ je .sens_hint
  cmp word [bp+FOCUS],5
  je .sens_hint
  cmp word [bp+FOCUS],8
@@ -2627,13 +3032,35 @@ draw:
  mov si,msg_count
  jmp .hint
 .sens_hint:
- mov si,msg_threshold
+ mov si,msg_sens
  call text
  mov ax,[bp+SENS]
  xor dx,dx
- mov bx,66
+ mov bx,36
  mov di,44
  call number
+ mov bx,72
+ mov dx,44
+ mov si,msg_gap
+ call text
+ mov ax,[bp+MINGAP]
+ xor dx,dx
+ mov bx,102
+ mov di,44
+ call number
+ mov bx,126
+ mov dx,44
+ mov si,msg_gapunit
+ call text
+ mov bx,35
+ cmp word [bp+FOCUS],10
+ jne .gapfocus
+ mov bx,101
+.gapfocus:
+ mov dx,43
+ mov cx,25
+ mov ax,9
+ call invert_rect
  jmp .chop_keys
 .bpm_hint:
  mov si,msg_bpmparam
@@ -2673,6 +3100,20 @@ draw:
  jmp .keys
 .confirm:
  mov bx,3
+ mov dx,15
+ mov si,msg_destpgm
+ call text
+ mov ax,[bp+DESTPGM]
+ inc ax
+ xor dx,dx
+ mov bx,60
+ mov di,15
+ call number
+ mov bx,100
+ mov dx,15
+ mov si,msg_programwheel
+ call text
+ mov bx,3
  mov dx,35
  mov si,msg_confirm
  call text
@@ -2692,6 +3133,14 @@ draw:
  mov bx,3
  mov dx,44
  mov si,msg_original
+ cmp word [bp+OVERWRITE],1
+ jne .not_overwrite
+ mov si,msg_replacepads
+.not_overwrite:
+ cmp word [bp+ERR],-7
+ jne .not_full
+ mov si,msg_programfull
+.not_full:
  cmp word [bp+ERR],-6
  jne .map_error
  mov si,msg_nocuts
@@ -2707,6 +3156,9 @@ draw:
  mov bx,4
  mov dx,56
  mov si,msg_addpads
+ call text
+ mov bx,93
+ mov si,msg_newprogram
  call text
  mov bx,184
  mov si,msg_cancel
@@ -2728,6 +3180,11 @@ draw:
  cmp word [bp+ERR],0
  je .resulttext
  mov si,msg_failed
+ cmp word [bp+ERR],-8
+ jne .ramerr
+ mov si,msg_rollbackfailed
+ jmp .resulttext
+.ramerr:
  cmp word [bp+ERR],-5
  jne .sloterr
  mov si,msg_ramlimit
@@ -3108,12 +3565,15 @@ msg_bpmparam db 'BPM:       DIV:1/',0
 msg_tempoedit db 'WHEEL:BPM',0
 msg_divedit db 'WHEEL:DIV',0
 msg_padrange db '01-',0
+msg_gap db 'GAP:',0
+msg_gapunit db 'MS  UP/DN:FIELD',0
+msg_rollbackfailed db 'CLEANUP FAILED: CHECK SOUNDS',0
 msg_maperror db 'FIX OFF/DUPLICATE PAD MAP FIRST',0
 msg_typetitle db 'CHOP / SELECT MODE',0
 msg_typeinfo1 db 'MANUAL: SPLIT/MOVE/REMOVE BOUNDARIES',0
 msg_typeinfo2 db 'TRANSIENTS: ATTACKS   REGIONS: EQUAL',0
 msg_typeinfo3 db 'BPM: TEMPO + MUSICAL DIVISION',0
-msg_typekeys db 'MANUAL    TRANSIENT REGIONS   BPM       ',0
+msg_typekeys db 'MANUAL    REGIONS   AUTO      MORE      ',0
 msg_tmanual db 'MANUAL',0
 msg_tauto db 'TRANSIENTS',0
 msg_tgrid db 'REGIONS',0
@@ -3266,3 +3726,48 @@ msg_playkeys db 'START     END       CHOP      PLAY/STP  ',0
 msg_padplaykeys db 'START     END       TOOLS     PLAY/STP  ',0
 
 msg_enterconfirm db 'ENTER: SET VALUE',0
+
+msg_destpgm db 'PROGRAM:',0
+msg_programwheel db 'WHEEL: SELECT 01-24',0
+msg_newprogram db 'FREE PGM',0
+msg_replacepads db 'OCCUPIED PADS: ADD AGAIN TO REPLACE',0
+msg_programfull db 'NO EMPTY PROGRAM / SELECT WITH WHEEL',0
+
+times 0x3000-($-$$) db 0xff
+section .extension start=0xd400
+%include "lazy.asm"
+%include "review.asm"
+
+%include "process.asm"
+
+trim_page:
+ mov word [bp+PAGE],13
+ mov word [bp+FOCUS],0
+ jmp redraw
+trim_start:
+ mov word [bp+FOCUS],0
+ cmp word [bp+ZOOM],0
+ jne refresh_zoom
+ jmp redraw
+trim_end:
+ mov word [bp+FOCUS],1
+ cmp word [bp+ZOOM],0
+ jne refresh_zoom
+ jmp redraw
+edit_menu:
+ call stop_preview
+ mov word [bp+PAGE],12
+ jmp redraw
+msg_rootkeys db 'PLAY/STP  CHOP      PROCESS   EDIT      ',0
+msg_trimkeys db 'START     END       TOOLS     BACK      ',0
+
+menu_numeric:
+ cmp al,'1'
+ je soft1
+ cmp al,'2'
+ je soft2
+ cmp al,'3'
+ je soft3
+ cmp al,'4'
+ je soft4
+ jmp wait_event

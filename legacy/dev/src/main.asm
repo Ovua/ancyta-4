@@ -67,6 +67,20 @@ times 320-($-$$) db 0x90
 jmp mixer_dispatch
 times 336-($-$$) db 0x90
 jmp mute_pad_gate
+times 352-($-$$) db 0x90
+jmp groups_entry
+times 368-($-$$) db 0x90
+jmp group_allocate
+times 384-($-$$) db 0x90
+jmp pad_select_mode
+times 400-($-$$) db 0x90
+jmp preview_capture
+times 416-($-$$) db 0x90
+jmp preview_stop
+times 432-($-$$) db 0x90
+jmp preview_active
+times 448-($-$$) db 0x90
+jmp preview_position
 
 entry:
  push bp
@@ -811,3 +825,5 @@ msg_live_od: db "LIVE OD:ON",0
 %include 'settings.asm'
 
 %include 'track_mute.asm'
+
+%include "groups.asm"

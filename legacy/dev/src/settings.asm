@@ -1,6 +1,6 @@
 application_entry:
  push bp
- sub sp,32
+ sub sp,208
  mov bp,sp
  pusha
  push ds
@@ -9,7 +9,7 @@ application_entry:
  pop es
  mov di,bp
  xor ax,ax
- mov cx,16
+ mov cx,104
  cld
  rep stosw
  mov byte [bp],0xea
@@ -43,7 +43,7 @@ application_entry:
  pop ds
  popa
  mov ax,[bp+12]
- lea sp,[bp+32]
+ lea sp,[bp+208]
  pop bp
  retf
 application_int43:
@@ -74,7 +74,7 @@ extra_input:
 .not_settings:
  cmp ax,0x79
  jne .done
- xor ax,ax
+ call quick_menu
 .done:
  pop bp
  retf
@@ -188,7 +188,7 @@ settings_text:
  pop bx
  pop ax
  ret
-msg_extra_footer: db '<Do it>              <Ancyta>',0
+msg_extra_footer: db '<Do it>   <Quick>    <Ancyta>',0
 msg_settings: db 'ANCYTA / CONTROLS',0
 msg_help_option: db 'HELP in Main:',0
 msg_classic: db 'CLASSIC',0

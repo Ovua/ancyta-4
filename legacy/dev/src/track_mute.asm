@@ -307,7 +307,7 @@ msg_absent: db '--',0
 msg_selected: db 'SELECT:',0
 msg_switch_now: db 'SWITCH:NOW',0
 msg_mute_solo: db 'SOLO:',0
-msg_mute_footer: db '<Mode>    <Solo>    <Prev>    <Next>',0
+msg_mute_footer: db '[Mode]    [Solo]    [Prev]    [Next]',0
 
 mute_pad_gate:
  cmp word [bp+12],1
