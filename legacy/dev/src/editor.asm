@@ -472,7 +472,7 @@ soft2:
  cmp word [bp+REC],0
  je wait_event
  cmp word [bp+PAGE],1
- je wait_event
+ je chop_parameter
  cmp word [bp+PAGE],2
  je native_filter_page
  cmp word [bp+PAGE],3
@@ -501,7 +501,7 @@ soft3:
  cmp word [bp+PAGE],8
  je play_key
  cmp word [bp+PAGE],5
- je list_play
+ je list_rename
  cmp word [bp+PAGE],6
  je wait_event
  cmp word [bp+REC],0
@@ -652,7 +652,7 @@ delete_sound:
  mov [bp+LISTIDX],ax
  mov word [bp+LISTBACK],5
  jmp change_sound
-list_play:
+list_rename:
  cmp word [bp+NS],0
  je wait_event
  call stop_preview
@@ -660,12 +660,22 @@ list_play:
  xor ax,ax
  mov al,[ss:bp+si+IDS]
  push ax
- mov ax,1
- call 0xfbb0:400
- call 0xcfc6:0x0ce9
- add sp,2
  xor ax,ax
- call 0xfbb0:400
+ int 0x43
+ push word [bp+LISTIDX]
+ call 0xb99a:0x2d4d
+ add sp,2
+ or ax,ax
+ jz .back
+ cmp ax,0x75
+ je .back
+ mov [bp+EXITKEY],ax
+ pop ax
+ jmp leave_editor
+.back:
+ pop ax
+ call 0xf080:0x300
+ call graphics
  jmp redraw
 list_prev:
  cmp word [bp+LISTIDX],0
@@ -691,6 +701,8 @@ level_focus:
 pad_sound:
  cmp word [bp+PAGE],15
  je lazy_pad
+ cmp word [bp+PAGE],1
+ je review_pad
  cmp word [bp+PAGE],8
  je review_pad
  cmp word [bp+PAGE],3
@@ -1321,6 +1333,8 @@ open_chop:
  mov word [bp+SEL],1
  jmp redraw
 choose_type:
+ mov ax,1
+ call 0xfbb0:384
  cmp word [bp+REC],0
  je wait_event
  cmp word [bp+NMARK],0
@@ -1630,52 +1644,7 @@ edit_last_marker:
  mov word [bp+CHOPERR],0
  jmp redraw
 make_grid:
- pusha
- mov ax,[bp+EN]
- mov dx,[bp+EN+2]
- sub ax,[bp+ST]
- sbb dx,[bp+ST+2]
- add ax,1
- adc dx,0
- mov cx,[bp+PARTS]
- or dx,dx
- jnz .countok
- cmp ax,cx
- jae .countok
- mov cx,ax
-.countok:
- mov [bp+NMARK],cx
- call div32
- mov [bp+TEMP],ax
- mov [bp+TEMP+2],dx
- mov [bp+REM],bx
- mov word [bp+ACC],0
- mov ax,[bp+ST]
- mov dx,[bp+ST+2]
- xor si,si
-.loop:
- mov [ss:bp+si+MARK],ax
- mov [ss:bp+si+MARK+2],dx
- add ax,[bp+TEMP]
- adc dx,[bp+TEMP+2]
- mov bx,[bp+REM]
- add [bp+ACC],bx
- mov bx,[bp+NMARK]
- cmp [bp+ACC],bx
- jb .next
- sub [bp+ACC],bx
- add ax,1
- adc dx,0
-.next: add si,4
- loop .loop
- mov ax,[bp+EN]
- mov dx,[bp+EN+2]
- add ax,1
- adc dx,0
- mov [ss:bp+si+MARK],ax
- mov [ss:bp+si+MARK+2],dx
- mov word [bp+SEL],1
- popa
+ call 0xf080:0
  ret
 auto_chop:
  mov ax,[bp+MINGAP]
@@ -2157,33 +2126,9 @@ create_chops:
  mov word [bp+EXPORTIDX],0
  mov word [bp+SERIAL],1
 .slice:
- call record_ptr
- xor si,si
-.name:
- mov al,[es:bx+si]
- cmp al,32
- jae .name_char
- mov al,' '
-.name_char:
- mov [ss:bp+si+NAME],al
- inc si
- cmp si,10
- jb .name
- mov byte [bp+NAME+10],'_'
- mov byte [bp+NAME+11],'C'
- mov byte [bp+NAME+16],0
 .unique:
- mov ax,[bp+SERIAL]
- mov si,15
- mov cx,10
-.digit:
- xor dx,dx
- div cx
- add dl,'0'
- mov [ss:bp+si+NAME],dl
- dec si
- cmp si,12
- jae .digit
+ call record_ptr
+ call 0xf080:0x100
  push ss
  lea ax,[bp+NAME]
  push ax
@@ -2192,7 +2137,7 @@ create_chops:
  or ax,ax
  js .allocate
  inc word [bp+SERIAL]
- cmp word [bp+SERIAL],9999
+ cmp word [bp+SERIAL],2574
  jbe .unique
  mov word [bp+ERR],-1
  jmp .done
@@ -3364,14 +3309,17 @@ draw:
  mov dx,14
  mov si,msg_typeinfo1
  call text
- mov dx,24
+ mov dx,22
  mov si,msg_typeinfo2
  call text
- mov dx,34
+ mov dx,30
  mov si,msg_typeinfo3
  call text
- mov dx,44
+ mov dx,38
  mov si,msg_typeinfo4
+ call text
+ mov dx,46
+ mov si,msg_typeinfo5
  call text
  mov si,msg_typekeys
  call softkeys
@@ -3638,7 +3586,7 @@ msg_tools db 'PITCH     FILTER    LEVEL     BACK      ',0
 msg_sens db 'SENS:',0
 msg_position db 'POSITION:',0
 msg_count db 'SLICES:',0
-msg_chopkeys db 'TYPE                OK        BACK      ',0
+msg_chopkeys db 'TYPE      PARAM     REVIEW    BACK      ',0
 msg_confirm db 'ADD TO PADS BANK',0
 msg_original db 'ONLY CHOPS / ORIGINAL KEPT IN SOUNDS',0
 msg_silent db 'NO AUDIBLE ATTACKS',0
@@ -3646,7 +3594,7 @@ msg_created db 'SOUNDS CREATED:',0
 msg_complete db 'CHOPS READY ON PADS',0
 msg_failed db 'STOPPED: NAME, SLOT OR MEMORY LIMIT',0
 msg_listtitle db 'SOUND LIBRARY',0
-msg_listkeys db 'EDIT      DELETE    PLAY      BACK      ',0
+msg_listkeys db 'EDIT      DELETE    RENAME    BACK      ',0
 msg_resultkeys db 'SOUNDS                        BACK      ',0
 msg_manualkeys db 'TYPE      SPLIT     OK        BACK      ',0
 msg_toomany db '>16 SLICES: CHANGE BPM/DIV OR TRIM',0
@@ -3661,6 +3609,7 @@ msg_typeinfo1 db '1  MANUAL',0
 msg_typeinfo2 db '2  TRANSIENT',0
 msg_typeinfo3 db '3  LAZY CHOP',0
 msg_typeinfo4 db '4  BPM / MUSICAL DIVISION',0
+msg_typeinfo5 db '5  REGIONS / EQUAL PARTS',0
 msg_typekeys db '                              BACK      ',0
 msg_tmanual db 'MANUAL',0
 msg_tauto db 'TRANSIENTS',0
@@ -3795,6 +3744,56 @@ trim_end:
  cmp word [bp+ZOOM],0
  jne refresh_zoom
  jmp redraw
+
+effects_sound_name:
+ cmp word [bp+REC],0
+ je .done
+ cmp word [bp+PAGE],9
+ jne .options
+ mov dx,46
+ mov bx,3
+ jmp .name
+.options:
+ mov dx,2
+ mov bx,117
+.name:
+ push bx
+ call record_ptr
+ mov si,bx
+ pop bx
+ mov cx,13
+.loop:
+ mov al,[es:si]
+ inc si
+ call character
+ add bx,6
+ loop .loop
+.done:
+ mov bx,210
+ mov dx,2
+ call 0xf080:0x400
+ jc .pad_done
+ push ax
+ shr al,4
+ add al,'A'
+ call character
+ pop ax
+ and ax,15
+ inc ax
+ mov cl,10
+ div cl
+ push ax
+ add al,'0'
+ mov bx,216
+ call character
+ pop ax
+ mov al,ah
+ add al,'0'
+ mov bx,222
+ call character
+.pad_done:
+ mov bx,3
+ ret
 
 times 0x3000-($-$$) db 0xff
 section .extension start=0xd400

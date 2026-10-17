@@ -16,12 +16,17 @@ process_wait:
  ret
 
 process_live_toggle:
- call 0xfbb0:432
- or ax,ax
- jz process_live_play
- call stop_preview
- mov word [bp+LSTATE],0
- jmp redraw
+ cmp word [bp+PAGE],9
+ je process_options
+ cmp word [bp+PTYPE],6
+ je play_key.allowed
+ cmp word [bp+REC],0
+ je wait_event
+ cmp word [bp+NUMCOUNT],0
+ jne process_commit_number
+ mov word [bp+PCOMMIT],5
+ mov word [bp+LAUTOPLAY],0
+ jmp process_render
 process_live_play:
  cmp word [bp+REC],0
  je wait_event

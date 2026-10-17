@@ -37,6 +37,7 @@ lazy_play:
  call stop_preview
  jmp redraw
 .start:
+ call lazy_reset
  push word [bp+SID]
  mov ax,1
  call 0xfbb0:400
@@ -78,6 +79,8 @@ lazy_mark:
  cmp ax,[bp+EN]
  jae wait_event
 .insert:
+ call 0xf080:0x480
+ jc wait_event
  mov bx,[ss:bp+si+MARK]
  mov cx,[ss:bp+si+MARK+2]
  mov [ss:bp+si+MARK+4],bx
@@ -103,6 +106,8 @@ chop_numeric:
  je lazy_mode
  cmp al,'4'
  je bpm_mode
+ cmp al,'5'
+ je grid_chop
  jmp wait_event
 msg_lazy_keys db 'BACK      PLAY/STP  MARK      REVIEW    ',0
 

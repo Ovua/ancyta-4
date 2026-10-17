@@ -967,7 +967,7 @@ msg_stretch_limit db 'TOO MANY ATTACKS / TRIM SOUND',0
 msg_proc_cancelled db 'CANCELLED / ORIGINAL KEPT',0
 msg_proc_blank db 0
 msg_proc_keys db '                              BACK      ',0
-msg_proc_optionkeys db 'PLAY/STP                      BACK      ',0
+msg_proc_optionkeys db 'PROCESS                       BACK      ',0
 msg_proc_busykeys db '                              CANCEL    ',0
 msg_edit_title db 'EDIT SOUND / ACTIONS',0
 msg_edit_trim db 'F1 TRIM / START / END / ZOOM',0
@@ -998,6 +998,8 @@ process_render_done:
  je process_pad_switch
  cmp ax,4
  je native_filter_page
+ cmp ax,5
+ je redraw
  jmp process_menu
 .commit_failed:
  mov word [bp+PCOMMIT],0
@@ -1040,33 +1042,6 @@ process_pad_switch:
  jmp select_sound
 
 %include "parameters.asm"
-
-effects_sound_name:
- cmp word [bp+REC],0
- je .done
- cmp word [bp+PAGE],9
- jne .options
- mov dx,46
- mov bx,3
- jmp .name
-.options:
- mov dx,2
- mov bx,135
-.name:
- push bx
- call record_ptr
- mov si,bx
- pop bx
- mov cx,16
-.loop:
- mov al,[es:si]
- inc si
- call character
- add bx,6
- loop .loop
-.done:
- mov bx,3
- ret
 
 normalize_entry:
  cmp word [bp+REC],0
