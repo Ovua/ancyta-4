@@ -144,3 +144,32 @@ allocation_done:
  pop si
  leave
  retf
+
+times 0x1180-($-$$) db 0xff
+
+loading_sprite:
+ pusha
+ mov ax,[bp+LOADINGTICK]
+ shr ax,4
+ and ax,1
+ mov si,robot_a
+ or ax,ax
+ jz .position
+ mov si,robot_b
+.position:
+ mov di,FB+24*30+14
+ add di,bp
+ mov cx,8
+.row:
+ mov ax,[cs:si]
+ mov [ss:di],ax
+ mov [ss:di+30],ax
+ add di,60
+ add si,2
+ loop .row
+ mov word [bp+FB+43*30+13],0x1111
+ mov word [bp+FB+43*30+15],0x1111
+ popa
+ retf
+robot_a dw 0x03c0,0x0ff0,0x1ff8,0x1998,0x1ff8,0x0660,0x0c30,0x1818
+robot_b dw 0x03c0,0x0ff0,0x1ff8,0x1998,0x1ff8,0x0660,0x0660,0x03c0

@@ -270,9 +270,6 @@ stretch_entry:
  call stretch_poll
  or ax,ax
  js .failed
- test word [bp+PDONE],8191
- jnz .hop
- call 0xf100:60
  jmp .hop
 .next_segment:
  inc word [bp+SMIDX]

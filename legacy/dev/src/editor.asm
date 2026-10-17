@@ -2,6 +2,7 @@ bits 16
 cpu 186
 org 0
 section .primary start=0
+%define LOADINGTICK -6830
 %define FXMODE -6826
 %define FXINDEX -6828
 %define SATLUT -12000
@@ -651,14 +652,6 @@ delete_sound:
  mov [bp+LISTIDX],ax
  mov word [bp+LISTBACK],5
  jmp change_sound
-list_tools_unused:
- cmp word [bp+NS],0
- je wait_event
- mov ax,[bp+LISTIDX]
- cmp ax,[0xe40a]
- je tools_page
- mov word [bp+LISTBACK],2
- jmp change_sound
 list_play:
  cmp word [bp+NS],0
  je wait_event
@@ -697,7 +690,7 @@ level_focus:
  jmp redraw
 pad_sound:
  cmp word [bp+PAGE],15
- je lazy_play.start
+ je lazy_pad
  cmp word [bp+PAGE],8
  je review_pad
  cmp word [bp+PAGE],3
@@ -858,6 +851,8 @@ step_key:
 left_key:
  cmp word [bp+PAGE],1
  jne .normal
+ cmp word [bp+TYPE],3
+ je musical_focus
  cmp word [bp+TYPE],1
  jne .normal
  cmp word [bp+FOCUS],4
@@ -886,6 +881,8 @@ left_key:
 right_key:
  cmp word [bp+PAGE],1
  jne .normal
+ cmp word [bp+TYPE],3
+ je musical_focus
  cmp word [bp+TYPE],1
  jne .normal
  cmp word [bp+FOCUS],4
@@ -1313,10 +1310,6 @@ filter_ptr:
  call 0xb99a:0x400
  ret
 main_action:
- cmp word [bp+ZOOM],0
- jne play_key
- cmp word [bp+PADMODE],0
- jne tools_page
 open_chop:
  mov word [bp+PAGE],1
  cmp word [bp+NMARK],0
@@ -2368,6 +2361,12 @@ create_chops:
  mov [0xe40a],ax
 .list_done:
  call graphics
+ cmp word [bp+ERR],0
+ jne .result_error
+ mov word [bp+PAGE],0
+ mov word [bp+FOCUS],0
+ jmp redraw
+.result_error:
  mov word [bp+PAGE],4
  jmp redraw
 copy_audio:
@@ -3866,9 +3865,12 @@ native_filter_page:
  mov [bp+FILTERPARENT],ax
 .open:
  call stop_preview
+ cmp word [bp+FXMODE],0
+ jne .native
  call filter_ptr
  jc redraw
  mov [0xd6ad],al
+.native:
  xor ax,ax
  call 0xfbb0:384
  xor ax,ax

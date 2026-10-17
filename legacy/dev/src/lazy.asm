@@ -90,7 +90,10 @@ lazy_mark:
  jmp redraw
 
 lazy_pad:
- jmp lazy_mark
+ call 0xfbb0:432
+ or ax,ax
+ jnz lazy_mark
+ jmp lazy_play.start
 chop_numeric:
  cmp al,'1'
  je manual_mode
@@ -110,4 +113,13 @@ draw_lazy_status:
  mov si,msg_lazy_tap
  call text
  ret
-msg_lazy_tap db 'PAD: PLAY / ENTER: CUT',0
+msg_lazy_tap db 'PAD: START / TAP TO CUT',0
+
+musical_focus:
+ cmp word [bp+FOCUS],9
+ je .tempo
+ mov word [bp+FOCUS],9
+ jmp redraw
+.tempo:
+ mov word [bp+FOCUS],8
+ jmp redraw

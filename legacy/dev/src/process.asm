@@ -51,7 +51,7 @@ process_navigation:
 process_back:
  cmp word [bp+FXMODE],0
  je .editor
- mov word [bp+EXITKEY],0
+ mov word [bp+EXITKEY],'L'
  jmp leave_editor
 .editor:
  call 0xb99a:0x1004
@@ -325,10 +325,6 @@ process_render:
 .no_command:
  cmp word [0xa7ae],0
  jne .cancel
- test word [bp+PDONE],8191
- jnz .progress_done
- call draw
-.progress_done:
  mov ax,[bp+PDONE]
  mov dx,[bp+PDONE+2]
  cmp dx,[bp+PFRAMES+2]
@@ -392,6 +388,13 @@ process_render:
  jmp process_time_stretch
 
 process_poll:
+ cmp word [bp+PBUSY],0
+ je .input
+ inc word [bp+LOADINGTICK]
+ test word [bp+LOADINGTICK],15
+ jnz .input
+ call draw
+.input:
  xor ax,ax
  cmp word [0x12be],0
  jne .ready
@@ -787,6 +790,13 @@ copy_zone_options:
  jmp process_options
 
 draw_process:
+ cmp word [bp+PBUSY],0
+ je .normal
+ call 0xb99a:0x1180
+ mov si,msg_proc_busykeys
+ call softkeys
+ ret
+.normal:
  mov bx,3
  mov dx,2
  mov si,msg_process_title

@@ -1,3 +1,4 @@
+%define LOADINGTICK -6830
 %define FXMODE -6826
 %define FXINDEX -6828
 %define SATLUT -12000

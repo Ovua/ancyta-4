@@ -62,10 +62,6 @@ normalize_scan:
 .transport:
  cmp word [0xa7ae],0
  jne .cancel
- test word [bp+PDONE],8191
- jnz .progress
- call draw
-.progress:
  mov ax,[bp+PDONE]
  mov dx,[bp+PDONE+2]
  cmp dx,[bp+PFRAMES+2]
