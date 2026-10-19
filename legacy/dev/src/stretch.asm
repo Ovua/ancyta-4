@@ -1,3 +1,4 @@
+%define SEXPECTED -6956
 %define SLEN -5354
 %define SSTART -5358
 %define SEND -5362
@@ -500,13 +501,14 @@ stretch_markers:
  ret
 
 stretch_search:
+ mov [bp+SEXPECTED],ax
  mov [bp+SRPOS],ax
  mov [bp+SRPOS+2],dx
- sub ax,2048
+ sub ax,256
  sbb dx,0
- mov bx,[bp+SSTART]
- mov cx,[bp+SSTART+2]
- add bx,[bp+SHOP]
+ mov bx,[bp+SBEST]
+ mov cx,[bp+SBEST+2]
+ add bx,1
  adc cx,0
  jc .floor
  test dx,0x8000
@@ -617,7 +619,7 @@ stretch_search:
  or ax,ax
  js .return
  add word [bp+SLOOP],256
- cmp word [bp+SLOOP],4096
+ cmp word [bp+SLOOP],512
  jb .coarse_window
  mov ax,[bp+SBEST]
  mov dx,[bp+SBEST+2]
@@ -653,6 +655,13 @@ stretch_score:
  mov dx,[bp+SRPOS+2]
  add ax,bx
  adc dx,0
+ push ax
+ sub ax,[bp+SEXPECTED]
+ jns .distance
+ neg ax
+.distance:
+ mov [bp+SCAND],ax
+ pop ax
  add ax,[bp+SHOP]
  adc dx,0
  add ax,[bp+SHOP]
@@ -670,10 +679,14 @@ stretch_score:
  shl si,1
  add si,SWIN
  mov di,[bp+SREF]
+ mov ax,[bp+SCAND]
+ mov cx,[bp+SGATE]
+ shr cx,2
+ mul cx
+ mov [bp+SCOST],ax
+ mov [bp+SCOST+2],dx
  mov cx,[bp+SHOP]
- shr cx,3
- mov word [bp+SCOST],0
- mov word [bp+SCOST+2],0
+ shr cx,1
 .sample:
  mov ax,[ss:bp+si]
  mov bx,[ss:bp+di]
@@ -686,8 +699,8 @@ stretch_score:
  sub ax,bx
  add [bp+SCOST],ax
  adc word [bp+SCOST+2],0
- add si,16
- add di,16
+ add si,4
+ add di,4
  loop .sample
  mov ax,[bp+SCOST]
  mov dx,[bp+SCOST+2]

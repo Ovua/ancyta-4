@@ -25,7 +25,7 @@ softkeys:
  cmp bx,240
  jb .frame
  mov bx,4
- mov dx,57
+ mov dx,56
  mov di,4
 .slot:
  mov cx,10
@@ -44,44 +44,4 @@ softkeys:
  ret
 
 footer_character:
- pusha
- push es
- and ax,255
- cmp ax,32
- jb .done
- cmp ax,126
- ja .done
- sub ax,32
- mov cx,6
- push dx
- mul cx
- pop dx
- mov si,ax
- mov ax,0xb99a
- mov es,ax
- mov di,5
-.row:
- mov al,[es:si+0x12c0]
- inc si
- mov cx,5
- push bx
-.bit:
- test al,16
- jz .skip
- call pixel
-.skip:
- shl al,1
- inc bx
- loop .bit
- pop bx
- inc dx
- dec di
- jnz .row
-.done:
- cmp word [bp+LSTATE],2
- jne .restore
- call 0xb99a:0x100c
-.restore:
- pop es
- popa
- ret
+ jmp character

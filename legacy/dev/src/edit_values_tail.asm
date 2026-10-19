@@ -1,8 +1,5 @@
 draw_edit_pitch:
  xor dx,dx
- mov cx,10
- div cx
- xor dx,dx
  call number
  mov bx,216
  mov dx,45
@@ -15,8 +12,8 @@ draw_edit_pitch:
  mov bx,105
  cmp word [bp+FOCUS],1
  je .focus
- mov bx,191
- mov cx,21
+ mov bx,187
+ mov cx,25
 .focus:
  mov dx,44
  mov ax,9

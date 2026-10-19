@@ -45,13 +45,13 @@ draw_edit_values:
 .end:
  mov bx,106
  call number
- mov bx,160
+ mov bx,156
  mov dx,45
  mov si,msg_compact_pitch
  call text
- mov ax,[bp+TUNE]
+ call selected_tune
  call numeric_pitch_display
- mov bx,192
+ mov bx,188
  test ax,ax
  jns draw_edit_pitch
  neg ax

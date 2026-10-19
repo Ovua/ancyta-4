@@ -1,9 +1,21 @@
 program_assign_entry:
  call 0xc887:0x0108
  cmp al,0x79
- je .groups
+ je program_assign_entry
  cmp al,0x7a
  je program_assign_entry
+ cmp al,0x75
+ jne .return
+ mov ax,'M'
+.return:
+ retf
+times 0x20-($-$$) db 0xff
+pad_parameters_entry:
+ call 0xc887:0x09d5
+ cmp al,0x79
+ je .groups
+ cmp al,0x7a
+ je pad_parameters_entry
  cmp al,0x75
  jne .return
  mov ax,'M'
@@ -22,7 +34,7 @@ program_assign_entry:
  pop dx
  mov [0xd6ad],dl
  or ax,ax
- jz program_assign_entry
+ jz pad_parameters_entry
  retf
 
 times 0x80-($-$$) db 0xff
@@ -45,7 +57,7 @@ pa_text:
  jmp pa_text
 .done:
  ret
-assign_keys db '[Play]    [Groups]             [Back]',0
+assign_keys db '[Play]                        [Back]',0
 
 times 0x100-($-$$) db 0xff
 filter_footer:
@@ -84,7 +96,7 @@ saturation_table:
  je .done
 .build:
  mov si,0x8000
- mov di,SATLUT
+ call 0x160
  mov cx,2048
 .loop:
  mov ax,si
@@ -116,6 +128,11 @@ saturation_table:
 
 times 0x300-($-$$) db 0xff
 resolve_pad:
+ mov al,[0xd6ad]
+ cmp al,35
+ jb .none
+ cmp al,98
+ ja .none
  push ss
  lea ax,[bp+IDS]
  push ax
@@ -128,6 +145,8 @@ resolve_pad:
  or al,al
  jz .none
  dec ax
+ cmp ax,[bp+NS]
+ jae .none
  push ax
  xor ax,ax
  mov al,[0xd6ad]

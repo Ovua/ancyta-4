@@ -1,4 +1,5 @@
 process_replace:
+ call 0xf080:0x598
  call stop_preview
  mov ax,[bp+POUT]
  cmp ax,128

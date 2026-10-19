@@ -1,4 +1,9 @@
 process_wait:
+ call 0xf080:0x760
+ jnc .input
+ xor ax,ax
+ ret
+.input:
  cmp word [bp+LSTATE],2
  je .stream
  push -1
@@ -238,9 +243,7 @@ saturator_lookup:
  and cx,31
  shr bx,4
  and bx,0xfffe
- add bx,bp
- mov dx,[ss:bx+SATLUT+2]
- mov ax,[ss:bx+SATLUT]
+ call 0xb99a:0x1a0
  sub dx,ax
  push ax
  mov ax,dx

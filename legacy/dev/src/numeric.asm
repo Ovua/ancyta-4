@@ -23,15 +23,14 @@ numeric_field_commit:
 .bounded:
  cmp bx,2
  jne .unsigned
- cmp ax,12
+ cmp ax,120
  jbe .pitch
- mov ax,12
+ mov ax,120
 .pitch:
  cmp word [bp+NUMSIGN],0
  je .positive
  neg ax
 .positive:
- imul ax,ax,10
  jmp edit_pitch.save
 .unsigned:
  cmp bx,9
@@ -76,12 +75,11 @@ numeric_pitch_display:
  mov ax,[bp+NUMVALUE]
  cmp word [bp+NUMVALUE+2],0
  jne .cap
- cmp ax,12
+ cmp ax,120
  jbe .bounded
 .cap:
- mov ax,12
+ mov ax,120
 .bounded:
- imul ax,ax,10
  cmp word [bp+NUMSIGN],0
  je .done
  neg ax

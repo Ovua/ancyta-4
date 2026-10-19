@@ -1,3 +1,16 @@
+%define TSCORES -6944
+%define TCAND -6946
+%define TTHRESH -6948
+%define TFIRST -6952
+%define CACHEHAND -6868
+%define WAVEPENDING -6862
+%define WAVEQUANT -6864
+%define FASTPAD -6866
+%define WAVEMETA -7900
+%define SLTUNES -6850
+%define SLVALID -6852
+%define CHOPST -6856
+%define CHOPEN -6860
 %define LOADINGTICK -6830
 %define FXMODE -6826
 %define FXINDEX -6828

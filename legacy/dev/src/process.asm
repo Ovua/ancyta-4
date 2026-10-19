@@ -792,7 +792,7 @@ copy_zone_options:
 draw_process:
  cmp word [bp+PBUSY],0
  je .normal
- call 0xb99a:0x1180
+ call draw_processing
  mov si,msg_proc_busykeys
  call softkeys
  ret

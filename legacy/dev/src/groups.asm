@@ -151,6 +151,7 @@ groups_entry:
  mov ds,ax
  mov word [bp-22],0
  mov word [bp-24],0
+ mov word [bp-26],0
  mov word [bp-2],1
  mov word [bp-4],1
  mov word [bp-20],0
@@ -183,7 +184,7 @@ groups_entry:
  cmp al,'N'
  je .wait
  cmp al,'D'
- je .wait
+ je .select_pad
  cmp al,'0'
  jb .not_digit
  cmp al,'9'
@@ -209,7 +210,7 @@ groups_entry:
  cmp al,'-'
  je .minus
  cmp al,0x78
- je .wait
+ je .all
  cmp al,0x79
  je .clear
  cmp al,0x7a
@@ -223,6 +224,12 @@ groups_entry:
  cmp al,'O'
  ja .wait
  jmp .exit
+.select_pad:
+ xor ax,ax
+ mov al,[0xd6ac]
+ and ax,15
+ mov [bp-20],ax
+ jmp .draw
 .digit:
  cmp word [bp-22],2
  jae .wait
@@ -292,6 +299,7 @@ groups_entry:
 .set_group:
  mov dx,[bp-2]
 .write:
+ mov word [bp-26],0
  mov ax,[bp-6]
  call group_note
  mov [bp-10],ax
@@ -340,7 +348,15 @@ groups_entry:
  mov word [bp-10],0
  mov word [bp-8],0
  jmp .draw
+.all:
+ call 0xb99a:0x1320
+ jmp .draw
 .undo:
+ cmp word [bp-26],0
+ je .single_undo
+ call 0xb99a:0x13e0
+ jmp .draw
+.single_undo:
  mov ax,[bp-10]
  or ax,ax
  jz .wait
@@ -457,7 +473,7 @@ group_draw:
  ja .off
  cmp al,[bp-2]
  jne .number
- mov bl,'*'
+ mov bl,' '
  push ax
  mov ax,4
  int 0x43
@@ -507,13 +523,13 @@ msg_groups: db 'MUTE GROUPS',0
 msg_group_label: db 'GROUP:',0
 msg_group_bank: db 'BANK:',0
 msg_group_assign: db 'EDIT: TAP PADS TO ADD/REMOVE',0
-msg_group_play: db 'ARROWS: PAD   ENTER: ADD/REMOVE',0
+msg_group_play: db 'PAD: SELECT/PLAY  ENTER: ADD/REMOVE',0
 msg_group_off: db '--',0
-msg_group_hint: db '* MEMBER     WHEEL: GROUP',0
-msg_group_footer: db '<Play>    <Clear>   <Undo>    <Back>',0
-msg_group_editfooter: db '          <Clear>   <Undo>    <Back>',0
-msg_group_replace: db 'Replace legacy Cutoff 1 on this pad?   ',0
-msg_group_clear: db 'Remove all members of this group?     ',0
+msg_group_hint: db 'WHEEL: GROUP  ENTER: MEMBER',0
+msg_group_footer: db '<ALL>     <Clear>   <Undo>    <Back>',0
+msg_group_editfooter: db '<ALL>     <Clear>   <Undo>    <Back>',0
+msg_group_replace: db 'Replace legacy Cutoff 1 on this pad.   ',0
+msg_group_clear: db 'Remove all members of this group.     ',0
 msg_group_confirm: db 'ENTER: CONFIRM                [Cancel]',0
 
 quick_menu:
@@ -587,7 +603,7 @@ quick_menu:
  pop bp
  ret
 msg_quick_title: db 'QUICK TOOLS / ANCYTA',0
-msg_quick_groups: db 'F1  PROGRAM / PADS / MUTE GROUPS',0
+msg_quick_groups: db 'F1  PROGRAM / PAD ASSIGN',0
 msg_quick_chop: db 'F2  WAVEFORM / CHOP',0
 msg_quick_assign: db 'F3  PAD / PROGRAM ASSIGN',0
 msg_quick_disk: db 'F4  DISK LOAD / SAVE',0

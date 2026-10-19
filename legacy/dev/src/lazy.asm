@@ -3,6 +3,7 @@ chop_more:
  jmp redraw
 
 lazy_reset:
+ mov word [bp+SLVALID],0
  call stop_preview
  mov ax,[bp+ST]
  mov dx,[bp+ST+2]
