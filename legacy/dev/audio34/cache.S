@@ -135,6 +135,6 @@ guarded_scan:
  retf
 busy:
  mov word ptr [bp-6862],1
- mov word ptr [bp-110],1
+ mov word ptr [bp-110],0
  popa
  retf

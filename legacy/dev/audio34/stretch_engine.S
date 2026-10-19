@@ -1,5 +1,7 @@
 .include "stretch_state.inc"
 .equ stretch_read,0x340
+.equ ECOST,-6992
+.equ ECIDX,-6994
 .equ stretch_wrapper,0x460
 .global _start
 _start:
@@ -41,16 +43,6 @@ add ax,[bp+ST]
 adc dx,[bp+ST+2]
 mov [bp+PINBASE],ax
 mov [bp+PINBASE+2],dx
-stretch_body_identity:
-mov word ptr [bp+SNMARK],1
-mov bx,[bp+SMARKPTR]
-add bx,bp
-mov word ptr ss:[bx],0
-mov word ptr ss:[bx+2],0
-mov ax,[bp+SLEN]
-mov dx,[bp+SLEN+2]
-mov ss:[bx+4],ax
-mov ss:[bx+6],dx
 stretch_body_allocate:
 mov ax,[bp+SWORK]
 mov dx,[bp+SWORK+2]
@@ -62,34 +54,22 @@ js stretch_body_failed
 mov [bp+POUT],ax
 mov word ptr [bp+SALLOC],1
 mov word ptr [bp+PBUSY],1
-mov word ptr [bp+SMIDX],0
-stretch_body_segment:
-mov si,[bp+SMIDX]
-shl si,2
-add si,[bp+SMARKPTR]
-mov ax,ss:[bp+si]
-mov dx,ss:[bp+si+2]
+
+xor ax,ax
 mov [bp+SSTART],ax
-mov [bp+SSTART+2],dx
-call stretch_scale
+mov [bp+SSTART+2],ax
 mov [bp+SOUTSTART],ax
-mov [bp+SOUTSTART+2],dx
+mov [bp+SOUTSTART+2],ax
 mov [bp+PDONE],ax
-mov [bp+PDONE+2],dx
-mov si,[bp+SMIDX]
-shl si,2
-add si,[bp+SMARKPTR]
-mov ax,ss:[bp+si+4]
-mov dx,ss:[bp+si+6]
+mov [bp+PDONE+2],ax
+mov ax,[bp+SLEN]
+mov dx,[bp+SLEN+2]
 mov [bp+SEND],ax
 mov [bp+SEND+2],dx
-call stretch_scale
+mov ax,[bp+PFRAMES]
+mov dx,[bp+PFRAMES+2]
 mov [bp+SOUTEND],ax
 mov [bp+SOUTEND+2],dx
-mov ax,[bp+SEND]
-mov dx,[bp+SEND+2]
-sub ax,[bp+SSTART]
-sbb dx,[bp+SSTART+2]
 mov word ptr [bp+SHOP],1024
 mov word ptr [bp+SSHAPE],3
 cmp word ptr [bp+STEREO],0
@@ -97,10 +77,9 @@ je stretch_body_hop_ready
 mov word ptr [bp+SHOP],512
 mov word ptr [bp+SSHAPE],2
 stretch_body_hop_ready:
-mov ax,[bp+SSTART]
-mov dx,[bp+SSTART+2]
+xor ax,ax
 mov [bp+SBEST],ax
-mov [bp+SBEST+2],dx
+mov [bp+SBEST+2],ax
 stretch_body_hop:
 mov ax,[bp+SOUTEND]
 mov dx,[bp+SOUTEND+2]
@@ -113,16 +92,12 @@ jz stretch_body_next_segment
 stretch_body_nonempty:
 mov ax,[bp+PDONE]
 mov dx,[bp+PDONE+2]
-sub ax,[bp+SOUTSTART]
-sbb dx,[bp+SOUTSTART+2]
 mov bx,ax
 or bx,dx
 jz stretch_body_render
 mov cx,[bp+SPRIOR]
 cmp [bp+PVAL],cx
 jne stretch_body_search
-add ax,[bp+SSTART]
-adc dx,[bp+SSTART+2]
 mov [bp+SBEST],ax
 mov [bp+SBEST+2],dx
 jmp stretch_body_render
@@ -131,8 +106,6 @@ mov cx,[bp+PVAL]
 lcall 0xf100,72
 mov cx,[bp+SPRIOR]
 lcall 0xf100,76
-add ax,[bp+SSTART]
-adc dx,[bp+SSTART+2]
 call stretch_search
 or ax,ax
 js stretch_body_failed
@@ -148,8 +121,6 @@ mov si,[bp+SWINPTR]
 call stretch_read
 mov ax,[bp+PDONE]
 mov dx,[bp+PDONE+2]
-sub ax,[bp+SOUTSTART]
-sbb dx,[bp+SOUTSTART+2]
 or ax,dx
 jz stretch_body_write
 mov cx,[bp+SPRIOR]
@@ -181,11 +152,10 @@ pop cx
 add ax,cx
 pop cx
 adc dx,cx
-mov cx,10
-stretch_body_shift:
-sar dx,1
-rcr ax,1
-loop stretch_body_shift
+
+shr ax,10
+shl dx,6
+or ax,dx
 mov ss:[bp+si],ax
 add si,2
 add di,2
@@ -235,10 +205,6 @@ or ax,ax
 js stretch_body_failed
 jmp stretch_body_hop
 stretch_body_next_segment:
-inc word ptr [bp+SMIDX]
-mov ax,[bp+SMIDX]
-cmp ax,[bp+SNMARK]
-jb stretch_body_segment
 mov word ptr [bp+PBUSY],0
 xor ax,ax
 retf
@@ -292,6 +258,7 @@ stretch_poll_cancel:
 mov ax,-22
 ret
 stretch_search:
+mov word ptr [bp+SGATE],0
 mov [bp+SEXPECTED],ax
 mov [bp+SEXPECTED+2],dx
 
@@ -432,12 +399,34 @@ add cx,62
 mov si,[bp+SWINPTR]
 call stretch_read
 mov word ptr [bp+SBESTC],0xffff
-mov word ptr [bp+SSTRIDE],1
+
+mov word ptr [bp+SSTRIDE],4
 xor bx,bx
+middle_candidate:
+call stretch_score
+add bx,4
+cmp bx,60
+jbe middle_candidate
+
+mov ax,[bp+SBEST]
+sub ax,[bp+SRPOS]
+mov bx,ax
+add ax,3
+cmp ax,62
+jbe limit_ready
+mov ax,62
+limit_ready:
+mov [bp+SLOOP],ax
+sub bx,3
+jnc fine_ready
+xor bx,bx
+fine_ready:
+mov word ptr [bp+SBESTC],0xffff
+mov word ptr [bp+SSTRIDE],1
 fine_candidate:
 call stretch_score
 inc bx
-cmp bx,62
+cmp bx,[bp+SLOOP]
 jbe fine_candidate
 xor ax,ax
 search_return:
@@ -473,6 +462,91 @@ jnz score_done
 cmp ax,256
 ja score_done
 mov [bp+SCAND],ax
+
+mov ax,[bp+SSTRIDE]
+cmp ax,[bp+SGATE]
+je energy_cached
+mov [bp+SGATE],ax
+mov word ptr [bp+ECIDX],-1
+push bx
+mov bx,ax
+mov ax,[bp+SHOP]
+xor dx,dx
+div bx
+mov cx,ax
+shl bx,1
+mov si,[bp+SREF]
+xor di,di
+xor dx,dx
+reference_energy:
+mov al,ss:[bp+si+1]
+imul al
+add di,ax
+adc dx,0
+add si,bx
+loop reference_energy
+mov [bp+SCOST],di
+mov [bp+SCOST+2],dx
+pop bx
+energy_cached:
+
+push bx
+mov ax,[bp+ECIDX]
+cmp ax,-1
+je energy_full
+mov cx,bx
+sub cx,ax
+jz energy_ready
+mov di,ax
+shl di,1
+add di,[bp+SWINPTR]
+mov si,di
+mov ax,[bp+SHOP]
+shl ax,1
+add si,ax
+mov ax,cx
+xor dx,dx
+div word ptr [bp+SSTRIDE]
+mov cx,ax
+mov dx,[bp+SSTRIDE]
+shl dx,1
+energy_slide:
+mov al,ss:[bp+di+1]
+imul al
+sub [bp+ECOST],ax
+sbb word ptr [bp+ECOST+2],0
+mov al,ss:[bp+si+1]
+imul al
+add [bp+ECOST],ax
+adc word ptr [bp+ECOST+2],0
+add si,dx
+add di,dx
+loop energy_slide
+jmp energy_ready
+energy_full:
+mov si,bx
+shl si,1
+add si,[bp+SWINPTR]
+mov bx,[bp+SSTRIDE]
+mov ax,[bp+SHOP]
+xor dx,dx
+div bx
+mov cx,ax
+shl bx,1
+xor di,di
+xor dx,dx
+energy_full_loop:
+mov al,ss:[bp+si+1]
+imul al
+add di,ax
+adc dx,0
+add si,bx
+loop energy_full_loop
+mov [bp+ECOST],di
+mov [bp+ECOST+2],dx
+energy_ready:
+pop bx
+mov [bp+ECIDX],bx
 mov si,bx
 shl si,1
 add si,[bp+SWINPTR]
@@ -480,33 +554,39 @@ mov di,[bp+SREF]
 xor ax,ax
 mov [bp+SNUMERATOR],ax
 mov [bp+SNUMERATOR+2],ax
+mov ax,[bp+SCOST]
+mov dx,[bp+SCOST+2]
+add ax,[bp+ECOST]
+adc dx,[bp+ECOST+2]
 mov [bp+SDENOM],ax
-mov [bp+SDENOM+2],ax
-mov cx,[bp+SHOP]
+mov [bp+SDENOM+2],dx
+mov ax,[bp+SHOP]
+xor dx,dx
+mov bx,[bp+SSTRIDE]
+div bx
+mov cx,ax
+shl bx,1
 score_loop:
 mov al,ss:[bp+si+1]
-cbw
-mov bx,ax
-imul ax
-add [bp+SDENOM],ax
-adc [bp+SDENOM+2],dx
-mov al,ss:[bp+di+1]
-cbw
-sub bx,ax
-imul ax
-add [bp+SDENOM],ax
-adc [bp+SDENOM+2],dx
-mov ax,bx
-imul ax
+mov ah,ss:[bp+di+1]
+imul ah
+cwd
 add [bp+SNUMERATOR],ax
 adc [bp+SNUMERATOR+2],dx
-mov ax,[bp+SSTRIDE]
-sub cx,ax
+add si,bx
+add di,bx
+loop score_loop
+
+mov ax,[bp+SNUMERATOR]
+mov dx,[bp+SNUMERATOR+2]
 shl ax,1
-add si,ax
-add di,ax
-or cx,cx
-jnz score_loop
+rcl dx,1
+mov bx,[bp+SDENOM]
+mov cx,[bp+SDENOM+2]
+sub bx,ax
+sbb cx,dx
+mov [bp+SNUMERATOR],bx
+mov [bp+SNUMERATOR+2],cx
 
 normalize_again:
 cmp word ptr [bp+SDENOM+2],0
@@ -545,77 +625,3 @@ ret
 score_done:
 popa
 ret
-
-.org 0x660,0xff
-wave_quantize16:
-pusha
-push es
-push ss
-pop es
-lea di,[bp-624]
-mov ax,[bp-3310]
-or ax,[bp-3308]
-jnz wave_present
-xor ax,ax
-mov cx,240
-cld
-rep stosw
-jmp wave_done
-wave_present:
-lea si,[bp-7940]
-cmp word ptr [bp-3302],0
-jne wave_peak
-mov cx,480
-wave_overview:
-mov ax,ss:[si]
-mov es:[di],ah
-add si,2
-inc di
-loop wave_overview
-jmp wave_done
-wave_peak:
-xor bx,bx
-mov cx,480
-wave_peak_loop:
-mov ax,ss:[si]
-add si,2
-or ax,ax
-jns wave_abs
-neg ax
-wave_abs:
-cmp ax,bx
-jbe wave_peak_next
-mov bx,ax
-wave_peak_next:
-loop wave_peak_loop
-or bx,bx
-jnz wave_gain
-mov bx,1
-wave_gain:
-lea si,[bp-7940]
-mov cx,480
-wave_scale_loop:
-mov ax,ss:[si]
-add si,2
-push ax
-or ax,ax
-jns wave_scale_abs
-neg ax
-wave_scale_abs:
-push cx
-mov cx,127
-mul cx
-div bx
-pop cx
-pop dx
-or dx,dx
-jns wave_positive
-neg ax
-wave_positive:
-mov es:[di],al
-inc di
-loop wave_scale_loop
-wave_done:
-pop es
-popa
-retf

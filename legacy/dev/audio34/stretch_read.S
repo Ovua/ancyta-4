@@ -2,6 +2,7 @@
 .global _start
 _start:
 stretch_read:
+mov word ptr [bp-6994],-1
 pusha
 push es
 mov [bp+SREADCOUNT],cx

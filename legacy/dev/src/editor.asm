@@ -165,6 +165,10 @@ section .primary start=0
 %define STACKSIZE 8192
 %define DMA 0xe75e
 %define RAW16 -7940
+%define WBUFCOUNT -6870
+%define WBUFPTR -6872
+%define WENDREAD -6876
+%define WAVEPREVIEW -6878
 
 push si
 xor si,si
@@ -248,11 +252,10 @@ entry:
  add sp,2
  mov byte [0xd7ca],6
  call 0xb060:0x000d
- call 0xb1b1:0x0002
+
+ times 5 db 0x90
  call effects_entry_mode
- mov word [bp+BUSY],1
- call graphics
- call draw
+ mov word [bp+BUSY],0
  call 0xf080:0x790
  push 0
  push ss
@@ -270,7 +273,6 @@ entry:
  mov word [bp+NS],0
  jmp no_sound
 .have_sounds:
- call warm_bank
  xor ax,ax
  mov al,[0xe40a]
  cmp ax,[bp+NS]
@@ -317,11 +319,12 @@ select_sound:
  mov word [bp+FASTPAD],0
  call 0xf080:0x590
  jnc .cached
- mov word [bp+BUSY],1
+ call 0xf080:0x160
  call draw
  call scan_wave
  jmp .ready
 .cached:
+ mov word [bp+WAVEPREVIEW],0
  mov word [bp+BUSY],0
  mov word [bp+WAVEPENDING],0
 .ready:
@@ -2566,12 +2569,25 @@ close_zoom:
  call scan_wave
  jmp redraw
 scan_wave:
+ cmp word [bp+ZOOM],0
+ jne .read
+ call 0xf080:0x590
+ jc .read
+ mov word [bp+BUSY],0
+ mov word [bp+WAVEPENDING],0
+ mov word [bp+WAVEPREVIEW],0
+ ret
+.read:
  call 0xf080:0x5a4
+ cmp word [bp+WAVEPENDING],0
+ je .done
+ call 0xb99a:0xef0
+.done:
  ret
 scan_wave_raw:
- mov word [bp+BUSY],1
- call draw
  pusha
+ mov word [bp+BUSY],0
+ mov word [bp+WAVEPREVIEW],0
  mov ax,[bp+VIEWLEN]
  mov dx,[bp+VIEWLEN+2]
  or ax,dx
@@ -2582,12 +2598,26 @@ scan_wave_raw:
  mov [bp+STEP],ax
  mov [bp+STEP+2],dx
  mov [bp+REM],bx
- mov word [bp+ACC],0
- mov ax,[bp+VIEWSTART]
- mov dx,[bp+VIEWSTART+2]
- mov [bp+POS],ax
- mov [bp+POS+2],dx
+ mov word [bp+CHAN],0
+.channel:
  mov word [bp+COL],0
+ mov word [bp+ACC],0
+ mov word [bp+WBUFCOUNT],0
+ mov ax,[bp+BASE]
+ mov dx,[bp+BASE+2]
+ add ax,[bp+VIEWSTART]
+ adc dx,[bp+VIEWSTART+2]
+ cmp word [bp+CHAN],0
+ je .start
+ add ax,[bp+LEN]
+ adc dx,[bp+LEN+2]
+.start:
+ mov [bp+SRC],ax
+ mov [bp+SRC+2],dx
+ add ax,[bp+VIEWLEN]
+ adc dx,[bp+VIEWLEN+2]
+ mov [bp+WENDREAD],ax
+ mov [bp+WENDREAD+2],dx
 .column:
  mov ax,[bp+STEP]
  mov dx,[bp+STEP+2]
@@ -2601,40 +2631,39 @@ scan_wave_raw:
 .count:
  mov [bp+TEMP],ax
  mov [bp+TEMP+2],dx
- mov word [bp+MIN],32767
- mov word [bp+MAX],-32768
- mov word [bp+CHAN],0
-.channel:
- mov ax,[bp+TEMP]
- mov dx,[bp+TEMP+2]
- test dx,dx
+ mov bx,ax
+ or bx,dx
  jnz .nonzero
- or ax,ax
- jnz .nonzero
- mov ax,1
+ inc ax
 .nonzero:
  mov [bp+LEFT],ax
  mov [bp+LEFT+2],dx
- mov ax,[bp+BASE]
- mov dx,[bp+BASE+2]
- add ax,[bp+POS]
- adc dx,[bp+POS+2]
+ mov bx,32767
+ mov dx,-32768
  cmp word [bp+CHAN],0
- je .src
- add ax,[bp+LEN]
- adc dx,[bp+LEN+2]
-.src:
- mov [bp+SRC],ax
- mov [bp+SRC+2],dx
+ je .limits
+ mov si,[bp+COL]
+ shl si,2
+ mov bx,[ss:bp+si+RAW16]
+ mov dx,[ss:bp+si+RAW16+2]
+.limits:
+ mov [bp+MIN],bx
+ mov [bp+MAX],dx
 .chunk:
+ cmp word [bp+WBUFCOUNT],0
+ jne .buffered
+ mov ax,[bp+WENDREAD]
+ mov dx,[bp+WENDREAD+2]
+ sub ax,[bp+SRC]
+ sbb dx,[bp+SRC+2]
  mov cx,800
- cmp word [bp+LEFT+2],0
- jne .dma
- cmp [bp+LEFT],cx
+ or dx,dx
+ jnz .dma
+ cmp ax,cx
  jae .dma
- mov cx,[bp+LEFT]
+ mov cx,ax
 .dma:
- mov [bp+CNT],cx
+ mov [bp+WBUFCOUNT],cx
  push 1
  push 0
  push cx
@@ -2644,48 +2673,61 @@ scan_wave_raw:
  push DMA
  call 0xcf92:0x000c
  add sp,14
- mov si,DMA
- mov cx,[bp+CNT]
-.scan:
- mov ax,[si]
- cmp ax,[bp+MIN]
- jge .minok
- mov [bp+MIN],ax
-.minok: cmp ax,[bp+MAX]
- jle .maxok
- mov [bp+MAX],ax
-.maxok:
- add si,2
- loop .scan
- mov ax,[bp+CNT]
+ mov ax,[bp+WBUFCOUNT]
  add [bp+SRC],ax
  adc word [bp+SRC+2],0
+ mov word [bp+WBUFPTR],DMA
+.buffered:
+ mov cx,[bp+WBUFCOUNT]
+ cmp word [bp+LEFT+2],0
+ jne .count_ready
+ cmp cx,[bp+LEFT]
+ jbe .count_ready
+ mov cx,[bp+LEFT]
+.count_ready:
+ mov [bp+CNT],cx
+ mov si,[bp+WBUFPTR]
+ mov bx,[bp+MIN]
+ mov dx,[bp+MAX]
+.scan:
+ lodsw
+ cmp ax,bx
+ jge .minok
+ mov bx,ax
+.minok:
+ cmp ax,dx
+ jle .maxok
+ mov dx,ax
+.maxok:
+ loop .scan
+ mov [bp+MIN],bx
+ mov [bp+MAX],dx
+ mov ax,[bp+TEMP]
+ or ax,[bp+TEMP+2]
+ jz .store
+ mov [bp+WBUFPTR],si
+ mov ax,[bp+CNT]
+ sub [bp+WBUFCOUNT],ax
  sub [bp+LEFT],ax
  sbb word [bp+LEFT+2],0
  mov ax,[bp+LEFT]
  or ax,[bp+LEFT+2]
  jnz .chunk
- mov ax,[bp+CHAN]
- cmp ax,[bp+STEREO]
- jae .store
- inc word [bp+CHAN]
- jmp .channel
 .store:
  mov si,[bp+COL]
  shl si,2
- mov ax,[bp+MIN]
- mov [ss:bp+si+RAW16],ax
- mov ax,[bp+MAX]
- mov [ss:bp+si+RAW16+2],ax
- mov ax,[bp+TEMP]
- add [bp+POS],ax
- mov ax,[bp+TEMP+2]
- adc [bp+POS+2],ax
+ mov [ss:bp+si+RAW16],bx
+ mov [ss:bp+si+RAW16+2],dx
  inc word [bp+COL]
  cmp word [bp+COL],240
  jb .column
+ mov ax,[bp+CHAN]
+ cmp ax,[bp+STEREO]
+ jae .done
+ inc word [bp+CHAN]
+ jmp .channel
 .done:
- call 0xb99a:0xe60
+ call 0xf080:0x6c0
  popa
  mov word [bp+BUSY],0
  mov word [bp+WAVEPENDING],0
@@ -2695,6 +2737,9 @@ scan_wave_raw:
 
 graphics:
  mov word [bp+LCDVALID],0
+ ret
+graphics_setup:
+
  mov ax,0x0032
  call lcd_write
  mov ax,0x0107
@@ -2934,6 +2979,13 @@ draw:
  add bx,6
  loop .name
 .ready_wave:
+ cmp word [bp+WAVEPREVIEW],0
+ je .wave_exact
+ mov al,126
+ mov bx,228
+ mov dx,2
+ call character
+.wave_exact:
  cmp word [bp+PAGE],3
  je .confirm
  mov bx,3
@@ -2992,11 +3044,7 @@ draw:
  pop cx
  pop dx
  call fine_wave_join
-.vertical:
- call pixel
- inc dx
- cmp dx,cx
- jle .vertical
+ call 0xf080:0x180
  inc di
  cmp di,240
  jb .wave
@@ -3528,6 +3576,10 @@ draw:
  jne .flush
  call softkeys
 .flush:
+ cmp word [bp+LCDVALID],0
+ jne .mode_ready
+ call graphics_setup
+.mode_ready:
 
  xor di,di
  mov bx,0xffff
@@ -3868,41 +3920,6 @@ effects_sound_name:
  call character
 .pad_done:
  mov bx,3
- ret
-
-warm_bank:
- pusha
- push es
- cmp word [bp+FXMODE],0
- jne .done
- cmp word [0xa7ae],0
- jne .done
- xor si,si
- mov al,[0xd6a2]
- and ax,0x30
- mov si,ax
- mov di,16
-.loop:
- call 0xb99a:0x1260
- cmp ax,128
- jae .next
- mov [bp+SID],ax
- mov cx,36
- mul cx
- add ax,0x4800
- mov [bp+REC],ax
- call load_record
- call full_view
- call 0xf080:0x590
- jnc .next
- call scan_wave_raw
-.next:
- inc si
- dec di
- jnz .loop
-.done:
- pop es
- popa
  ret
 
 times 0x3000-($-$$) db 0xff

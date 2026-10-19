@@ -391,7 +391,7 @@ process_poll:
  cmp word [bp+PBUSY],0
  je .input
  inc word [bp+LOADINGTICK]
- test word [bp+LOADINGTICK],15
+ test word [bp+LOADINGTICK],7
  jnz .input
  call draw
 .input:
