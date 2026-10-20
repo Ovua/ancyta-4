@@ -71,10 +71,8 @@ init36:
  mov dx,[bp+PINBASE+2]
  mov [bp+INBASE],ax
  mov [bp+INBASE+2],dx
- mov ax,[bp+INLEN]
- mov dx,[bp+INLEN+2]
- add ax,[bp+OUTLEN]
- adc dx,[bp+OUTLEN+2]
+ mov ax,[bp+OUTLEN]
+ mov dx,[bp+OUTLEN+2]
  cmp word ptr [bp+INSTEREO],0
  je 2f
  shl ax,1
@@ -83,12 +81,6 @@ init36:
  rcl dx,1
  add ax,0x8000
  adc dx,2
-
- add dx,2
- cmp word ptr [bp+INSTEREO],0
- je .cache_size_ready
- add dx,2
-.cache_size_ready:
  mov [bp+TMPLEN],ax
  mov [bp+TMPLEN+2],dx
  mov [bp+PFRAMES],ax
@@ -106,16 +98,8 @@ init36:
  adc dx,2
  mov [bp+HBASE],ax
  mov [bp+HBASE+2],dx
- mov ax,[bp+INLEN]
- mov dx,[bp+INLEN+2]
- cmp word ptr [bp+INSTEREO],0
- je 3f
- shl ax,1
- rcl dx,1
-3: shl ax,1
- rcl dx,1
- add ax,[bp+HBASE]
- adc dx,[bp+HBASE+2]
+ mov ax,[bp+HBASE]
+ mov dx,[bp+HBASE+2]
  mov [bp+RBASE],ax
  mov [bp+RBASE+2],dx
  mov ax,[bp+PINBASE]

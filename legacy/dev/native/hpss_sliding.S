@@ -14,7 +14,7 @@ f_hpss_mask:
  mov [bp-140],ax
  mov ax,[bp+4]
  xor dx,dx
- mov bx,31
+ mov bx,8
  div bx
  mov ax,dx
  mov bx,1025
@@ -42,25 +42,25 @@ f_hpss_mask:
  mov ss:[bp+si-126],bx
  add si,4
  inc di
- cmp di,31
+ cmp di,8
  jb .Hs_ptr
 
  mov ax,[bp+4]
- sub ax,16
+ sub ax,4
  jns 1f
  xor ax,ax
 1: xor dx,dx
- mov bx,31
+ mov bx,8
  div bx
  mov [bp-150],dl
  mov ax,[bp+4]
- add ax,15
+ add ax,3
  cmp ax,[bp-140]
  jb 2f
  mov ax,[bp-140]
  dec ax
 2: xor dx,dx
- mov bx,31
+ mov bx,8
  div bx
  mov [bp-151],dl
  mov word ptr [bp-132],0
@@ -80,7 +80,7 @@ f_hpss_mask:
  pop es
  mov si,ss:[bp-154]
  mov di,16800
- mov cx,31
+ mov cx,7
  cld
  rep movsb
  pop es
@@ -91,11 +91,11 @@ f_hpss_mask:
  cmp [bx+16800],al
  je .Hs_removefound
  inc bx
- cmp bx,31
+ cmp bx,7
  jb .Hs_removeid
  jmp native_fault
 .Hs_removefound:
- cmp bx,30
+ cmp bx,6
  jae .Hs_insertnew
  mov al,[bx+16801]
  mov [bx+16800],al
@@ -108,14 +108,14 @@ f_hpss_mask:
  call .Hs_slotval
  mov [bp-160],ax
  mov [bp-158],dx
- mov cx,30
+ mov cx,6
  call .Hs_insertid
  jmp .Hs_time_ready
 .Hs_time_init:
  mov word ptr [bp-162],0
 .Hs_initid:
  mov ax,[bp-162]
- sub ax,15
+ sub ax,3
  jns 3f
  xor ax,ax
 3: cmp ax,[bp-140]
@@ -129,15 +129,15 @@ f_hpss_mask:
  mov cx,[bp-162]
  call .Hs_insertid
  inc word ptr [bp-162]
- cmp word ptr [bp-162],31
+ cmp word ptr [bp-162],7
  jb .Hs_initid
 .Hs_time_ready:
  mov si,16800
  mov di,[bp-154]
- mov cx,31
+ mov cx,7
  rep movsb
  xor ax,ax
- mov al,[16815]
+ mov al,[16803]
  call .Hs_slotval
  mov [bp-144],ax
  mov [bp-142],dx
@@ -285,7 +285,7 @@ f_hpss_mask:
  mov [bx+36000],ax
  mov word ptr [bx+36002],0
  add word ptr [bp-134],4
- add word ptr [bp-154],31
+ add word ptr [bp-154],7
  inc word ptr [bp-132]
  cmp word ptr [bp-132],1025
  jb .Hs_bin

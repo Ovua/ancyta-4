@@ -65,9 +65,19 @@ f_window_block:
  shr bx,1
  add bx,[bp-8]
  mov cx,cs:[bx]
- mov ax,[si]
- mov dx,[si+2]
- call qmul_reg
+
+ mov ax,[si+1]
+ imul cx
+ test dx,dx
+ jns .Wpcm_positive
+ add ax,127
+ adc dx,0
+.Wpcm_positive:
+ mov bx,dx
+ shr ax,7
+ shl bx,9
+ or ax,bx
+ sar dx,7
  mov es:[di],ax
  mov es:[di+2],dx
  mov word ptr es:[di+0x4000],0

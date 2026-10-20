@@ -21,6 +21,17 @@ IOENTRY store,2
 f_poll:
  push bp
  mov bp,sp
+ mov ax,[bp+4]
+ mov bx,[0x54]
+ add bx,5
+ cmp ax,bx
+ jae .poll_real
+ xor ax,ax
+ xor dx,dx
+ pop bp
+ ret
+.poll_real:
+ mov [0x54],ax
  mov word ptr [0x100],3
  mov ax,[bp+4]
  mov dx,[bp+6]
