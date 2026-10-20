@@ -203,13 +203,9 @@ f_qmul:
  mul bx
  add ax,cx
  adc dx,0
- shl dx,1
- mov si,ax
- shr si,15
- or dx,si
- shl ax,1
- shr di,15
- or ax,di
+ shl di,1
+ rcl ax,1
+ rcl dx,1
  pop cx
  or cx,cx
  jz 3f
@@ -513,4 +509,181 @@ f_cfg:
  mov ax,[bx+0x40]
  mov dx,[bx+0x42]
  pop bp
+ ret
+
+f_copybank:
+ push bp
+ mov bp,sp
+ push ds
+ push es
+ mov ax,[bp+4]
+ cmp ax,4
+ ja native_fault
+ shl ax,12
+ add ax,0x2000
+ mov bx,[bp+12]
+ cmp bx,4
+ ja native_fault
+ shl bx,12
+ add bx,0x2000
+ mov ds,ax
+ mov es,bx
+ mov si,[bp+8]
+ mov di,[bp+16]
+ mov cx,[bp+20]
+ mov ax,si
+ add ax,cx
+ jc native_fault
+ cmp ax,16384
+ ja native_fault
+ mov ax,di
+ add ax,cx
+ jc native_fault
+ cmp ax,16384
+ ja native_fault
+ shl si,2
+ shl di,2
+ shl cx,1
+ cld
+ rep movsw
+ pop es
+ pop ds
+ xor ax,ax
+ xor dx,dx
+ pop bp
+ ret
+
+f_mask_fft:
+ push bp
+ mov bp,sp
+ sub sp,48
+ push es
+ mov ax,0x3000
+ mov es,ax
+ xor si,si
+.Vmask:
+ mov bx,si
+ cmp bx,4096
+ jbe .Vmask_index
+ mov bx,8192
+ sub bx,si
+.Vmask_index:
+ mov cx,[bx+36000]
+ cmp cx,32768
+ je .Vmask_next
+ mov [bp-2],cx
+ mov ax,es:[si]
+ mov dx,es:[si+2]
+ QMUL_FAST
+ mov es:[si],ax
+ mov es:[si+2],dx
+ mov cx,[bp-2]
+ mov ax,es:[si+0x4000]
+ mov dx,es:[si+0x4002]
+ QMUL_FAST
+ mov es:[si+0x4000],ax
+ mov es:[si+0x4002],dx
+.Vmask_next:
+ add si,4
+ cmp si,8192
+ jb .Vmask
+ pop es
+ mov sp,bp
+ pop bp
+ xor ax,ax
+ xor dx,dx
+ ret
+
+f_rotate_fft:
+ push bp
+ mov bp,sp
+ sub sp,48
+ push ds
+ push es
+ mov ax,[bp+4]
+ cmp ax,1
+ ja native_fault
+ shl ax,12
+ add ax,0x3000
+ mov ds,ax
+ mov ax,0x5000
+ mov es,ax
+ mov word ptr [bp-4],0x0100
+ xor si,si
+.Vrotate:
+ mov ax,es:[si]
+ mov dx,es:[si+2]
+ cmp dx,[bp-4]
+ jne .Vtrig
+ cmp ax,[bp-2]
+ je .Vrot_calc
+.Vtrig:
+ mov [bp-2],ax
+ mov [bp-4],dx
+ shr ax,8
+ shl dx,8
+ or ax,dx
+ mov [bp-10],ax
+ push si
+ call sine_reg
+ mov [bp-8],ax
+ mov ax,[bp-10]
+ add ax,16384
+ call sine_reg
+ mov [bp-6],ax
+ pop si
+.Vrot_calc:
+ mov ax,[si]
+ mov dx,[si+2]
+ mov cx,[bp-6]
+ QMUL_FAST
+ mov [bp-24],ax
+ mov [bp-22],dx
+ mov ax,[si+0x4000]
+ mov dx,[si+0x4002]
+ mov cx,[bp-8]
+ QMUL_FAST
+ sub [bp-24],ax
+ sbb [bp-22],dx
+ mov ax,[si]
+ mov dx,[si+2]
+ mov cx,[bp-8]
+ QMUL_FAST
+ mov [bp-28],ax
+ mov [bp-26],dx
+ mov ax,[si+0x4000]
+ mov dx,[si+0x4002]
+ mov cx,[bp-6]
+ QMUL_FAST
+ add ax,[bp-28]
+ adc dx,[bp-26]
+ mov [si+0x4000],ax
+ mov [si+0x4002],dx
+ mov bx,[bp-24]
+ mov cx,[bp-22]
+ mov [si],bx
+ mov [si+2],cx
+ or si,si
+ jz .Vrot_next
+ cmp si,8192
+ jae .Vrot_next
+ mov di,16384
+ sub di,si
+ mov [di],bx
+ mov [di+2],cx
+ neg ax
+ adc dx,0
+ neg dx
+ mov [di+0x4000],ax
+ mov [di+0x4002],dx
+.Vrot_next:
+ add si,4
+ cmp si,8192
+ jbe .Vrotate
+ pop es
+ pop ds
+ mov sp,bp
+ pop bp
+ xor ax,ax
+ xor dx,dx
  ret

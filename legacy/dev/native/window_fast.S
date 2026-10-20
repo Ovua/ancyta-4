@@ -129,9 +129,9 @@ f_add_fft:
  jnz .Wnext
  mov ax,[bp-10]
  mul ax
- shr ax,15
- shl dx,1
- or ax,dx
+ shl ax,1
+ rcl dx,1
+ mov ax,dx
  add [di+0x8000],ax
  adc word ptr [di+0x8002],0
 .Wnext:

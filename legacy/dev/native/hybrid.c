@@ -42,8 +42,28 @@ int frame(int stream,int bank,int ch,int center,int n){
 }
 int magrd(int frameidx,int k){int p;p=(frameidx%31)*1025+k;return rd(2+(p>>14),p&16383);}
 int magwr(int frameidx,int k,int v){int p;p=(frameidx%31)*1025+k;wr(2+(p>>14),p&16383,v);return 0;}
+int copybank(int sb,int si,int db,int di,int n);
+int mask_fft(void);int rotate_fft(int ch);
+int cache_fft(int f,int ch,int restore){
+ int i,addr;
+ addr=(f&15)*4096;
+ for(i=0;i<2048;i+=512){
+  if(restore){
+   if(load(4,ch,addr+i,512,3584)<0)return -31;
+   copybank(0,3584,1,i,512);
+   if(load(4,ch,addr+2048+i,512,3584)<0)return -31;
+   copybank(0,3584,1,4096+i,512);
+  }else{
+   copybank(1,i,0,3584,512);
+   if(store(4,ch,addr+i,512,3584)<0)return -31;
+   copybank(1,4096+i,0,3584,512);
+   if(store(4,ch,addr+2048+i,512,3584)<0)return -31;
+  }
+ }
+ return 0;
+}
 int magnitude_frame(int f){
- int ch,k,v;
+ int ch,k,v,base,count;
  for(ch=0;ch<chans;ch++){
   frame(0,1,ch,f*256,2048);
   for(k=0;k<1025;k++){
@@ -51,8 +71,11 @@ int magnitude_frame(int f){
    if(ch)v=hypotq(rd(0,7500+k),v);
    wr(0,7500+k,v);
   }
+  if(cache_fft(f,ch,0)<0)stat=-31;
  }
- for(k=0;k<1025;k++)magwr(f,k,rd(0,7500+k));
+ base=(f%31)*1025;count=mn(1025,16384-(base&16383));
+ copybank(0,7500,2+(base>>14),base&16383,count);
+ if(count<1025)copybank(0,7500+count,3,0,1025-count);
  return 0;
 }
 int fraction15(int a,int b){int r,i;r=0;if(b<=0)return 0;if(a>=b)return 32768;for(i=0;i<15;i++){a=a*2;r=r*2;if(a>=b){a-=b;r++;}}return r;}
@@ -108,11 +131,8 @@ int harmonic_pass(void){
   while(generated<need){generated++;magnitude_frame(generated);if(poll(f*350/nf)<0)return -22;}
   hpss_mask(f,nf);
   for(ch=0;ch<chans;ch++){
-   frame(0,1,ch,f*256,2048);
-   for(k=0;k<2048;k++){
-    mask=rd(0,9000+(k<=1024?k:2048-k));
-    wr(1,k,qmul(rd(1,k),mask));wr(1,4096+k,qmul(rd(1,4096+k),mask));
-   }
+   if(cache_fft(f,ch,1)<0)return -31;
+   mask_fft();
    add_fft(1,ch,f*256,2048);
   }
   flush(1,f*256,f*256+256,1024,length,0);
@@ -142,8 +162,9 @@ int residual_pass(void){
  for(t=nf*128;t<tail;t+=128)flush(2,t,mn(t+128,tail),256,olen,0);
  invalidate();return 0;
 }
+
 int phase_pass(void){
- int nf,f,ch,k,c,prev,delta,guide,pa,dp,inc,mag,magmax,npeak,pk,pk2,own,p,t,r,im,co,si,pr,pi,tail;
+ int nf,f,ch,k,c,prev,delta,guide,pa,dp,inc,mag,magmax,npeak,pk,pk2,own,p,t,r,im,co,si,pr,pi,tail,threshold;
  nf=(olen+511)/512+1;pos_reset(512);clear_accum();prev=0;peakout=0;
  for(k=0;k<2049;k++)wr(3,k,0);
  for(f=0;f<nf;f++){
@@ -151,28 +172,29 @@ int phase_pass(void){
   for(ch=0;ch<chans;ch++)frame(1,1+ch,ch,c,4096);
   magmax=0;
   for(k=0;k<2049;k++){
-   r=rd(1,k);im=rd(1,4096+k);mag=hypotq(r,im);guide=0;
-   pa=phase(r,im);wr(3,8196+k,pa);
-   if(chans==2){
-    pr=rd(2,k);pi=rd(2,4096+k);p=hypotq(pr,pi);wr(3,10245+k,phase(pr,pi));
-    if(p>mag){guide=1;pa=rd(3,10245+k);}
-    mag=hypotq(mag,p);
-   }
+   mag=hypotq(rd(1,k),rd(1,4096+k));
+   if(chans==2)mag=hypotq(mag,hypotq(rd(2,k),rd(2,4096+k)));
    wr(3,12294+k,mag);magmax=mx(magmax,mag);
-   if(f){
-    dp=wrap(pa-rd(3,4098+guide*2049+k)-k*4096*delta);
-    inc=k*4096*(512-delta)+(dp/delta)*(512-delta)+(dp%delta)*(512-delta)/delta;
-    wr(3,2049+k,wrap(rd(3,k)+inc));
-   }
   }
   if(f){
-   npeak=0;pk=1;
+   threshold=magmax/10000;npeak=0;pk=1;
    for(k=1;k<2048;k++){
     mag=rd(3,12294+k);
     if(mag>rd(3,12294+pk))pk=k;
-    if(mag>magmax/10000 && mag>0 && mag>=rd(3,12294+mx(0,k-2)) && mag>=rd(3,12294+k-1) && mag>=rd(3,12294+k+1) && mag>=rd(3,12294+mn(2048,k+2))){wr(0,5120+npeak,k);npeak++;}
+    if(mag>threshold && mag>0 && mag>=rd(3,12294+mx(0,k-2)) && mag>=rd(3,12294+k-1) && mag>=rd(3,12294+k+1) && mag>=rd(3,12294+mn(2048,k+2))){wr(0,5120+npeak,k);npeak++;}
    }
    if(npeak==0){wr(0,5120,pk);npeak=1;}
+   for(p=0;p<npeak;p++){
+    k=rd(0,5120+p);guide=0;r=rd(1,k);im=rd(1,4096+k);
+    if(chans==2){
+     pr=rd(2,k);pi=rd(2,4096+k);
+     if(hypotq(pr,pi)>hypotq(r,im)){guide=1;r=pr;im=pi;}
+    }
+    pa=phase(r,im);
+    dp=wrap(pa-phase(rd(3,4098+guide*4098+k),rd(3,6147+guide*4098+k))-k*4096*delta);
+    inc=k*4096*(512-delta)+(dp/delta)*(512-delta)+(dp%delta)*(512-delta)/delta;
+    wr(3,2049+k,wrap(rd(3,k)+inc));
+   }
    own=0;pk=rd(0,5120);pk2=npeak>1?rd(0,5121):10000;
    for(k=0;k<2049;k++){
     while(own+1<npeak && k*2>pk+pk2){own++;pk=pk2;pk2=own+1<npeak?rd(0,5121+own):10000;}
@@ -180,15 +202,10 @@ int phase_pass(void){
    }
    wr(3,0,0);wr(3,2048,0);
   }
-  for(k=0;k<2049;k++){
-   wr(3,4098+k,rd(3,8196+k));if(chans==2)wr(3,6147+k,rd(3,10245+k));
-   co=sine((rd(3,k)>>8)+16384);si=sine(rd(3,k)>>8);
-   for(ch=0;ch<chans;ch++){
-    r=rd(1+ch,k);im=rd(1+ch,k+4096);
-    pr=qmul(r,co)-qmul(im,si);pi=qmul(r,si)+qmul(im,co);
-    wr(1+ch,k,pr);wr(1+ch,4096+k,pi);
-    if(k>0 && k<2048){wr(1+ch,4096-k,pr);wr(1+ch,8192-k,-pi);}
-   }
+  for(ch=0;ch<chans;ch++){
+   copybank(1+ch,0,3,4098+ch*4098,2049);
+   copybank(1+ch,4096,3,6147+ch*4098,2049);
+   rotate_fft(ch);
   }
   for(ch=0;ch<chans;ch++)add_fft(1+ch,ch,f*512,4096);
   flush(2,f*512,f*512+512,2048,olen,1);prev=c;pos_next();

@@ -83,6 +83,12 @@ init36:
  rcl dx,1
  add ax,0x8000
  adc dx,2
+
+ add dx,2
+ cmp word ptr [bp+INSTEREO],0
+ je .cache_size_ready
+ add dx,2
+.cache_size_ready:
  mov [bp+TMPLEN],ax
  mov [bp+TMPLEN+2],dx
  mov [bp+PFRAMES],ax
@@ -279,7 +285,7 @@ dispatch:
  cmp word ptr [bp+REQUEST],3
  je poll_request
  mov ax,[bp+ARGS]
- cmp ax,3
+ cmp ax,4
  ja bad_io
  cmp word ptr [bp+ARGS+2],0
  jne bad_io
@@ -299,10 +305,16 @@ dispatch:
 
  mov ax,[bp+ARGS+8]
  mov dx,[bp+ARGS+10]
+ cmp word ptr [bp+ARGS],4
+ je .cache_stride
  cmp word ptr [bp+ARGS],2
  jae .out_stride
  mov si,[bp+INLEN]
  mov di,[bp+INLEN+2]
+ jmp .bounds
+.cache_stride:
+ xor si,si
+ mov di,1
  jmp .bounds
 .out_stride:
  mov si,[bp+OUTLEN]
@@ -337,6 +349,20 @@ dispatch:
  rcl dx,1
  cmp bx,1
  je .harm_address
+ cmp bx,4
+ jne .residual_address
+ mov si,[bp+OUTLEN]
+ mov di,[bp+OUTLEN+2]
+ cmp word ptr [bp+INSTEREO],0
+ je .cache_mono
+ shl si,1
+ rcl di,1
+.cache_mono:
+ shl si,1
+ rcl di,1
+ add ax,si
+ adc dx,di
+.residual_address:
  add ax,[bp+RBASE]
  adc dx,[bp+RBASE+2]
  jmp .address_ready
