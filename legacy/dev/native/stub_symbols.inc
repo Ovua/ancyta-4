@@ -1,0 +1,17 @@
+.equ ST_map_wrapper,0x841
+.equ ST_map_full,0x84c
+.equ ST_unmap_all,0x870
+.equ ST_map_bank,0x88a
+.equ ST_gate_dma,0x8a1
+.equ ST_gate_alloc,0x8af
+.equ ST_gate_delete,0x8bd
+.equ ST_gate_refresh,0x8cb
+.equ ST_gate_mul,0x8d9
+.equ ST_gate_div,0x8e7
+.equ ST_gate_poll,0x8f5
+.equ ST_engine_gate,0x924
+.equ ST_engine_resume,0x972
+.equ ST_final_return,0x999
+.equ ST_far_mapbank,0x9a3
+.equ ST_far_original,0x9a7
+.equ ST_far_full,0x9ae

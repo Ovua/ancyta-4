@@ -1,0 +1,37 @@
+.include "stub_symbols.inc"
+.macro IOENTRY name,req
+f_\name:
+ push bp
+ mov bp,sp
+ mov word ptr [0x100],\req
+ mov si,4
+ mov di,0x102
+ mov cx,10
+1: mov ax,ss:[bp+si]
+ mov [di],ax
+ add si,2
+ add di,2
+ loop 1b
+ lcall 0xb99a,ST_engine_gate
+ pop bp
+ ret
+.endm
+IOENTRY load,1
+IOENTRY store,2
+f_poll:
+ push bp
+ mov bp,sp
+ mov word ptr [0x100],3
+ mov ax,[bp+4]
+ mov dx,[bp+6]
+ mov [0x102],ax
+ mov [0x104],dx
+ lcall 0xb99a,ST_engine_gate
+ pop bp
+ ret
+finish_core:
+ mov [0x118],ax
+ mov [0x11a],dx
+ mov word ptr [0x100],9
+ lcall 0xb99a,ST_engine_gate
+ jmp native_fault
