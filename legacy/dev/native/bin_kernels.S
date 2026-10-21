@@ -242,35 +242,30 @@ f_export_block:
  je .EBunity
  call qmul_reg
 .EBunity:
- xor di,di
+
+ cmp dx,128
+ jge .EBmax
+ cmp dx,-129
+ jl .EBmin
  test dx,dx
- jns 5f
- inc di
- neg ax
+ js .EBnegative39
+ add ax,128
  adc dx,0
- neg dx
-5: add ax,128
+ jmp .EBbiased39
+.EBnegative39:
+ add ax,127
  adc dx,0
+.EBbiased39:
+ cmp dx,127
+ jg .EBmax
+ cmp dx,-128
+ jl .EBmin
  mov al,ah
  mov ah,dl
- mov dl,dh
- xor dh,dh
- test di,di
- jz .EBpos
- test dx,dx
- jnz .EBmin
- cmp ax,32768
- ja .EBmin
- neg ax
  jmp .EBstore
 .EBmin:
  mov ax,0x8000
  jmp .EBstore
-.EBpos:
- test dx,dx
- jnz .EBmax
- cmp ax,32767
- jbe .EBstore
 .EBmax:
  mov ax,32767
 .EBstore:

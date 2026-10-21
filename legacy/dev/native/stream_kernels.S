@@ -3,69 +3,6 @@
 .arch i186
 .section .text
 
-f_resblock:
- push bp
- mov bp,sp
- sub sp,64
- push es
- mov ax,0x6000
- mov es,ax
- mov ax,[bp+4]
- shl ax,14
- mov [bp-2],ax
- mov ax,[bp+8]
- add ax,[bp+12]
- and ax,4095
- shl ax,2
- mov di,ax
- mov ax,[bp+12]
- shl ax,1
- add ax,offset window512
- mov [bp-4],ax
- mov ax,[bp+16]
- mov [bp-6],ax
- mov si,0x3800
- mov ax,[bp+20]
- shl ax,2
- mov [bp-8],ax
- test ax,ax
- jns .res_loop
- mov ax,[bp+16]
- dec ax
- shl ax,2
- add si,ax
-.res_loop:
- mov bx,[bp-4]
- mov cx,cs:[bx]
- mov [bp-10],cx
- mov ax,[si]
- mov dx,[si+2]
- sub ax,[si+0x800]
- sbb dx,[si+0x802]
- call qmul_reg
- mov bx,[bp-2]
- add bx,di
- add es:[bx],ax
- adc es:[bx+2],dx
- cmp word ptr [bp-2],0
- jne .res_next
- mov ax,[bp-10]
- add es:[di+0x8000],ax
- adc word ptr es:[di+0x8002],0
-.res_next:
- add si,[bp-8]
- add word ptr [bp-4],2
- add di,4
- and di,0x3fff
- dec word ptr [bp-6]
- jnz .res_loop
- pop es
- mov sp,bp
- pop bp
- xor ax,ax
- xor dx,dx
- ret
-
 f_flush_block:
  push bp
  mov bp,sp

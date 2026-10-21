@@ -54,10 +54,10 @@ init36:
  ja invalid
 
  test dx,dx
- jnz .quick_length_valid
+ jnz .output_length_valid
  cmp ax,441
  jb invalid
-.quick_length_valid:
+.output_length_valid:
  mov [bp+OUTLEN],ax
  mov [bp+OUTLEN+2],dx
  mov [bp+PFRAMES],ax
@@ -77,9 +77,16 @@ init36:
  mov dx,[bp+PINBASE+2]
  mov [bp+INBASE],ax
  mov [bp+INBASE+2],dx
-
- mov ax,0x8000
- mov dx,2
+ mov ax,[bp+OUTLEN]
+ mov dx,[bp+OUTLEN+2]
+ cmp word ptr [bp+INSTEREO],0
+ je 2f
+ shl ax,1
+ rcl dx,1
+2: shl ax,1
+ rcl dx,1
+ add ax,0x8000
+ adc dx,2
  mov [bp+TMPLEN],ax
  mov [bp+TMPLEN+2],dx
  mov [bp+PFRAMES],ax
@@ -268,11 +275,8 @@ dispatch:
  cmp word ptr [bp+REQUEST],3
  je poll_request
  mov ax,[bp+ARGS]
- cmp ax,0
- je .quick_stream_ok
- cmp ax,3
- jne bad_io
-.quick_stream_ok:
+ cmp ax,4
+ ja bad_io
  cmp word ptr [bp+ARGS+2],0
  jne bad_io
  mov bx,[bp+ARGS+4]
@@ -281,14 +285,12 @@ dispatch:
  mov cx,[bp+ARGS+12]
  or cx,cx
  jz bad_io
- cmp cx,1024
+ cmp cx,512
  ja bad_io
  cmp word ptr [bp+ARGS+14],0
  jne bad_io
  mov si,[bp+ARGS+16]
- mov ax,16384
- sub ax,cx
- cmp si,ax
+ cmp si,15872
  ja bad_io
 
  mov ax,[bp+ARGS+8]
@@ -368,15 +370,10 @@ dispatch:
 .address_ready:
  mov [bp+PERCENT],ax
  mov [bp+PERCENT+2],dx
- cmp word ptr [bp+REQUEST],4
- je read_raw_request
  cmp word ptr [bp+REQUEST],1
  je read_request
- cmp word ptr [bp+REQUEST],5
- je .write_request
  cmp word ptr [bp+REQUEST],2
  jne bad_io
-.write_request:
  cmp word ptr [bp+ARGS],0
  je bad_io
 
@@ -391,8 +388,6 @@ dispatch:
  shl si,2
  lea di,[bp+IO_BUFFER]
  mov cx,ss:[bp+ARGS+12]
- cmp word ptr ss:[bp+REQUEST],5
- je .write_packed
  cmp word ptr ss:[bp+ARGS],3
  jne .write32
 .write16:
@@ -402,36 +397,12 @@ dispatch:
  jmp .write_copied
 .write32:
  shl cx,1
-.write_packed:
  rep movsw
 .write_copied:
  pop ds
  lcall 0xb99a,ST_far_original
  mov bx,0
  call request_dma
- jmp request_ok
-
-read_raw_request:
- cmp word ptr [bp+ARGS],0
- jne bad_io
- mov bx,1
- call request_dma
- mov ax,[bp+ARGS+4]
- inc ax
- lcall 0xb99a,ST_far_mapbank
- push ds
- push ss
- pop ds
- mov ax,0x2000
- mov es,ax
- lea si,[bp+IO_BUFFER]
- mov di,[bp+ARGS+8]
- shl di,1
- mov cx,[bp+ARGS+12]
- cld
- rep movsw
- pop ds
- lcall 0xb99a,ST_far_original
  jmp request_ok
 read_request:
  cmp word ptr [bp+ARGS],3

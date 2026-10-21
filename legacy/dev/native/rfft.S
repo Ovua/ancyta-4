@@ -130,7 +130,7 @@ f_fft:
  mov ax,[bp-32]
  mov dx,[bp-30]
  mov cx,[bp-34]
- call qmul_reg
+ QMUL_FAST
  cmp word ptr [bp-4],0
  je 5f
  neg ax
@@ -141,13 +141,13 @@ f_fft:
  mov ax,[bp-28]
  mov dx,[bp-26]
  mov cx,[bp-36]
- call qmul_reg
+ QMUL_FAST
  sub [bp-56],ax
  sbb [bp-54],dx
  mov ax,[bp-28]
  mov dx,[bp-26]
  mov cx,[bp-34]
- call qmul_reg
+ QMUL_FAST
  cmp word ptr [bp-4],0
  jne 6f
  neg ax
@@ -158,7 +158,7 @@ f_fft:
  mov ax,[bp-32]
  mov dx,[bp-30]
  mov cx,[bp-36]
- call qmul_reg
+ QMUL_FAST
  sub [bp-60],ax
  sbb [bp-58],dx
 
@@ -166,28 +166,44 @@ f_fft:
  mov dx,[bp-18]
  add ax,[bp-56]
  adc dx,[bp-54]
- call .Rnormalize
+ cmp word ptr [bp-4],0
+ jne 99f
+ sar dx,1
+ rcr ax,1
+99:
  mov es:[si],ax
  mov es:[si+2],dx
  mov ax,[bp-24]
  mov dx,[bp-22]
  add ax,[bp-60]
  adc dx,[bp-58]
- call .Rnormalize
+ cmp word ptr [bp-4],0
+ jne 99f
+ sar dx,1
+ rcr ax,1
+99:
  mov es:[si+0x4000],ax
  mov es:[si+0x4002],dx
  mov ax,[bp-20]
  mov dx,[bp-18]
  sub ax,[bp-56]
  sbb dx,[bp-54]
- call .Rnormalize
+ cmp word ptr [bp-4],0
+ jne 99f
+ sar dx,1
+ rcr ax,1
+99:
  mov es:[di],ax
  mov es:[di+2],dx
  mov ax,[bp-60]
  mov dx,[bp-58]
  sub ax,[bp-24]
  sbb dx,[bp-22]
- call .Rnormalize
+ cmp word ptr [bp-4],0
+ jne 99f
+ sar dx,1
+ rcr ax,1
+99:
  mov es:[di+0x4000],ax
  mov es:[di+0x4002],dx
  add si,4
@@ -203,6 +219,8 @@ f_fft:
  jmp .Rdone
 .Rinverse:
  call .Rcallcomplex
+ cmp word ptr [0x1c2],1
+ je .Rdone
  mov si,[bp-2]
  sub si,4
  mov di,[bp-2]

@@ -1,6 +1,24 @@
 .macro QMUL_FAST
  test cx,cx
  jz .Qzero\@
+
+ mov bx,dx
+ cwd
+ cmp dx,bx
+ jne .Qnot16\@
+ imul cx
+ test dx,dx
+ jns .Q16positive\@
+ add ax,32767
+ adc dx,0
+.Q16positive\@:
+ shl ax,1
+ rcl dx,1
+ mov ax,dx
+ cwd
+ jmp .Qdone\@
+.Qnot16\@:
+ mov dx,bx
  mov word ptr [bp-46],0
  or dx,dx
  jns 1f
@@ -45,6 +63,27 @@
  xor ax,ax
  xor dx,dx
 .Qdone\@:
+.endm
+.macro QATTENUATE
+
+ mov bx,dx
+ cwd
+ cmp dx,bx
+ jne .Qa_wide\@
+ test ax,ax
+ jz .Qa_done\@
+ js .Qa_neg\@
+ dec ax
+ jmp .Qa_done\@
+.Qa_neg\@:
+ inc ax
+ cwd
+ jmp .Qa_done\@
+.Qa_wide\@:
+ mov dx,bx
+ mov cx,32767
+ QMUL_FAST
+.Qa_done\@:
 .endm
 .intel_syntax noprefix
 .code16

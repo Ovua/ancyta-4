@@ -18,14 +18,12 @@ f_\name:
 .endm
 IOENTRY load,1
 IOENTRY store,2
-IOENTRY block_read,4
-IOENTRY store_raw,5
 f_poll:
  push bp
  mov bp,sp
  mov ax,[bp+4]
  mov bx,[0x54]
- add bx,1
+ add bx,5
  cmp ax,bx
  jae .poll_real
  xor ax,ax
