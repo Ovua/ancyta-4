@@ -9,6 +9,23 @@ window_ptr:
  mov bx,offset window4096
  ret
 f_clear_accum:
+ push si
+ push bx
+ push cx
+ xor si,si
+.normcache:
+ mov bx,si
+ mov ax,cs:[bx+window4096]
+ mul ax
+ shl ax,1
+ rcl dx,1
+ mov [si+0xc800],dx
+ add si,2
+ cmp si,8192
+ jb .normcache
+ pop cx
+ pop bx
+ pop si
  push es
  mov ax,0x6000
  mov es,ax
@@ -40,10 +57,10 @@ f_window_block:
  mov si,[bp+12]
  shl si,2
  mov di,[bp+8]
- shl di,2
+ mov word ptr [0x1d0],1
 .Wblock:
  mov bx,di
- shr bx,1
+ shl bx,1
  add bx,[bp-8]
  mov cx,cs:[bx]
 
@@ -59,12 +76,17 @@ f_window_block:
  shl bx,9
  or ax,bx
  sar dx,7
- mov es:[di],ax
- mov es:[di+2],dx
- mov word ptr es:[di+0x4000],0
- mov word ptr es:[di+0x4002],0
+ mov bx,di
+ shr bx,1
+ shl bx,2
+ test di,1
+ jz .Wpacked_even
+ add bx,0x4000
+.Wpacked_even:
+ mov es:[bx],ax
+ mov es:[bx+2],dx
  add si,[bp-4]
- add di,4
+ inc di
  dec word ptr [bp-2]
  jnz .Wblock
  pop es
@@ -186,10 +208,7 @@ f_add_fft:
  adc [bx+di+2],dx
  or bx,bx
  jnz .Wmn0
- mov ax,[bp-10]
- mul ax
- shl ax,1
- rcl dx,1
+ mov dx,es:[si+0xc800]
  add [di+0x8000],dx
  adc word ptr [di+0x8002],0
 .Wmn0:
@@ -221,10 +240,7 @@ f_add_fft:
  adc [bx+di+2],dx
  or bx,bx
  jnz .Wmn1
- mov ax,[bp-10]
- mul ax
- shl ax,1
- rcl dx,1
+ mov dx,es:[si+0xc800]
  add [di+0x8000],dx
  adc word ptr [di+0x8002],0
 .Wmn1:
@@ -256,10 +272,7 @@ f_add_fft:
  adc [bx+di+2],dx
  or bx,bx
  jnz .Wmn2
- mov ax,[bp-10]
- mul ax
- shl ax,1
- rcl dx,1
+ mov dx,es:[si+0xc800]
  add [di+0x8000],dx
  adc word ptr [di+0x8002],0
 .Wmn2:
@@ -291,10 +304,7 @@ f_add_fft:
  adc [bx+di+2],dx
  or bx,bx
  jnz .Wmn3
- mov ax,[bp-10]
- mul ax
- shl ax,1
- rcl dx,1
+ mov dx,es:[si+0xc800]
  add [di+0x8000],dx
  adc word ptr [di+0x8002],0
 .Wmn3:
@@ -326,10 +336,7 @@ f_add_fft:
  adc [bx+di+2],dx
  or bx,bx
  jnz .Wmn4
- mov ax,[bp-10]
- mul ax
- shl ax,1
- rcl dx,1
+ mov dx,es:[si+0xc800]
  add [di+0x8000],dx
  adc word ptr [di+0x8002],0
 .Wmn4:
@@ -361,10 +368,7 @@ f_add_fft:
  adc [bx+di+2],dx
  or bx,bx
  jnz .Wmn5
- mov ax,[bp-10]
- mul ax
- shl ax,1
- rcl dx,1
+ mov dx,es:[si+0xc800]
  add [di+0x8000],dx
  adc word ptr [di+0x8002],0
 .Wmn5:
@@ -396,10 +400,7 @@ f_add_fft:
  adc [bx+di+2],dx
  or bx,bx
  jnz .Wmn6
- mov ax,[bp-10]
- mul ax
- shl ax,1
- rcl dx,1
+ mov dx,es:[si+0xc800]
  add [di+0x8000],dx
  adc word ptr [di+0x8002],0
 .Wmn6:
@@ -431,10 +432,7 @@ f_add_fft:
  adc [bx+di+2],dx
  or bx,bx
  jnz .Wmn7
- mov ax,[bp-10]
- mul ax
- shl ax,1
- rcl dx,1
+ mov dx,es:[si+0xc800]
  add [di+0x8000],dx
  adc word ptr [di+0x8002],0
 .Wmn7:
@@ -466,10 +464,7 @@ f_add_fft:
  adc [bx+di+2],dx
  or bx,bx
  jnz .Wmn8
- mov ax,[bp-10]
- mul ax
- shl ax,1
- rcl dx,1
+ mov dx,es:[si+0xc800]
  add [di+0x8000],dx
  adc word ptr [di+0x8002],0
 .Wmn8:
@@ -501,10 +496,7 @@ f_add_fft:
  adc [bx+di+2],dx
  or bx,bx
  jnz .Wmn9
- mov ax,[bp-10]
- mul ax
- shl ax,1
- rcl dx,1
+ mov dx,es:[si+0xc800]
  add [di+0x8000],dx
  adc word ptr [di+0x8002],0
 .Wmn9:
@@ -536,10 +528,7 @@ f_add_fft:
  adc [bx+di+2],dx
  or bx,bx
  jnz .Wmn10
- mov ax,[bp-10]
- mul ax
- shl ax,1
- rcl dx,1
+ mov dx,es:[si+0xc800]
  add [di+0x8000],dx
  adc word ptr [di+0x8002],0
 .Wmn10:
@@ -571,10 +560,7 @@ f_add_fft:
  adc [bx+di+2],dx
  or bx,bx
  jnz .Wmn11
- mov ax,[bp-10]
- mul ax
- shl ax,1
- rcl dx,1
+ mov dx,es:[si+0xc800]
  add [di+0x8000],dx
  adc word ptr [di+0x8002],0
 .Wmn11:
@@ -605,10 +591,7 @@ f_add_fft:
  adc [bx+di+2],dx
  or bx,bx
  jnz .Wmn12
- mov ax,[bp-10]
- mul ax
- shl ax,1
- rcl dx,1
+ mov dx,es:[si+0xc800]
  add [di+0x8000],dx
  adc word ptr [di+0x8002],0
 .Wmn12:
@@ -637,10 +620,7 @@ f_add_fft:
  adc [bx+di+2],dx
  or bx,bx
  jnz .Wmn13
- mov ax,[bp-10]
- mul ax
- shl ax,1
- rcl dx,1
+ mov dx,es:[si+0xc800]
  add [di+0x8000],dx
  adc word ptr [di+0x8002],0
 .Wmn13:
@@ -662,10 +642,7 @@ f_add_fft:
  adc [bx+di+2],dx
  or bx,bx
  jnz .Wmn14
- mov ax,[bp-10]
- mul ax
- shl ax,1
- rcl dx,1
+ mov dx,es:[si+0xc800]
  add [di+0x8000],dx
  adc word ptr [di+0x8002],0
 .Wmn14:
@@ -689,10 +666,7 @@ f_add_fft:
  adc [bx+di+2],dx
  or bx,bx
  jnz .Wmn15
- mov ax,[bp-10]
- mul ax
- shl ax,1
- rcl dx,1
+ mov dx,es:[si+0xc800]
  add [di+0x8000],dx
  adc word ptr [di+0x8002],0
 .Wmn15:

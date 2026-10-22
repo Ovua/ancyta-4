@@ -16,6 +16,7 @@ f_\name:
  pop bp
  ret
 .endm
+
 IOENTRY load,1
 IOENTRY store,2
 f_poll:
@@ -23,7 +24,7 @@ f_poll:
  mov bp,sp
  mov ax,[bp+4]
  mov bx,[0x54]
- add bx,5
+ add bx,1
  cmp ax,bx
  jae .poll_real
  xor ax,ax

@@ -3,6 +3,26 @@
 .arch i186
 .section .text
 
+.macro RQ16
+ imul cx
+ test dx,dx
+ jns .RQpositive\@
+ add ax,32767
+ adc dx,0
+.RQpositive\@:
+ shl ax,1
+ rcl dx,1
+.endm
+.macro RNSTORE index,offset
+ cmp word ptr [bp-4],0
+ jne .RNwrite\@
+ sar ax,1
+.RNwrite\@:
+ cwd
+ mov es:[\index+\offset],ax
+ mov es:[\index+\offset+2],dx
+.endm
+
 f_fft:
  push bp
  mov bp,sp
@@ -20,6 +40,12 @@ f_fft:
  mov [bp-4],ax
  cmp ax,0
  jne .Rpost_init
+ cmp word ptr [0x1d0],1
+ jne .Rnotpacked
+ mov word ptr [0x1d0],0
+ call .Rcallcomplex
+ jmp .Rpost_init
+.Rnotpacked:
 
  xor si,si
  xor di,di
@@ -82,6 +108,100 @@ f_fft:
 .Rpair:
  mov di,[bp-2]
  sub di,si
+ mov ax,es:[si+0]
+ mov dx,es:[si+2]
+ add ax,8192
+ adc dx,0
+ test dx,dx
+ jnz .Rwide_pair
+ cmp ax,16383
+ ja .Rwide_pair
+ mov ax,es:[di+0]
+ mov dx,es:[di+2]
+ add ax,8192
+ adc dx,0
+ test dx,dx
+ jnz .Rwide_pair
+ cmp ax,16383
+ ja .Rwide_pair
+ mov ax,es:[si+16384]
+ mov dx,es:[si+16386]
+ add ax,8192
+ adc dx,0
+ test dx,dx
+ jnz .Rwide_pair
+ cmp ax,16383
+ ja .Rwide_pair
+ mov ax,es:[di+16384]
+ mov dx,es:[di+16386]
+ add ax,8192
+ adc dx,0
+ test dx,dx
+ jnz .Rwide_pair
+ cmp ax,16383
+ ja .Rwide_pair
+
+ mov ax,es:[si]
+ mov bx,es:[di]
+ mov dx,ax
+ add ax,bx
+ sub dx,bx
+ sar ax,1
+ sar dx,1
+ mov [bp-20],ax
+ mov [bp-28],dx
+ mov ax,es:[si+0x4000]
+ mov bx,es:[di+0x4000]
+ mov dx,ax
+ sub ax,bx
+ add dx,bx
+ sar ax,1
+ sar dx,1
+ mov [bp-24],ax
+ mov [bp-32],dx
+ mov bx,[bp-66]
+ mov ax,cs:[fft_cos+bx]
+ mov [bp-34],ax
+ mov ax,cs:[fft_sin+bx]
+ mov [bp-36],ax
+ mov ax,[bp-32]
+ mov cx,[bp-34]
+ RQ16
+ cmp word ptr [bp-4],0
+ je .RN1
+ neg dx
+.RN1:
+ mov [bp-56],dx
+ mov ax,[bp-28]
+ mov cx,[bp-36]
+ RQ16
+ sub [bp-56],dx
+ mov ax,[bp-28]
+ mov cx,[bp-34]
+ RQ16
+ cmp word ptr [bp-4],0
+ jne .RN2
+ neg dx
+.RN2:
+ mov [bp-60],dx
+ mov ax,[bp-32]
+ mov cx,[bp-36]
+ RQ16
+ sub [bp-60],dx
+ mov ax,[bp-20]
+ add ax,[bp-56]
+ RNSTORE si,0
+ mov ax,[bp-24]
+ add ax,[bp-60]
+ RNSTORE si,0x4000
+ mov ax,[bp-20]
+ sub ax,[bp-56]
+ RNSTORE di,0
+ mov ax,[bp-60]
+ sub ax,[bp-24]
+ RNSTORE di,0x4000
+ jmp .Radvance
+.Rwide_pair:
  mov ax,es:[si]
  mov dx,es:[si+2]
  mov bx,es:[di]
@@ -206,6 +326,7 @@ f_fft:
 99:
  mov es:[di+0x4000],ax
  mov es:[di+0x4002],dx
+.Radvance:
  add si,4
  mov ax,[bp-68]
  add [bp-66],ax

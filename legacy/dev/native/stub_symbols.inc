@@ -9,9 +9,10 @@
 .equ ST_gate_mul,0x8d9
 .equ ST_gate_div,0x8e7
 .equ ST_gate_poll,0x8f5
-.equ ST_engine_gate,0x924
-.equ ST_engine_resume,0x972
-.equ ST_final_return,0x999
-.equ ST_far_mapbank,0x9a3
-.equ ST_far_original,0x9a7
-.equ ST_far_full,0x9ae
+.equ ST_gate_draw,0x903
+.equ ST_engine_gate,0x932
+.equ ST_engine_resume,0x980
+.equ ST_final_return,0x9a7
+.equ ST_far_mapbank,0x9b1
+.equ ST_far_original,0x9b5
+.equ ST_far_full,0x9bc

@@ -10,6 +10,14 @@ _start:
 .org 16
  jmp dispatch
 init36:
+ mov word ptr [bp+PBUSY],1
+ mov word ptr [bp+PCANCEL],0
+ mov word ptr [bp+PDONE],0
+ mov word ptr [bp+PDONE+2],0
+ mov word ptr [bp-6830],0
+ lcall 0xb99a,ST_gate_draw
+ mov ax,[0xd69f]
+ mov [bp-7452],ax
 
  mov ax,[bp+STEREO]
  mov [bp+INSTEREO],ax
@@ -151,6 +159,26 @@ init36:
  mov es:[0x4c],ax
  mov ax,[bp+TGT]
  mov es:[0x50],ax
+ mov ax,[bp+INBASE]
+ mov dx,[bp+INBASE+2]
+ mov es:[384],ax
+ mov es:[386],dx
+ mov ax,[bp+OUTBASE]
+ mov dx,[bp+OUTBASE+2]
+ mov es:[388],ax
+ mov es:[390],dx
+ mov ax,[bp+TMPBASE]
+ mov dx,[bp+TMPBASE+2]
+ mov es:[392],ax
+ mov es:[394],dx
+ mov ax,[bp+RBASE]
+ mov dx,[bp+RBASE+2]
+ mov es:[396],ax
+ mov es:[398],dx
+ mov ax,[bp+LEN]
+ mov dx,[bp+LEN+2]
+ mov es:[400],ax
+ mov es:[402],dx
  lcall 0xb99a,ST_far_full
  mov ax,0x2000
  cli
@@ -474,6 +502,14 @@ poll_request:
  mov [bp+PDONE],ax
  mov [bp+PDONE+2],dx
 
+ mov ax,[0xd69f]
+ mov dx,ax
+ sub ax,[bp-7452]
+ cmp ax,10
+ jb .poll_without_forced_redraw
+ mov [bp-7452],dx
+ or word ptr [bp-6830],7
+.poll_without_forced_redraw:
  lcall 0xb99a,ST_gate_poll
  cmp al,0x75
  je poll_cancel

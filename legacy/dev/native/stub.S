@@ -3,7 +3,7 @@
 .arch i186
 .section .text
 .include "bridge.inc"
-.global _start,gate_dma,gate_alloc,gate_delete,gate_refresh,gate_mul,gate_div,gate_poll,engine_gate,engine_resume,final_return,map_full,map_wrapper,unmap_all,map_bank
+.global _start,gate_dma,gate_alloc,gate_delete,gate_refresh,gate_mul,gate_div,gate_poll,gate_draw,engine_gate,engine_resume,final_return,map_full,map_wrapper,unmap_all,map_bank
 _start:
  jmp 0x460
 entry36:
@@ -92,6 +92,7 @@ GATE gate_refresh,0xf100,80
 GATE gate_mul,0xf100,72
 GATE gate_div,0xf100,76
 GATE gate_poll,0xf100,56
+GATE gate_draw,0xf100,60
 native_gate:
  pop word ptr ss:[bp+GRET]
  pop word ptr ss:[bp+GRET+2]
