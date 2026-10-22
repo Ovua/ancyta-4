@@ -89,12 +89,94 @@ install:
 
 .org 0x1e0
 stretch_guard:
- cmp word ptr ss:[bp-5476],0
- jne stretch_known
+ cmp word ptr ss:[bp-5476],20
+ jb stretch_source_unknown
+ cmp word ptr ss:[bp-5476],300
+ jbe stretch_target_check
+stretch_source_unknown:
  mov word ptr ss:[bp-5462],0
  mov word ptr ss:[bp-5460],0
  mov word ptr ss:[bp-5302],1
  mov ax,-27
  retf
+stretch_target_check:
+ cmp word ptr ss:[bp-5300],20
+ jb stretch_target_unknown
+ cmp word ptr ss:[bp-5300],300
+ jbe stretch_known
+stretch_target_unknown:
+ mov word ptr ss:[bp-5462],0
+ mov word ptr ss:[bp-5460],0
+ mov word ptr ss:[bp-5302],0
+ mov ax,-28
+ retf
 stretch_known:
  ljmp 0xb99a,0x0800
+
+.include "core_symbols.inc"
+.org 0x280
+rom_native_keep:
+ pushf
+ call native_service_ready
+ jc 1f
+ popf
+ ljmp 0x7e00,CORE_NATIVE_KEEP
+1:popf
+ lcall 0xd0c0,0x086f
+ retf
+rom_native_save_entry:
+ pushf
+ call native_service_ready
+ jc 1f
+ popf
+ ljmp 0x7e00,CORE_NATIVE_SAVE_ENTRY
+1:popf
+ push bp
+ mov bp,sp
+ sub sp,0x20
+ ljmp 0xe905,0x004f
+rom_native_save_close:
+ pushf
+ call native_service_ready
+ jc 1f
+ popf
+ ljmp 0x7e00,CORE_NATIVE_SAVE_CLOSE
+1:popf
+ ljmp 0xcee6,0x0086
+rom_native_load_success:
+ pushf
+ call native_service_ready
+ jc 1f
+ popf
+ ljmp 0x7e00,CORE_NATIVE_LOAD_SUCCESS
+1:popf
+ xor ax,ax
+ pop di
+ pop si
+ leave
+ retf
+native_service_ready:
+ pusha
+ push ds
+ push es
+ lcall 0xfbb0,544
+ jc native_not_ready
+ mov ax,0x7a00
+ mov es,ax
+ cmp word ptr es:[MAGIC],0x4244
+ jne native_not_ready
+ mov ax,0x7e00
+ mov es,ax
+ cmp word ptr es:[0],CORE_FIRST_WORD
+ jne native_not_ready
+ pop es
+ pop ds
+ popa
+ clc
+ ret
+native_not_ready:
+ pop es
+ pop ds
+ popa
+ stc
+ ret

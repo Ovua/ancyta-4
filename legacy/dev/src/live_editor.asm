@@ -34,7 +34,12 @@ process_live_toggle:
  cmp word [bp+REC],0
  je wait_event
  cmp word [bp+NUMCOUNT],0
+ je .confirmed
+ cmp word [bp+PTYPE],2
  jne process_commit_number
+ mov ax,14
+ call 0xb99a:0x9c0
+.confirmed:
  mov word [bp+PCOMMIT],5
  mov word [bp+LAUTOPLAY],0
  jmp process_render
@@ -44,6 +49,8 @@ process_live_play:
  cmp word [bp+PAGE],9
  je play_key.allowed
  cmp word [bp+PTYPE],6
+ je play_key.allowed
+ cmp word [bp+PTYPE],2
  je play_key.allowed
  cmp word [bp+PEDIT],0
  je play_key.allowed

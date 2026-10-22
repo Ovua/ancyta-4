@@ -24,6 +24,14 @@ _start:
  je root_delta
  cmp ax,8
  je root_numeric
+ cmp ax,10
+ je ensure_ready
+ cmp ax,12
+ je save_metadata
+ cmp ax,13
+ je load_metadata
+ cmp ax,14
+ je commit_stretch_number
  cmp ax,9
  je parameter_manual
  xor ax,ax
@@ -119,6 +127,11 @@ worker:
 work:
  cmp word ptr es:[di+GUARD],0
  jne work_exit
+ cmp word ptr es:[di+FORCEJOB],0
+ jne work_capture_ok
+ cmp byte ptr [0xd0ac],0
+ jne work_exit
+work_capture_ok:
  cmp word ptr [0xa7ae],0
  jne work_exit
  cmp word ptr es:[di+2258],0
@@ -137,6 +150,17 @@ work:
  je envelope
  cmp ax,2
  je correlation
+
+ mov si,es:[di+FORCEJOB]
+ test si,si
+ jz normal_pending
+ dec si
+ mov bx,si
+ call meta
+ cmp byte ptr es:[bx+8],1
+ je begin_job
+ jmp unlock
+normal_pending:
 
  mov bx,di
  add bx,TABLE
@@ -603,13 +627,13 @@ editor_poll:
  jne no_sync_source
  mov ss:[bp-5476],ax
 no_sync_source:
- cmp ax,ss:[bp-7000]
+ cmp ax,ss:[bp-8020]
  jne editor_changed
- cmp dx,ss:[bp-7002]
+ cmp dx,ss:[bp-8022]
  je editor_unchanged
 editor_changed:
- mov ss:[bp-7000],ax
- mov ss:[bp-7002],dx
+ mov ss:[bp-8020],ax
+ mov ss:[bp-8022],dx
  mov ax,1
  retf
 editor_unchanged:
@@ -646,6 +670,10 @@ parameter_manual:
  jne absent
  mov bx,ss:[bp-4]
  mov cx,ss:[bp-5476]
+ cmp word ptr ss:[bp-5300],0
+ jne parameter_manual_ready
+ mov ss:[bp-5300],cx
+parameter_manual_ready:
  jmp manual
 root_numeric:
  mov ax,cx
@@ -807,3 +835,479 @@ pending:.asciz "SCAN"
 automatic:.asciz "AUTO"
 manual_s:.asciz "MAN"
 target_s:.asciz "SET"
+
+ensure_ready:
+ cmp bx,128
+ jae absent
+ cmp word ptr [0xa7ae],0
+ jne get_bpm
+ cmp word ptr es:[di+GUARD],0
+ jne get_bpm
+ push bp
+ mov bp,sp
+ sub sp,8
+ mov ss:[bp-2],bx
+ mov ss:[bp-4],cx
+ mov word ptr ss:[bp-6],0
+ mov word ptr ss:[bp-8],1900
+
+ push word ptr es:[di+MONITOR]
+ mov es:[di+MONITOR],bx
+ call monitor
+ pop word ptr es:[di+MONITOR]
+ mov bx,ss:[bp-2]
+ call meta
+ mov al,es:[bx+8]
+ cmp al,1
+ je ensure_work
+ cmp al,2
+ jne ensure_done
+ensure_work:
+
+ cmp word ptr es:[di+PHASE],0
+ je ensure_prioritized
+ mov ax,es:[di+JOB]
+ cmp ax,ss:[bp-2]
+ je ensure_prioritized
+ mov bx,ax
+ call meta
+ cmp byte ptr es:[bx+8],2
+ jne 1f
+ mov byte ptr es:[bx+8],1
+1:mov word ptr es:[di+PHASE],0
+ensure_prioritized:
+ mov ax,ss:[bp-2]
+ inc ax
+ mov es:[di+FORCEJOB],ax
+
+ pusha
+ push es
+ lcall 0xd09f,3
+ pop es
+ popa
+ensure_loop:
+ call work
+ mov bx,ss:[bp-2]
+ call meta
+ cmp byte ptr es:[bx+8],1
+ je ensure_next
+ cmp byte ptr es:[bx+8],2
+ jne ensure_complete
+ensure_next:
+ cmp word ptr ss:[bp-4],0
+ je ensure_no_overlay
+ mov ax,ss:[bp-8]
+ test ax,31
+ jnz ensure_no_overlay
+ mov word ptr ss:[bp-6],1
+ call progress_overlay
+ensure_no_overlay:
+ dec word ptr ss:[bp-8]
+ jnz ensure_loop
+ensure_complete:
+ mov word ptr es:[di+FORCEJOB],0
+ensure_done:
+ mov bx,ss:[bp-2]
+ call meta
+ mov ax,es:[bx+10]
+ xor dx,dx
+ mov dl,es:[bx+8]
+ cmp word ptr ss:[bp-6],0
+ je ensure_return
+ mov dx,0x8000
+ensure_return:
+ mov sp,bp
+ pop bp
+ retf
+
+progress_overlay:
+ pusha
+ push ds
+ push es
+ mov ax,0x7a00
+ mov es,ax
+ mov di,3840
+ xor ax,ax
+ mov cx,960
+ cld
+ rep stosw
+ xor bx,bx
+ mov di,4333
+ mov cx,16
+pad_icon:
+ push cx
+ push di
+ mov dl,0x7f
+ mov ax,es:[PROGRESS_TICK]
+ and ax,15
+ cmp ax,bx
+ je pad_fill
+ mov dl,0x41
+pad_fill:
+ mov byte ptr es:[di],0x7f
+ add di,30
+ mov cx,5
+pad_middle:
+ mov es:[di],dl
+ add di,30
+ loop pad_middle
+ mov byte ptr es:[di],0x7f
+ pop di
+ inc bx
+ inc di
+ test bx,3
+ jnz pad_next
+ add di,236
+pad_next:
+ pop cx
+ loop pad_icon
+ inc word ptr es:[PROGRESS_TICK]
+
+ mov ax,0xf100
+ mov ds,ax
+ mov si,offset progress_label
+ mov bx,90
+progress_char:
+ mov al,cs:[si]
+ inc si
+ test al,al
+ jz progress_send
+ push si
+ and ax,255
+ sub ax,32
+ imul si,ax,7
+ add si,UI_FONT
+ mov dx,49
+ mov cx,7
+progress_row:
+ push cx
+ mov al,[si]
+ inc si
+ push bx
+ mov cx,5
+progress_bit:
+ test al,16
+ jz progress_nextbit
+ push ax
+ push cx
+ mov di,bx
+ shr di,3
+ mov ax,dx
+ imul ax,ax,30
+ add di,ax
+ add di,3840
+ mov cx,bx
+ and cx,7
+ mov al,1
+ shl al,cl
+ or es:[di],al
+ pop cx
+ pop ax
+progress_nextbit:
+ shl al,1
+ inc bx
+ loop progress_bit
+ pop bx
+ inc dx
+ pop cx
+ loop progress_row
+ pop si
+ add bx,6
+ jmp progress_char
+progress_send:
+ mov ax,0x0032
+ call lcd_byte
+ mov ax,0x0107
+ call lcd_byte
+ mov ax,0x021d
+ call lcd_byte
+ mov ax,0x033f
+ call lcd_byte
+ mov ax,0x0800
+ call lcd_byte
+ mov ax,0x0900
+ call lcd_byte
+ mov ax,0x0a00
+ call lcd_byte
+ mov ax,0x0b00
+ call lcd_byte
+ mov di,3840
+ mov cx,1920
+progress_send_byte:
+ mov al,es:[di]
+ mov ah,0x0c
+ call lcd_byte
+ inc di
+ loop progress_send_byte
+ pop es
+ pop ds
+ popa
+ ret
+lcd_byte:
+ push ax
+lcd_wait:
+ in al,0xe2
+ test al,0x80
+ jnz lcd_wait
+ pop ax
+ push ax
+ mov al,ah
+ out 0xe2,al
+ nop
+ nop
+ nop
+ nop
+ pop ax
+ out 0xe0,al
+ nop
+ nop
+ ret
+progress_label:.asciz "Processing"
+
+save_metadata:
+ push cx
+ call sync_record
+ pop cx
+ mov dx,cx
+ mov si,bx
+ mov word ptr es:[TRAILER+0],0x4e41
+ mov word ptr es:[TRAILER+2],0x5943
+ mov word ptr es:[TRAILER+4],0x5042
+ mov word ptr es:[TRAILER+6],0x314d
+ mov ax,es:[si+10]
+ mov es:[TRAILER+8],ax
+ mov ax,es:[si+12]
+ mov es:[TRAILER+10],ax
+ mov ax,es:[si+8]
+ mov es:[TRAILER+12],ax
+ mov ax,es:[si+14]
+ mov es:[TRAILER+14],ax
+ mov ax,es:[si+4]
+ mov es:[TRAILER+16],ax
+ mov ax,es:[si+6]
+ mov es:[TRAILER+18],ax
+ call trailer_crc
+ mov es:[TRAILER+20],ax
+ mov word ptr es:[TRAILER+22],0xa55a
+ push 24
+ push dx
+ push es
+ push TRAILER
+ lcall 0xcf0c,0x96
+ add sp,8
+ retf
+load_metadata:
+ push bx
+ push es
+ push di
+ push 24
+ push cx
+ push es
+ push TRAILER
+ lcall 0xcf0c,0x73
+ add sp,8
+ pop di
+ pop es
+ pop bx
+ test ax,ax
+ jnz load_legacy
+ cmp word ptr es:[TRAILER+0],0x4e41
+ jne load_legacy
+ cmp word ptr es:[TRAILER+2],0x5943
+ jne load_legacy
+ cmp word ptr es:[TRAILER+4],0x5042
+ jne load_legacy
+ cmp word ptr es:[TRAILER+6],0x314d
+ jne load_legacy
+ cmp word ptr es:[TRAILER+22],0xa55a
+ jne load_legacy
+ push bx
+ call trailer_crc
+ pop bx
+ cmp ax,es:[TRAILER+20]
+ jne load_legacy
+ push bx
+ call sync_record
+ mov ax,es:[bx+4]
+ cmp ax,es:[TRAILER+16]
+ jne load_invalid
+ mov ax,es:[bx+6]
+ cmp ax,es:[TRAILER+18]
+ jne load_invalid
+ mov ax,es:[bx+14]
+ cmp ax,es:[TRAILER+14]
+ jne load_invalid
+ mov ax,es:[TRAILER+12]
+ cmp ah,100
+ ja load_invalid
+ cmp al,3
+ jb load_invalid
+ cmp al,6
+ ja load_invalid
+ mov cx,es:[TRAILER+8]
+ cmp al,4
+ je load_unknown
+ cmp cx,20
+ jb load_invalid
+ cmp cx,300
+ ja load_invalid
+ jmp load_origin
+load_unknown:
+ test cx,cx
+ jnz load_invalid
+load_origin:
+ mov dx,es:[TRAILER+10]
+ test dx,dx
+ jz load_accept
+ cmp dx,20
+ jb load_invalid
+ cmp dx,300
+ ja load_invalid
+load_accept:
+ mov es:[bx+8],ax
+ mov es:[bx+10],cx
+ mov es:[bx+12],dx
+ inc word ptr es:[REV]
+ pop bx
+ xor ax,ax
+ retf
+load_invalid:
+
+ mov word ptr es:[bx+8],1
+ mov word ptr es:[bx+10],0
+ mov word ptr es:[bx+12],0
+ pop bx
+load_legacy:
+
+ xor cx,cx
+ jmp ensure_ready
+trailer_crc:
+ push bx
+ push cx
+ push dx
+ push si
+ mov ax,0xffff
+ mov si,TRAILER
+ mov bx,20
+crc_byte:
+ mov dl,es:[si]
+ xor ah,dl
+ mov cx,8
+crc_bit:
+ shl ax,1
+ jnc crc_next
+ xor ax,0x1021
+crc_next:
+ loop crc_bit
+ inc si
+ dec bx
+ jnz crc_byte
+ pop si
+ pop dx
+ pop cx
+ pop bx
+ ret
+
+native_keep:
+
+ lcall 0xd0c0,0x086f
+ pusha
+ push ds
+ push es
+ xor bx,bx
+ mov bl,[0x563d]
+ mov ax,5
+ lcall 0xb99a,0x09c0
+ pop es
+ pop ds
+ popa
+ retf
+native_save_entry:
+ push bp
+ mov bp,sp
+ sub sp,0x20
+ pusha
+ push ds
+ push es
+ mov bx,ss:[bp+6]
+ xor cx,cx
+ mov ax,10
+ lcall 0xb99a,0x09c0
+ pop es
+ pop ds
+ popa
+ ljmp 0xe905,0x004f
+native_save_close:
+ push bp
+ mov bp,sp
+ sub sp,2
+ push bx
+ push cx
+ push dx
+ push si
+ push di
+ push es
+ push ds
+ mov si,ss:[bp]
+ mov bx,ss:[si+6]
+ mov cx,ss:[bp+6]
+ mov ax,12
+ lcall 0xb99a,0x09c0
+ mov ss:[bp-2],ax
+ push word ptr ss:[bp+6]
+ lcall 0xcee6,0x86
+ add sp,2
+ cmp word ptr ss:[bp-2],0
+ je save_close_ok
+ mov ax,ss:[bp-2]
+save_close_ok:
+ pop ds
+ pop es
+ pop di
+ pop si
+ pop dx
+ pop cx
+ pop bx
+ leave
+ retf
+native_load_success:
+ pusha
+ push ds
+ push es
+ mov bx,ss:[bp-2]
+ mov cx,ss:[bp+0xa]
+ mov ax,13
+ lcall 0xb99a,0x09c0
+ pop es
+ pop ds
+ popa
+ xor ax,ax
+ pop di
+ pop si
+ leave
+ retf
+
+commit_stretch_number:
+ mov ax,ss:[bp-3354]
+ cmp ax,20
+ jge 1f
+ mov ax,20
+1:cmp ax,300
+ jle 2f
+ mov ax,300
+2:mov word ptr ss:[bp-3356],0
+ mov word ptr ss:[bp-92],0
+ mov word ptr ss:[bp-5340],1
+ cmp word ptr ss:[bp-5302],1
+ je commit_source_number
+ mov ss:[bp-5300],ax
+ mov word ptr ss:[bp-5462],1
+ retf
+commit_source_number:
+ mov ss:[bp-5476],ax
+ cmp word ptr ss:[bp-5300],0
+ jne 3f
+ mov ss:[bp-5300],ax
+3:mov cx,ax
+ mov bx,ss:[bp-4]
+ jmp manual

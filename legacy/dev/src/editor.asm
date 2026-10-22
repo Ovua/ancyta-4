@@ -315,6 +315,7 @@ select_sound:
  call 0xf080:0x590
  jnc .cached
  call 0xf080:0x160
+ mov word [bp+BUSY],1
  call draw
  call scan_wave
  jmp .ready
@@ -323,6 +324,7 @@ select_sound:
  mov word [bp+BUSY],0
  mov word [bp+WAVEPENDING],0
 .ready:
+ call ensure_selected_bpm
  cmp word [bp+PADAUTOPLAY],0
  je redraw
  mov word [bp+PADAUTOPLAY],0
@@ -2762,6 +2764,11 @@ text_mode:
  int 0x43
  ret
 leave_editor:
+ cmp word [bp+PTYPE],2
+ jne .legacy
+ mov word [bp+PEDIT],0
+ mov word [bp+PCOMMIT],0
+.legacy:
  cmp word [bp+PEDIT],0
  je .clean
  mov word [bp+PCOMMIT],2
@@ -3693,13 +3700,13 @@ msg_mono db 'MONO',0
 msg_stereo db 'STEREO',0
 msg_note db 'NOTE:',0
 msg_unassigned db '-- NO PAD',0
-msg_keys db 'START     END       CHOP      SOUNDS    ',0
-msg_assignkeys db 'ADD PADS  FREE PGM            CANCEL    ',0
-msg_tools db 'PITCH     FILTER    LEVEL     BACK      ',0
+msg_keys db 'START     END       CHOP      SOUNDS',0
+msg_assignkeys db 'ADD PADS  FREE PGM            CANCEL',0
+msg_tools db 'PITCH     FILTER    LEVEL     BACK',0
 msg_sens db 'SENS:',0
 msg_position db 'POSITION:',0
 msg_count db 'SLICES:',0
-msg_chopkeys db 'TYPE      EDIT      ASSIGN    BACK      ',0
+msg_chopkeys db 'TYPE      EDIT      ASSIGN    BACK',0
 msg_confirm db 'ADD TO PADS BANK',0
 msg_original db 'ONLY CHOPS / ORIGINAL KEPT IN SOUNDS',0
 msg_silent db 'NO AUDIBLE ATTACKS',0
@@ -3707,9 +3714,9 @@ msg_created db 'SOUNDS CREATED:',0
 msg_complete db 'CHOPS READY ON PADS',0
 msg_failed db 'STOPPED: NAME, SLOT OR MEMORY LIMIT',0
 msg_listtitle db 'SOUND LIBRARY',0
-msg_listkeys db 'EDIT      DELETE    RENAME    BACK      ',0
-msg_resultkeys db 'SOUNDS                        BACK      ',0
-msg_manualkeys db 'TYPE      SPLIT     ASSIGN    BACK      ',0
+msg_listkeys db 'EDIT      DELETE    RENAME    BACK',0
+msg_resultkeys db 'SOUNDS                        BACK',0
+msg_manualkeys db 'TYPE      SPLIT     ASSIGN    BACK',0
 msg_toomany db '>16 SLICES: CHANGE BPM/DIV OR TRIM',0
 msg_bpmparam db 'BPM:       DIV:1/',0
 msg_padrange db '01-',0
@@ -3723,7 +3730,7 @@ msg_typeinfo2 db '2  TRANSIENT',0
 msg_typeinfo3 db '3  LAZY CHOP',0
 msg_typeinfo4 db '4  BPM / MUSICAL DIVISION',0
 msg_typeinfo5 db '5  REGIONS / EQUAL PARTS',0
-msg_typekeys db '                              BACK      ',0
+msg_typekeys db '                              BACK',0
 msg_tmanual db 'MANUAL',0
 msg_tauto db 'TRANSIENTS',0
 msg_tgrid db 'REGIONS',0
@@ -3732,10 +3739,10 @@ type_names dw msg_tmanual,msg_tauto,msg_tgrid,msg_tbpm
 font:
  incbin 'font.bin'
 
-msg_zoomkeys db 'START     END       PLAY      BACK      ',0
+msg_zoomkeys db 'START     END       PLAY      BACK',0
 msg_deletetitle db 'DELETE SOUND FROM RAM',0
 msg_deleteinfo db 'PAD ASSIGNMENTS WILL BE REMOVED',0
-msg_deletekeys db 'DELETE                        CANCEL    ',0
+msg_deletekeys db 'DELETE                        CANCEL',0
 msg_ramlimit db 'NOT ENOUGH SAMPLE RAM - NOTHING CREATED',0
 msg_slotlimit db '128 SOUND LIMIT - NOTHING CREATED',0
 
@@ -3969,8 +3976,8 @@ edit_menu:
  call stop_preview
  mov word [bp+PAGE],12
  jmp redraw
-msg_rootkeys db 'PLAY/STP  CHOP      NORMALIZE SOUNDS    ',0
-msg_trimkeys db 'START     END       COPY ZONE SOUNDS    ',0
+msg_rootkeys db 'PLAY/STP  CHOP      NORMALIZE SOUNDS',0
+msg_trimkeys db 'START     END       COPY ZONE SOUNDS',0
 
 menu_numeric:
  cmp al,'1'
@@ -4036,39 +4043,6 @@ effects_entry_mode:
 .done:
  ret
 
-fine_wave_join:
- cmp word [bp+VIEWLEN+2],0
- jne .done
- cmp word [bp+VIEWLEN],240
- ja .done
- or di,di
- jz .remember
- cmp word [bp-6960],dx
- jae .bottom
- mov dx,[bp-6960]
-.bottom:
- cmp word [bp-6962],cx
- jbe .remember
- mov cx,[bp-6962]
-.remember:
- push ax
- mov al,[ss:bp+si+PEAKS+1]
- cbw
- imul ax,ax,13
- sar ax,7
- neg ax
- add ax,26
- mov [bp-6960],ax
- mov al,[ss:bp+si+PEAKS]
- cbw
- imul ax,ax,13
- sar ax,7
- neg ax
- add ax,26
- mov [bp-6962],ax
- pop ax
-.done:
- ret
 section .extra start=0x9790
 %include "slice26.asm"
 %include "numeric.asm"
@@ -4201,3 +4175,51 @@ mul32:
  ret
 
 msg_bpm_required db 'SET SOURCE BPM',0
+
+section .spare start=0x9f70
+ensure_selected_bpm:
+ pusha
+ mov cx,1
+ mov bx,[bp+SID]
+ mov ax,10
+ call 0xb99a:0x9c0
+ cmp dx,0x8000
+ jne .ready
+ mov word [bp+LCDVALID],0
+.ready:
+ popa
+ ret
+
+fine_wave_join:
+ cmp word [bp+VIEWLEN+2],0
+ jne .done
+ cmp word [bp+VIEWLEN],240
+ ja .done
+ or di,di
+ jz .remember
+ cmp word [bp-6960],dx
+ jae .bottom
+ mov dx,[bp-6960]
+.bottom:
+ cmp word [bp-6962],cx
+ jbe .remember
+ mov cx,[bp-6962]
+.remember:
+ push ax
+ mov al,[ss:bp+si+PEAKS+1]
+ cbw
+ imul ax,ax,13
+ sar ax,7
+ neg ax
+ add ax,26
+ mov [bp-6960],ax
+ mov al,[ss:bp+si+PEAKS]
+ cbw
+ imul ax,ax,13
+ sar ax,7
+ neg ax
+ add ax,26
+ mov [bp-6962],ax
+ pop ax
+.done:
+ ret

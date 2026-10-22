@@ -1,4 +1,17 @@
 process_navigation:
+ cmp al,0x75
+ jne .maybe_process
+ cmp word [bp+PAGE],10
+ jne process_back
+ jmp process_options_back
+.maybe_process:
+ cmp al,0x78
+ jne .ordinary_key
+ cmp word [bp+PAGE],10
+ jne .ordinary_key
+ cmp word [bp+PTYPE],2
+ je process_live_toggle
+.ordinary_key:
  cmp al,'D'
  je process_pad
  cmp al,13
@@ -85,11 +98,11 @@ process_menu:
 process_options:
  cmp word [bp+PTYPE],2
  jne .ready
- call 0xb99a:0x700
- or ax,ax
- jnz .bpm_known
- mov ax,120
-.bpm_known:
+ call ensure_selected_bpm
+ mov bx,[bp+SID]
+ mov ax,1
+ call 0xb99a:0x9c0
+ mov [bp+SPRIOR],ax
  mov [bp+PVAL],ax
 .ready:
  cmp word [bp+PTYPE],3
@@ -98,6 +111,14 @@ process_options:
  mov word [bp+PAUX],0
  jmp redraw
 process_options_back:
+ cmp word [bp+PTYPE],2
+ jne .legacy
+ mov word [bp+PEDIT],0
+ mov word [bp+PCOMMIT],0
+ mov word [bp+NUMCOUNT],0
+ mov word [bp+ERR],0
+ jmp process_menu
+.legacy:
  cmp word [bp+PEDIT],0
  je .unchanged
  mov word [bp+PCOMMIT],1
@@ -769,24 +790,6 @@ process_refresh:
  call 0xb99a:0x680
  ret
 
-process_time_stretch:
- call 0xb99a:0x0ba0
- mov [bp+ERR],ax
- push ax
- call process_refresh
- pop ax
- or ax,ax
- js .error
- mov word [bp+PDIRTY],0
- mov word [bp+PAB],0
-.error:
- cmp word [bp+PCANCEL],0
- je process_render_done
- mov ax,[bp+PCANCEL]
- mov [bp+EXITKEY],ax
- mov word [bp+PEDIT],0
- jmp leave_editor
-
 copy_zone_options:
  cmp word [bp+REC],0
  je wait_event
@@ -853,6 +856,22 @@ draw_process:
  jbe .item
  jmp .footer
 .options:
+ cmp word [bp+ERR],-27
+ je .bpm_error
+ cmp word [bp+ERR],-28
+ jne .check_error
+.bpm_error:
+ call draw_parameters
+ mov bx,54
+ mov dx,42
+ mov si,msg_bpm_required
+ cmp word [bp+ERR],-28
+ jne .bpm_error_text
+ mov si,msg_target_required
+.bpm_error_text:
+ call text
+ jmp .footer
+.check_error:
  cmp word [bp+ERR],0
  jne .hint_row
  cmp word [bp+PBUSY],0
@@ -956,7 +975,7 @@ process_names dw msg_proc_normalize,msg_proc_stretch,msg_proc_filter,msg_proc_sa
 msg_copy_title db 'EDIT SOUND / COPY ZONE',0
 msg_copy_zone db 'COPY SELECTED START - END',0
 msg_copy_exact db 'EXACT AUDIO / NEW SOUND',0
-msg_copy_keys db 'PLAY/STP            CREATE    BACK      ',0
+msg_copy_keys db 'PLAY/STP            CREATE    BACK',0
 msg_proc_normalize db 'NORMALIZE',0
 msg_proc_filter db 'LPF',0
 msg_proc_sat db 'SATURATOR',0
@@ -973,18 +992,18 @@ msg_attack db 'ATTACK MS:',0
 msg_release db 'RELEASE MS:',0
 msg_ratio db 'RATIO / 1:',0
 msg_proc_busy db 'RENDERING / F4 CANCEL',0
-msg_proc_failed db 'RENDER FAILED / ORIGINAL KEPT',0
+msg_proc_failed db 'FAILED / ORIGINAL KEPT',0
 msg_proc_stop db 'STOP SEQUENCER TO PREPARE',0
 msg_stretch_limit db 'TOO MANY ATTACKS / TRIM SOUND',0
 msg_proc_cancelled db 'CANCELLED / ORIGINAL KEPT',0
 msg_proc_blank db 0
-msg_proc_keys db '                              BACK      ',0
-msg_proc_optionkeys db 'PROCESS                       BACK      ',0
-msg_proc_busykeys db '                              CANCEL    ',0
+msg_proc_keys db '                              BACK',0
+msg_proc_optionkeys db 'PROCESS                       BACK',0
+msg_proc_busykeys db '                              CANCEL',0
 msg_edit_title db 'EDIT SOUND / ACTIONS',0
 msg_edit_trim db 'F1 TRIM / START / END / ZOOM',0
 msg_edit_sounds db 'F2 SOUNDS / SELECT / DELETE',0
-msg_edit_keys db 'TRIM      SOUNDS              BACK      ',0
+msg_edit_keys db 'TRIM      SOUNDS              BACK',0
 %include "process_tables.inc"
 %include "normalize.asm"
 
@@ -1035,6 +1054,8 @@ process_pad:
  je process_live_play
  mov ax,[bp+PADNOTE]
  mov [bp+PENDINGPAD],ax
+ cmp word [bp+PTYPE],2
+ je process_pad_switch
  cmp word [bp+PEDIT],0
  je process_pad_switch
  mov word [bp+PCOMMIT],3
@@ -1061,3 +1082,41 @@ normalize_entry:
  mov word [bp+PTYPE],1
  call process_defaults
  jmp process_options
+
+section .tail start=0xef50
+
+process_time_stretch:
+ call ensure_selected_bpm
+ mov bx,[bp+SID]
+ mov ax,1
+ call 0xb99a:0x9c0
+ mov [bp+SPRIOR],ax
+ or ax,ax
+ jz .execute
+ cmp ax,[bp+PVAL]
+ jne .execute
+ mov word [bp+PEDIT],0
+ mov word [bp+PCOMMIT],0
+ mov word [bp+PDIRTY],0
+ mov word [bp+ERR],0
+ jmp redraw
+.execute:
+ call 0xb99a:0x0ba0
+ mov [bp+ERR],ax
+ push ax
+ call process_refresh
+ pop ax
+ or ax,ax
+ js .error
+ mov word [bp+PDIRTY],0
+ mov word [bp+PAB],0
+.error:
+ cmp word [bp+PCANCEL],0
+ je process_render_done
+ mov ax,[bp+PCANCEL]
+ mov [bp+EXITKEY],ax
+ mov word [bp+PEDIT],0
+ jmp leave_editor
+
+msg_target_required db 'SET TARGET BPM',0
+section .extension start=0xd400
