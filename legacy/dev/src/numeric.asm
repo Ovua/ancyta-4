@@ -5,6 +5,13 @@ numeric_negative:
  mov word [bp+NUMSIGN],1
  jmp redraw
 numeric_field_commit:
+ cmp word [bp+FOCUS],11
+ jne .other_field
+ mov cx,ax
+ mov ax,8
+ call 0xb99a:0x9c0
+ jmp redraw
+.other_field:
  mov bx,[bp+FOCUS]
  cmp bx,4
  jne .small

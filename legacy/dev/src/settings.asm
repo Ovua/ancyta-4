@@ -16,6 +16,7 @@ application_entry:
  mov word [bp+1],256
  mov word [bp+3],MODSEG
  mov word [bp+5],0x4143
+ call 0xb99a:0x9d0
  mov word [bp+16],0x0101
  xor ax,ax
  mov es,ax

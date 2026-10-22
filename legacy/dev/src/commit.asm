@@ -57,6 +57,10 @@ process_replace:
  mov ax,[bp+PVAL]
  mov [ss:bp+si+SPERCENT],ax
  mov [bp+SPRIOR],ax
+ mov cx,ax
+ mov bx,[bp+SID]
+ mov ax,4
+ call 0xb99a:0x9c0
 .loaded_percent:
  call load_record
  mov ax,[bp+ST]

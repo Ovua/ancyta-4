@@ -179,6 +179,9 @@ mov si,1
 jmp entry
 times 16-($-$$) db 0
 jmp fifo_read_hook
+times 24-($-$$) db 0
+call invert_rect
+retf
 times 32-($-$$) db 0
 jmp 0xb99a:2
 times 40-($-$$) db 0
@@ -235,8 +238,6 @@ entry:
  mov [bp+PADNOTE],ax
  mov word [bp+PTYPE],1
  call process_defaults
- mov word [bp+PAGE],0
- mov word [bp+FOCUS],0
  mov word [bp+PARTS],8
  mov word [bp+SENS],20
  mov word [bp+MINGAP],30
@@ -244,18 +245,13 @@ entry:
  mov word [bp+TEMPO],120
  mov word [bp+DIVISION],2
  mov word [bp+INCR],1
- mov word [bp+CREATED],0
- mov word [bp+ERR],0
- mov word [bp+NMARK],0
  push 1
  call 0xd6d4:0x003f
  add sp,2
  mov byte [0xd7ca],6
  call 0xb060:0x000d
 
- times 5 db 0x90
  call effects_entry_mode
- mov word [bp+BUSY],0
  call 0xf080:0x790
  push 0
  push ss
@@ -267,7 +263,6 @@ entry:
  call 0xb99a:0x27f2
  add sp,10
  mov [bp+NS],ax
- mov word [bp+REC],0
  cmp ax,0
  jg .have_sounds
  mov word [bp+NS],0
@@ -798,10 +793,17 @@ cursor_up:
  je tools_up
  jmp sound_prev
 .edit:
+ cmp word [bp+FOCUS],0
+ je .bpm
+ cmp word [bp+FOCUS],1
+ je .bpm
  cmp word [bp+FOCUS],2
  jne wait_event
  mov ax,[bp+TRIMFOCUS]
  mov [bp+FOCUS],ax
+ jmp redraw
+ .bpm:
+ mov word [bp+FOCUS],11
  jmp redraw
 cursor_down:
  cmp word [bp+PAGE],16
@@ -819,6 +821,11 @@ cursor_down:
  je tools_down
  jmp sound_next
 .edit:
+ cmp word [bp+FOCUS],11
+ jne .normal_focus
+ mov word [bp+FOCUS],0
+ jmp redraw
+.normal_focus:
  mov ax,[bp+FOCUS]
  cmp ax,2
  jae wait_event
@@ -923,6 +930,14 @@ step_key:
 .fine: mov word [bp+INCR],1
  jmp redraw
 left_key:
+ cmp word [bp+FOCUS],11
+ jne .not_bpm
+ mov si,1
+ xor cx,cx
+ mov ax,7
+ call 0xb99a:0x9c0
+ jmp redraw
+.not_bpm:
  cmp word [bp+PAGE],1
  jne .normal
  cmp word [bp+TYPE],3
@@ -955,6 +970,14 @@ left_key:
  dec word [bp+FOCUS]
  jmp redraw
 right_key:
+ cmp word [bp+FOCUS],11
+ jne .not_bpm
+ mov si,2
+ xor cx,cx
+ mov ax,7
+ call 0xb99a:0x9c0
+ jmp redraw
+.not_bpm:
  cmp word [bp+PAGE],1
  jne .normal
  cmp word [bp+TYPE],3
@@ -1236,6 +1259,14 @@ edit_delta:
  jge .small_delta
  mov di,-240
 .small_delta:
+ cmp bx,11
+ jne .not_bpm
+ mov cx,di
+ xor si,si
+ mov ax,7
+ call 0xb99a:0x9c0
+ jmp redraw
+.not_bpm:
  cmp bx,2
  je edit_pitch
  cmp bx,3
@@ -2448,34 +2479,6 @@ load_record:
  mov [bp+STEREO],ax
  ret
 
-div32:
- push si
- mov bx,ax
- mov ax,dx
- xor dx,dx
- div cx
- mov si,ax
- mov ax,bx
- div cx
- mov bx,dx
- mov dx,si
- pop si
- ret
-
-mul32:
- push si
- mov si,dx
- mul cx
- mov bx,ax
- push dx
- mov ax,si
- mul cx
- pop dx
- add dx,ax
- mov ax,bx
- pop si
- ret
-
 full_view:
  mov word [bp+ZOOM],0
  mov word [bp+VIEWSTART],0
@@ -2801,26 +2804,6 @@ lcd_write:
  nop
  ret
 
-clear_pixel:
- pusha
- cmp bx,240
- jae .done
- cmp dx,64
- jae .done
- mov si,bx
- and bx,7
- mov cx,bx
- mov bl,1
- shl bl,cl
- shr si,3
- mov ax,dx
- mov cx,30
- mul cx
- add si,ax
- not bl
- and [ss:bp+si+FB],bl
-.done: popa
- ret
 pixel:
  pusha
  cmp bx,240
@@ -3072,6 +3055,8 @@ draw:
  jne .values
  call draw_slice_header
 .values:
+ mov ax,3
+ call 0xb99a:0x9c0
  call draw_edit_values
  mov si,msg_slice_keys
  cmp word [bp+PAGE],16
@@ -3922,6 +3907,20 @@ effects_sound_name:
  mov bx,3
  ret
 
+time_coefficient:
+ mov ax,bx
+ shr ax,1
+ add ax,1486
+ xor dx,dx
+ div bx
+ ret
+percent_coefficient:
+ mov cx,32767
+ mul cx
+ mov cx,100
+ div cx
+ ret
+
 times 0x3000-($-$$) db 0xff
 section .extension start=0xd400
 %include "lazy.asm"
@@ -4037,23 +4036,6 @@ effects_entry_mode:
 .done:
  ret
 
-selected_sound_defaults:
- cmp word [bp+FXMODE],0
- je .done
- push ax
- call process_defaults
- pop ax
-.done:
- ret
-
-draw_processing:
- call 0xb99a:0x1180
- mov bx,90
- mov dx,47
- mov si,msg_processing
- call text
- ret
-msg_processing db 'Processing',0
 fine_wave_join:
  cmp word [bp+VIEWLEN+2],0
  jne .done
@@ -4091,6 +4073,28 @@ section .extra start=0x9790
 %include "slice26.asm"
 %include "numeric.asm"
 
+clear_pixel:
+ pusha
+ cmp bx,240
+ jae .done
+ cmp dx,64
+ jae .done
+ mov si,bx
+ and bx,7
+ mov cx,bx
+ mov bl,1
+ shl bl,cl
+ shr si,3
+ mov ax,dx
+ mov cx,30
+ mul cx
+ add si,ax
+ not bl
+ and [ss:bp+si+FB],bl
+.done: popa
+ ret
+
+msg_proc_stretch db 'TIME STRETCH',0
 times 0x470-($-$$) db 0xff
 
 section .warm start=0xaa10
@@ -4149,3 +4153,51 @@ warm_chops:
  call load_record
  call full_view
  ret
+
+selected_sound_defaults:
+ cmp word [bp+FXMODE],0
+ je .done
+ push ax
+ call process_defaults
+ pop ax
+.done:
+ ret
+
+draw_processing:
+ call 0xb99a:0x1180
+ mov bx,90
+ mov dx,47
+ mov si,msg_processing
+ call text
+ ret
+msg_processing db 'Processing',0
+
+div32:
+ push si
+ mov bx,ax
+ mov ax,dx
+ xor dx,dx
+ div cx
+ mov si,ax
+ mov ax,bx
+ div cx
+ mov bx,dx
+ mov dx,si
+ pop si
+ ret
+
+mul32:
+ push si
+ mov si,dx
+ mul cx
+ mov bx,ax
+ push dx
+ mov ax,si
+ mul cx
+ pop dx
+ add dx,ax
+ mov ax,bx
+ pop si
+ ret
+
+msg_bpm_required db 'SET SOURCE BPM',0

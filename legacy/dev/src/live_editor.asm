@@ -1,4 +1,10 @@
 process_wait:
+ mov ax,6
+ call 0xb99a:0x9c0
+ or ax,ax
+ jz .bpm_same
+ call draw
+.bpm_same:
  call 0xf080:0x760
  jnc .input
  xor ax,ax
@@ -186,19 +192,6 @@ contextual_back:
  call stop_preview
  jmp redraw
 
-time_coefficient:
- mov ax,bx
- shr ax,1
- add ax,1486
- xor dx,dx
- div bx
- ret
-percent_coefficient:
- mov cx,32767
- mul cx
- mov cx,100
- div cx
- ret
 saturator_mix:
  push ax
  call process_sample_inner.saturate

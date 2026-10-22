@@ -289,13 +289,9 @@ times 0x700-($-$$) db 0xff
  call stretch_restore
  retf
 stretch_restore:
- mov si,[bp+SID]
- shl si,1
- mov ax,[ss:bp+si+SPERCENT]
- or ax,ax
- jnz .valid
- mov ax,120
-.valid:
+ mov bx,[bp+SID]
+ mov ax,1
+ call 0xb99a:0x9c0
  mov [bp+SPRIOR],ax
  ret
 

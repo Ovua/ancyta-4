@@ -86,6 +86,10 @@ process_options:
  cmp word [bp+PTYPE],2
  jne .ready
  call 0xb99a:0x700
+ or ax,ax
+ jnz .bpm_known
+ mov ax,120
+.bpm_known:
  mov [bp+PVAL],ax
 .ready:
  cmp word [bp+PTYPE],3
@@ -230,7 +234,12 @@ process_value_delta:
  mov ax,[cs:bx+6]
 .save:
  mov [ss:bp+si],ax
+ mov ax,9
+ call 0xb99a:0x9c0
+ or ax,ax
+ jnz .metadata_only
  mov word [bp+PEDIT],1
+.metadata_only:
  mov word [bp+PDIRTY],1
  mov word [bp+ERR],0
  jmp live_value_redraw
@@ -761,7 +770,7 @@ process_refresh:
  ret
 
 process_time_stretch:
- call 0xb99a:0x0800
+ call 0xb99a:0x0ba0
  mov [bp+ERR],ax
  push ax
  call process_refresh
@@ -896,6 +905,10 @@ draw_process:
  jne .not_underrun
  mov si,msg_live_underrun
 .not_underrun:
+ cmp word [bp+ERR],-27
+ jne .bpm_ready
+ mov si,msg_bpm_required
+.bpm_ready:
  cmp word [bp+NUMCOUNT],0
  je .hint_text
  mov si,msg_enterconfirm
@@ -945,7 +958,6 @@ msg_copy_zone db 'COPY SELECTED START - END',0
 msg_copy_exact db 'EXACT AUDIO / NEW SOUND',0
 msg_copy_keys db 'PLAY/STP            CREATE    BACK      ',0
 msg_proc_normalize db 'NORMALIZE',0
-msg_proc_stretch db 'TIME STRETCH',0
 msg_proc_filter db 'LPF',0
 msg_proc_sat db 'SATURATOR',0
 msg_proc_comp db 'COMPRESSOR',0

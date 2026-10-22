@@ -18,11 +18,11 @@ live_cleanup:
 
 times 0x1040-($-$$) db 0xff
 jmp near cache_load
-nop
+times 0x1044-($-$$) db 0x90
 jmp near cache_save
-nop
+times 0x1048-($-$$) db 0x90
 jmp near allocation_done
-nop
+times 0x104c-($-$$) db 0x90
 
 cache_ptr:
  cmp ax,128
@@ -52,14 +52,6 @@ cache_load:
  je .sat
  cmp word [bp+PTYPE],2
  jne .done
- test byte [es:di],4
- jz .done
- mov ax,[es:di+14]
- mov [bp+PVAL],ax
- mov [bp+SPRIOR],ax
- mov si,[bp+SID]
- shl si,1
- mov [ss:bp+si+SPERCENT],ax
  jmp .done
 .comp:
  test byte [es:di],1
@@ -129,6 +121,7 @@ cache_save:
  retf
 
 allocation_done:
+ jmp 0xf080:0x350
  mov ax,[bp-2]
  pushf
  pusha

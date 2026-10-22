@@ -71,12 +71,25 @@ draw_parameters:
  neg ax
  add bx,6
 .number:
+ cmp word [bp+PTYPE],2
+ jne .known
+ cmp di,1
+ jne .known
+ or ax,ax
+ jnz .known
+ mov ax,45
+ call character
+ add bx,6
+ call character
+ jmp .focus
+.known:
  push di
  mov di,dx
  xor dx,dx
  call number
  mov dx,di
  pop di
+.focus:
  cmp di,[bp+PAUX]
  jne .next
  dec dx

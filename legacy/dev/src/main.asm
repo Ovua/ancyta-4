@@ -244,6 +244,8 @@ idle_render:
  cmp word [es:di+ACTIVE],0
  je .done
  mov bp,di
+ xor ax,ax
+ call 0xb99a:0x9c0
  call journal_idle
  call help_idle
  call undo_idle
