@@ -592,7 +592,7 @@ quick_menu:
  jmp .done
 .assign:
  call 0xb1b1:0x0055
- call 0xf100:32
+ call 0x7800:0x70
  jmp .done
 .disk:
  call 0xb1b1:0x0055
@@ -605,9 +605,9 @@ quick_menu:
 msg_quick_title: db 'QUICK TOOLS / ANCYTA',0
 msg_quick_groups: db 'F1  PROGRAM / PAD ASSIGN',0
 msg_quick_chop: db 'F2  WAVEFORM / CHOP',0
-msg_quick_assign: db 'F3  PAD / PROGRAM ASSIGN',0
+msg_quick_assign: db 'F3  LINKED PATTERNS',0
 msg_quick_disk: db 'F4  DISK LOAD / SAVE',0
-msg_quick_footer: db '<Program> <Chop>    <Assign>  <Disk>',0
+msg_quick_footer: db '<Program> <Chop>    <Pattern>  <Disk>',0
 
 pad_select_mode:
  pushf

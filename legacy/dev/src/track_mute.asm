@@ -299,7 +299,7 @@ mute_number:
  pop bx
  pop ax
  ret
-msg_mixer_menu: db '1.Stereo out mixer',10,'2.Individual outs / effects mixer',10,'3.All mix data (text)',10,'4.Mixer source select, automated mix',10,'5.Effects           6.Track mute',0
+msg_mixer_menu: db '1.Stereo out mixer',10,'2.Individual outs / FX',10,'3.All mix data (text)',10,'4.Source / automation',10,'5.Effects  6.Track mute  7.ALL mix',0
 msg_mute_title: db 'TRACK MUTE SEQ:',0
 msg_mute_page: db 'PAGE:',0
 msg_seven: db '/7',0

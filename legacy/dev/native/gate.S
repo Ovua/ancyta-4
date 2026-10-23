@@ -56,11 +56,11 @@ install:
  pushf
  cli
 
- mov ax,0x7900
+ mov ax,0x7800
  mov es,ax
  xor di,di
  xor ax,ax
- mov cx,14336
+ mov cx,16384
  cld
  rep stosw
  mov dx,0xff30
@@ -79,6 +79,12 @@ install:
  mov ax,0x7900
  mov es,ax
  mov si,0x2000
+ xor di,di
+ mov cx,2048
+ rep movsw
+ mov ax,0x7800
+ mov es,ax
+ mov si,0x3000
  xor di,di
  mov cx,2048
  rep movsw
@@ -231,3 +237,69 @@ global_input_native:
  push si
  push di
  ljmp 0xde5c,0x16
+
+rom_alpha_poll:
+ pushf
+ call native_service_ready
+ jc alpha_native
+ popf
+ ljmp 0x7800,0
+alpha_native:
+ popf
+ ljmp 0xd6e0,0
+
+rom_multi_input:
+ pushf
+ push ax
+ push es
+ mov ax,0x7800
+ mov es,ax
+ cmp byte ptr es:[0xf70],1
+ pop es
+ pop ax
+ jne multi_input_original
+ call native_service_ready
+ jc multi_input_original
+ popf
+ ljmp 0x7800,0xd0
+multi_input_original:
+ popf
+ push bp
+ mov bp,sp
+ sub sp,8
+ ljmp 0xda43,0x362
+rom_multi_play:
+ pushf
+ push bp
+ mov bp,sp
+ cmp word ptr ss:[bp+12],10
+ pop bp
+ jne multi_play_original
+ call native_service_ready
+ jc multi_play_original
+ popf
+ ljmp 0x7800,0xe0
+multi_play_original:
+ popf
+ push bp
+ mov bp,sp
+ push es
+ push si
+ ljmp 0xdce4,0x11
+rom_multi_stop:
+ pushf
+ push ax
+ push es
+ mov ax,0x7800
+ mov es,ax
+ cmp byte ptr es:[0xf70],1
+ pop es
+ pop ax
+ jne multi_stop_original
+ call native_service_ready
+ jc multi_stop_original
+ popf
+ ljmp 0x7800,0xf0
+multi_stop_original:
+ popf
+ ljmp 0xda43,2

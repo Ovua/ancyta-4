@@ -94,6 +94,11 @@ main_bars_transport:
 main_bars_append:
  push word ptr [0x9240]
  push word ptr [0x923e]
+ lcall 0x7800,0xa0
+ jnc 2f
+ add sp,4
+ jmp main_bars_restore
+2:
  sub ax,[0x9238]
  mov si,ax
  xor ax,ax
