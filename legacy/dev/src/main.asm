@@ -931,3 +931,18 @@ preview_filter_init:
  popf
  pop bp
  retf
+
+times 0x2880-($-$$) db 0xff
+call character
+retf
+times 0x2890-($-$$) db 0xff
+call pixel
+retf
+times 0x28a0-($-$$) db 0xff
+call rectangle
+retf
+times 0x28b0-($-$$) db 0xff
+call lcd_write
+retf
+times 0x28c0-($-$$) db 0xff
+jmp help_native

@@ -1402,3 +1402,6 @@ progress_g_tail:
  or byte ptr es:[3840+51*30+18],14
  mov ax,0x0032
  ret
+.include "trim.S"
+
+.include "grid.S"

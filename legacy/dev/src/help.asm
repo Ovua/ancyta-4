@@ -1,5 +1,10 @@
 help_key:
 
+ cmp word [bp+4],0x7e00
+ jne help_native
+ jmp 0x7e00:0x1e00
+help_native:
+
  test word [bp+6],0x40
  jnz .panel
 

@@ -3050,6 +3050,7 @@ draw:
  mov ax,[bp+EN]
  mov dx,[bp+EN+2]
  call draw_marker
+ call 0x7e00:0x1000
  cmp word [bp+PAGE],8
  je .chop
  cmp word [bp+PAGE],1
@@ -3920,6 +3921,10 @@ effects_sound_name:
  mov bx,3
  ret
 
+times 0x2ff0-($-$$) db 0xff
+
+call position_x
+retf
 times 0x3000-($-$$) db 0xff
 section .extension start=0xd400
 %include "lazy.asm"
