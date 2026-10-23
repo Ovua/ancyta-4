@@ -1,4 +1,11 @@
 parameter_table:
+ cmp word [bp+PTYPE],2
+ jne .ordinary
+ call 0x7900:0
+ ret
+.ordinary:
+ push cs
+ pop es
  mov bx,[bp+PTYPE]
  dec bx
  shl bx,1
@@ -10,17 +17,21 @@ selected_parameter:
  mov ax,[bp+PAUX]
  shl ax,3
  add bx,ax
- mov si,[cs:bx+2]
+ mov si,[es:bx+2]
  ret
 parameter_counts dw 1,2,1,3,4,0
-parameter_tables dw params_normalize,params_stretch,params_hp,params_sat,params_comp,params_normalize
+parameter_tables dw params_normalize,params_normalize,params_hp,params_sat,params_comp,params_normalize
 params_normalize dw msg_param_peak,PVAL,1,100
-params_stretch dw msg_param_time,PVAL,20,300,msg_source_bpm,SPRIOR,20,300
 params_hp dw msg_param_filter,PVAL,1,160
 params_sat dw msg_param_sat,PVAL,1,16,msg_mix,PMIX,0,100,msg_output,POUTPUT,0,100
 params_comp dw msg_param_comp,PVAL,0,40,msg_ratio,PRATIO,1,20,msg_attack,PATTACK,1,100,msg_release,PRELEASE,10,500
 
 draw_parameters:
+ cmp word [bp+PTYPE],2
+ jne .ordinary
+ call 0x7900:0x10
+ ret
+.ordinary:
  call parameter_table
  xor di,di
 .row:

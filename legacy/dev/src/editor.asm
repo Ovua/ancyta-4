@@ -515,7 +515,7 @@ soft2:
  cmp word [bp+PAGE],9
  je wait_event
  cmp word [bp+PAGE],10
- je wait_event
+ je process_sync
  cmp word [bp+PAGE],12
  je open_list
  cmp word [bp+PAGE],8

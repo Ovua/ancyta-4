@@ -61,6 +61,9 @@ process_navigation:
  cmp di,1
  je process_options
  jmp process_back
+process_sync:
+ call 0x7900:0x20
+ jmp redraw
 process_back:
  cmp word [bp+FXMODE],0
  je .editor
@@ -245,13 +248,13 @@ process_value_delta:
  call selected_parameter
  mov ax,[ss:bp+si]
  add ax,di
- cmp ax,[cs:bx+4]
+ cmp ax,[es:bx+4]
  jge .high
- mov ax,[cs:bx+4]
+ mov ax,[es:bx+4]
 .high:
- cmp ax,[cs:bx+6]
+ cmp ax,[es:bx+6]
  jle .save
- mov ax,[cs:bx+6]
+ mov ax,[es:bx+6]
 .save:
  mov [ss:bp+si],ax
  mov ax,9
@@ -946,6 +949,7 @@ draw_process:
  mov si,msg_proc_busykeys
 .keys:
  call softkeys
+ call 0x7900:0x300
  ret
 
 draw_edit_menu:
@@ -980,8 +984,6 @@ msg_proc_filter db 'LPF',0
 msg_proc_sat db 'SATURATOR',0
 msg_proc_comp db 'COMPRESSOR',0
 msg_param_peak db 'PEAK %:',0
-msg_param_time db 'TARGET BPM:',0
-msg_source_bpm db 'SOURCE BPM:',0
 msg_param_filter db 'CUTOFF HZ:',0
 msg_param_sat db 'DRIVE X:',0
 msg_param_comp db 'THRESHOLD DB:',0

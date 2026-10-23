@@ -56,11 +56,11 @@ install:
  pushf
  cli
 
- mov ax,0x7a00
+ mov ax,0x7900
  mov es,ax
  xor di,di
  xor ax,ax
- mov cx,12288
+ mov cx,14336
  cld
  rep stosw
  mov dx,0xff30
@@ -75,6 +75,12 @@ install:
  xor si,si
  xor di,di
  mov cx,4096
+ rep movsw
+ mov ax,0x7900
+ mov es,ax
+ mov si,0x2000
+ xor di,di
+ mov cx,2048
  rep movsw
  pop ax
  out dx,ax
@@ -180,3 +186,48 @@ native_not_ready:
  popa
  stc
  ret
+
+rom_global_input:
+ push bp
+ mov bp,sp
+ push word ptr ss:[bp+6]
+ push cs
+ call global_input_native
+ add sp,2
+ cmp byte ptr ss:[bp+6],0x23
+ je global_stop
+ cmp byte ptr ss:[bp+6],0x58
+ jne global_input_done
+global_stop:
+ pushf
+ pusha
+ push ds
+ push es
+ mov ax,0x8010
+ mov ds,ax
+ lcall 0xda43,2
+ lcall 0xdd8a,0xe
+ lcall 0xfbb0,416
+ xor si,si
+all_sound_off_loop:
+ push si
+ lcall 0xd21f,8
+ add sp,2
+ inc si
+ cmp si,32
+ jb all_sound_off_loop
+ pop es
+ pop ds
+ popa
+ popf
+global_input_done:
+ pop bp
+ retf
+
+global_input_native:
+ push bp
+ mov bp,sp
+ sub sp,0x10
+ push si
+ push di
+ ljmp 0xde5c,0x16

@@ -58,8 +58,13 @@ grid_entry_body:
  mov byte ptr [0x81d4],0
  mov ax,1
  lcall 0xfbb0,496
+ mov al,[0x8c89]
+ mov [0x8c88],al
  lcall 0xcc81,6
  mov ss:[bp+GKEY],ax
+
+ lcall 0xda43,2
+ lcall 0xdd8a,0xe
  mov al,ss:[bp+GOPTIONS]
  mov [0x81cf],al
  mov ax,ss:[bp+GOPTIONS+1]
@@ -216,7 +221,7 @@ grid_interactive:
  cmp ax,13
  je grid_toggle
  cmp ax,0x79
- je grid_erase
+ je grid_consumed
  cmp ax,0x7a
  je grid_audition
  cmp ax,0x75
@@ -224,14 +229,30 @@ grid_interactive:
  cmp ax,0x44
  jne grid_result
 
- mov dl,[0xd6ad]
- cmp dl,35
- jb grid_result
- cmp dl,98
- ja grid_result
- xor dh,dh
- mov ss:[bp+GROW],dx
- jmp grid_result
+ push 16
+ push ss
+ lea ax,[bp+GTEMP+24]
+ push ax
+ push 5
+ lcall 0xd8bc,0x1c
+ add sp,8
+ cmp ax,3
+ jb grid_consumed
+ mov al,ss:[bp+GTEMP+24]
+ and al,0xf0
+ cmp al,0x90
+ jne grid_consumed
+ cmp byte ptr ss:[bp+GTEMP+26],0
+ je grid_consumed
+ xor ax,ax
+ mov al,ss:[bp+GTEMP+25]
+ cmp ax,35
+ jb grid_consumed
+ cmp ax,98
+ ja grid_consumed
+ mov ss:[bp+GROW],ax
+ jmp grid_toggle
+
 grid_up:
  cmp word ptr ss:[bp+GROW],35
  jbe grid_consumed
@@ -345,6 +366,7 @@ grid_toggle:
  test ss:[bp+si+GBITS],ax
  jnz grid_erase
 grid_add:
+ mov word ptr ss:[bp+16],1
  call grid_make_note
  lcall 0xcc81,0x7c1
  push 0
@@ -354,6 +376,10 @@ grid_add:
  push ax
  lcall 0xdb28,0xd
  add sp,8
+
+ xor bx,bx
+ mov bl,[0x8c89]
+ or byte ptr [bx+0x92ae],2
  jmp grid_refresh_native
 grid_audition:
  call grid_make_note
@@ -368,6 +394,7 @@ grid_audition:
 grid_make_note:
  mov byte ptr ss:[bp+GTEMP],0x98
  mov al,[0x8c89]
+ mov [0x8c88],al
  mov ss:[bp+GTEMP+1],al
  mov ax,ss:[bp+GROW]
  mov ss:[bp+GTEMP+2],al
@@ -375,6 +402,9 @@ grid_make_note:
  mov word ptr ss:[bp+GTEMP+5],23
  ret
 grid_erase:
+ mov al,[0x8c89]
+ mov [0x8c88],al
+ mov word ptr ss:[bp+16],0
  mov byte ptr ss:[bp+GTEMP],0x98
  mov ax,ss:[bp+GROW]
  mov ss:[bp+GTEMP+2],al
@@ -389,6 +419,10 @@ grid_refresh_native:
  push 1
  lcall 0xcc81,0x4f2
  add sp,2
+ cmp word ptr ss:[bp+16],1
+ jne grid_consumed
+ cmp word ptr ss:[bp+18],0x44
+ je grid_audition
 grid_consumed:
  xor ax,ax
  jmp grid_result
@@ -724,11 +758,19 @@ grid_lcd:
  lcall 0xfbb0,0x28b0
  ret
 grid_title: .asciz "STEP GRID 1/16"
-grid_footer: .asciz "ON/OFF   ERASE     PLAY     OPTIONS"
+grid_footer: .asciz "ON/OFF            PLAY     OPTIONS"
 grid_empty: .asciz "--"
 grid_steps: .asciz "01     05    09     13"
 
 .include "mainbars.S"
+
+.org 0x1c80
+grid_navigation_audio:
+ cmp word ptr cs:[GPTR],0
+ jne grid_navigation_silent
+ ljmp 0xda20,0xc
+grid_navigation_silent:
+ retf
 
 .org 0x1e00
 grid_key_filter:
