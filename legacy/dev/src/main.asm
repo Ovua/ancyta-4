@@ -946,3 +946,13 @@ call lcd_write
 retf
 times 0x28c0-($-$$) db 0xff
 jmp help_native
+
+times 0x28d0-($-$$) db 0xff
+call context
+retf
+times 0x28e0-($-$$) db 0xff
+call journal_clear
+mov word [bp+QHEAD],0
+mov word [bp+QTAIL],0
+mov word [bp+QOVER],0
+retf

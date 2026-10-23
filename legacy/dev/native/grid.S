@@ -246,6 +246,9 @@ grid_bar:
  mov bx,16
  cmp ax,0x5b
  je grid_bar_back
+ mov dx,[0x9238]
+ cmp [0x9240],dx
+ jae grid_wrap
  sub bx,ss:[bp+GCOL]
  mov ax,0x7d
  jmp grid_bar_start
@@ -281,6 +284,22 @@ grid_previous_key:
  mov ax,0x7b
  jmp grid_result
 grid_next:
+ mov dx,[0x9238]
+ cmp [0x9240],dx
+ jb grid_next_allowed
+
+ mov ax,[0x923e]
+ mov bx,ax
+ and bx,255
+ mov al,ah
+ xor ah,ah
+ dec ax
+ mul word ptr [0x9248]
+ add ax,bx
+ add ax,24
+ cmp ax,[0x9246]
+ jae grid_wrap
+grid_next_allowed:
  cmp word ptr ss:[bp+GCOL],15
  je grid_shift_right
  inc word ptr ss:[bp+GCOL]
@@ -293,6 +312,29 @@ grid_shift_right:
 grid_next_key:
  mov ax,0x7d
  jmp grid_result
+grid_wrap:
+
+ lcall 0xcc81,0x7c1
+ lcall 0xda38,2
+ push 1
+ push 0x0100
+ lcall 0xe566,0xa
+ add sp,4
+ mov ax,[0x923e]
+ mov [0xfa63],ax
+ mov ax,[0x9240]
+ mov [0xfa65],ax
+ lcall 0xda43,2
+ lcall 0xcc81,0x5f7
+ mov word ptr [0xfa61],1
+ push 1
+ lcall 0xcc81,0x4f2
+ add sp,2
+ mov word ptr ss:[bp+30],0
+ mov word ptr ss:[bp+GPHASE],3
+ call grid_clear_bits
+ jmp grid_consumed
+
 grid_toggle:
  mov si,ss:[bp+GROW]
  sub si,35
@@ -686,8 +728,12 @@ grid_footer: .asciz "ON/OFF   ERASE     PLAY     OPTIONS"
 grid_empty: .asciz "--"
 grid_steps: .asciz "01     05    09     13"
 
+.include "mainbars.S"
+
 .org 0x1e00
 grid_key_filter:
+ cmp word ptr cs:[GPTR],0
+ je main_bars_key_filter
  mov al,ss:[bp-1]
  cmp al,13
  je grid_key_direct
@@ -703,6 +749,7 @@ grid_key_filter:
  je grid_key_direct
  cmp al,0x1d
  je grid_key_direct
+grid_key_native:
  ljmp 0xfbb0,0x28c0
 grid_key_direct:
  xor ah,ah
@@ -710,6 +757,66 @@ grid_key_direct:
  pop si
  leave
  retf
+
+.org 0x1e50
+octave_margin:
+ push si
+ push bx
+ push ax
+ push dx
+ mov si,es:[di+BESTLAG]
+ shl si,1
+ sub si,cx
+ add si,2
+ cmp si,4
+ jbe octave_near
+ mov si,es:[di+BESTLAG]
+ imul si,si,3
+ sub si,cx
+ add si,2
+ cmp si,4
+ ja octave_accept
+octave_near:
+ mov ax,es:[di+9008]
+ mov dx,es:[di+9010]
+ mov bx,ax
+ mov si,dx
+ shr si,1
+ rcr bx,1
+ shr si,1
+ rcr bx,1
+ shr si,1
+ rcr bx,1
+ add ax,bx
+ adc dx,si
+ pop si
+ pop bx
+ cmp si,dx
+ ja octave_accept_popped
+ jb octave_reject_popped
+ cmp bx,ax
+ ja octave_accept_popped
+octave_reject_popped:
+ mov ax,bx
+ mov dx,si
+ pop bx
+ pop si
+ stc
+ ret
+octave_accept:
+ pop dx
+ pop ax
+ pop bx
+ pop si
+ clc
+ ret
+octave_accept_popped:
+ mov ax,bx
+ mov dx,si
+ pop bx
+ pop si
+ clc
+ ret
 
 .org 0x1ff8
  .word 0,0

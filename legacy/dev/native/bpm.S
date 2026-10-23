@@ -290,6 +290,7 @@ divide_duration:
  mov word ptr es:[di+ENERGY],0
  mov word ptr es:[di+ENERGY+2],0
  mov word ptr es:[di+ACTIVECOUNT],0
+ mov word ptr es:[di+BEST],0
  mov word ptr es:[di+JOBPOS],0
  mov word ptr es:[di+JOBPOS+2],0
  mov word ptr es:[di+PHASE],1
@@ -319,32 +320,46 @@ energy_ready:
  sub ax,es:[di+PREVENG]
  mov es:[di+PREVENG],bx
  jbe no_onset
- sub ax,2
- jbe no_onset
 
+ shr bx,3
+ sub ax,bx
+ jbe no_onset
  jmp onset
 no_onset:
  xor ax,ax
 onset:
- cmp ax,255
+ cmp ax,es:[di+BEST]
  jbe 1f
- mov ax,255
+ mov es:[di+BEST],ax
 1:mov si,es:[di+EPOS]
  shl si,1
  add si,di
  mov es:[si+ENV],ax
- cmp ax,3
- jb 2f
- inc word ptr es:[di+ACTIVECOUNT]
-2:mul ax
- add es:[di+ENERGY],ax
- adc es:[di+ENERGY+2],dx
  add word ptr es:[di+JOBPOS],441
  adc word ptr es:[di+JOBPOS+2],0
  inc word ptr es:[di+EPOS]
  mov ax,es:[di+EPOS]
  cmp ax,es:[di+NENV]
  jb unlock
+
+ cmp word ptr es:[di+BEST],8
+ jb unknown
+ mov cx,es:[di+NENV]
+ lea si,[di+ENV]
+normalize_envelope:
+ mov ax,es:[si]
+ mov bx,255
+ mul bx
+ div word ptr es:[di+BEST]
+ mov es:[si],ax
+ cmp ax,3
+ jb 1f
+ inc word ptr es:[di+ACTIVECOUNT]
+1:mul ax
+ add es:[di+ENERGY],ax
+ adc es:[di+ENERGY+2],dx
+ add si,2
+ loop normalize_envelope
  cmp word ptr es:[di+ACTIVECOUNT],4
  jb unknown
  mov ax,es:[di+ENERGY]
@@ -387,7 +402,7 @@ energy_loop:
  test ax,ax
  jns 1f
  neg ax
-1:shr ax,6
+1:shr ax,3
  add bx,ax
  adc dx,0
  add si,2
@@ -491,6 +506,9 @@ choose_comb:
  adc dx,0
 comb_ready:
  pop bx
+
+ call octave_margin
+ jc next_comb
  cmp dx,es:[di+9010]
  jb next_comb
  ja better_comb
@@ -547,6 +565,7 @@ confidence_ok:
  mul cx
  cmp ax,es:[di+NENV]
  ja unknown
+ call refine_harmonic
  shl bx,1
  add bx,di
  mov ax,es:[bx+SCORES+2]
@@ -573,9 +592,13 @@ confidence_ok:
 no_refine:
  xor ax,ax
 refined:
- mov cx,es:[di+BESTLAG]
+ mov cx,es:[di+LCOUNT]
  shl cx,8
  add cx,ax
+ mov ax,cx
+ xor dx,dx
+ div word ptr es:[di+TMPENG]
+ mov cx,ax
  mov ax,cx
  shr ax,1
  xor dx,dx
@@ -1173,6 +1196,9 @@ load_metadata:
  jb load_invalid
  cmp al,6
  ja load_invalid
+
+ cmp al,3
+ je load_invalid
  mov cx,es:[TRAILER+8]
  cmp al,4
  je load_unknown
