@@ -32,6 +32,10 @@ _start:
  je load_metadata
  cmp ax,14
  je commit_stretch_number
+ cmp ax,11
+ je wave_animation
+ cmp ax,15
+ je physical_pad_sound
  cmp ax,9
  je parameter_manual
  xor ax,ax
@@ -317,7 +321,7 @@ energy_ready:
  jbe no_onset
  sub ax,2
  jbe no_onset
- shr ax,1
+
  jmp onset
 no_onset:
  xor ax,ax
@@ -507,8 +511,19 @@ next_comb:
  mov cx,100
  mul cx
  div word ptr es:[di+AVGENG]
- cmp ax,20
+ cmp ax,12
  jb unknown
+ cmp ax,20
+ jae confidence_ok
+ cmp word ptr es:[di+ACTIVECOUNT],8
+ jb unknown
+ push ax
+ mov ax,es:[di+BESTLAG]
+ shl ax,2
+ cmp ax,es:[di+NENV]
+ pop ax
+ ja unknown
+confidence_ok:
  cmp ax,100
  jbe 1f
  mov ax,100
@@ -613,7 +628,12 @@ harmonic_peak:
 editor_poll:
  cmp word ptr ss:[bp-5342],0
  jne editor_unchanged
+ cmp word ptr ss:[bp-10],9
+ je editor_poll_cached
+ cmp word ptr ss:[bp-10],10
+ je editor_poll_cached
  call work
+editor_poll_cached:
  mov bx,ss:[bp-4]
  cmp bx,128
  jae editor_unchanged
@@ -723,7 +743,15 @@ draw_state:
  cmp ax,0
  je state_unknown
  jmp state_print
-state_auto:mov si,offset automatic
+state_auto:
+ mov si,offset automatic
+ push bx
+ mov bx,ss:[bp-4]
+ call meta
+ cmp byte ptr es:[bx+9],20
+ pop bx
+ jae state_print
+ mov si,offset estimated
  jmp state_print
 state_manual:mov si,offset manual_s
  jmp state_print
@@ -833,6 +861,7 @@ label_bpm:.asciz "BPM:"
 unavailable:.asciz "--"
 pending:.asciz "SCAN"
 automatic:.asciz "AUTO"
+estimated:.asciz "EST"
 manual_s:.asciz "MAN"
 target_s:.asciz "SET"
 
@@ -1155,6 +1184,8 @@ load_metadata:
 load_unknown:
  test cx,cx
  jnz load_invalid
+
+ jmp load_invalid
 load_origin:
  mov dx,es:[TRAILER+10]
  test dx,dx
@@ -1311,3 +1342,58 @@ commit_source_number:
 3:mov cx,ax
  mov bx,ss:[bp-4]
  jmp manual
+
+wave_animation:
+ cmp word ptr ss:[bp-110],0
+ je wave_animation_done
+ cmp word ptr ss:[bp-3302],0
+ jne wave_animation_done
+ mov ax,[0xd69f]
+ mov dx,ax
+ sub ax,es:[di+WAVE_TICK]
+ cmp ax,10
+ jb wave_animation_done
+ mov es:[di+WAVE_TICK],dx
+ call progress_overlay
+ mov word ptr ss:[bp-5280],0
+wave_animation_done:
+ retf
+
+physical_pad_sound:
+ xor ax,ax
+ mov al,[0xd6ac]
+ and ax,15
+ xor dx,dx
+ mov dl,[0xd6a2]
+ add ax,dx
+ push ax
+ lcall 0xd9f2,0x000c
+ add sp,2
+ cmp ax,35
+ jb physical_pad_none
+ cmp ax,98
+ ja physical_pad_none
+ push ax
+ push ss
+ lea dx,[bp-1340]
+ push dx
+ push ax
+ lcall 0xc887,0x093b
+ add sp,6
+ pop dx
+ and ax,255
+ jz physical_pad_none
+ dec ax
+ cmp ax,ss:[bp-6]
+ jae physical_pad_none
+ mov ss:[bp-5466],dx
+ mov word ptr ss:[bp-3300],1
+
+ mov bx,bp
+ add bx,ax
+ xor dx,dx
+ mov dl,ss:[bx-1340]
+ retf
+physical_pad_none:
+ mov ax,0xffff
+ retf

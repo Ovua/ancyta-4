@@ -98,7 +98,6 @@ process_menu:
 process_options:
  cmp word [bp+PTYPE],2
  jne .ready
- call ensure_selected_bpm
  mov bx,[bp+SID]
  mov ax,1
  call 0xb99a:0x9c0
@@ -1048,9 +1047,11 @@ process_render_done:
 msg_live_underrun db 'PREVIEW STOPPED / BUFFER LOW',0
 
 process_pad:
- call 0xb99a:0x300
- jc wait_event
- cmp al,[0xe40a]
+ mov ax,15
+ call 0xb99a:0x9c0
+ cmp ax,0xffff
+ je wait_event
+ cmp dx,[bp+SID]
  je process_live_play
  mov ax,[bp+PADNOTE]
  mov [bp+PENDINGPAD],ax

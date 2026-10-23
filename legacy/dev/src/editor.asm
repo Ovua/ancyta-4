@@ -307,6 +307,9 @@ select_sound:
  mov dx,[bp+EN+2]
  mov [bp+ORIGEN],ax
  mov [bp+ORIGEN+2],dx
+
+ cmp word [bp+FXMODE],0
+ jne redraw
  cmp word [bp+FASTPAD],0
  jne .same_screen
  call graphics
@@ -771,9 +774,11 @@ pad_sound:
  cmp word [bp+PAGE],13
  jne wait_event
 .select:
- call 0xb99a:0x300
- jc wait_event
- cmp al,[0xe40a]
+ mov ax,15
+ call 0xb99a:0x9c0
+ cmp ax,0xffff
+ je wait_event
+ cmp dx,[bp+SID]
  je redraw
  mov word [bp+NUMCOUNT],0
  mov word [bp+NMARK],0
@@ -2591,7 +2596,6 @@ scan_wave:
  ret
 scan_wave_raw:
  pusha
- mov word [bp+BUSY],0
  mov word [bp+WAVEPREVIEW],0
  mov ax,[bp+VIEWLEN]
  mov dx,[bp+VIEWLEN+2]
@@ -2678,6 +2682,8 @@ scan_wave_raw:
  push DMA
  call 0xcf92:0x000c
  add sp,14
+ mov ax,11
+ call 0xb99a:0x9c0
  mov ax,[bp+WBUFCOUNT]
  add [bp+SRC],ax
  adc word [bp+SRC+2],0
@@ -3914,20 +3920,6 @@ effects_sound_name:
  mov bx,3
  ret
 
-time_coefficient:
- mov ax,bx
- shr ax,1
- add ax,1486
- xor dx,dx
- div bx
- ret
-percent_coefficient:
- mov cx,32767
- mul cx
- mov cx,100
- div cx
- ret
-
 times 0x3000-($-$$) db 0xff
 section .extension start=0xd400
 %include "lazy.asm"
@@ -4222,4 +4214,18 @@ fine_wave_join:
  mov [bp-6962],ax
  pop ax
 .done:
+ ret
+
+time_coefficient:
+ mov ax,bx
+ shr ax,1
+ add ax,1486
+ xor dx,dx
+ div bx
+ ret
+percent_coefficient:
+ mov cx,32767
+ mul cx
+ mov cx,100
+ div cx
  ret
