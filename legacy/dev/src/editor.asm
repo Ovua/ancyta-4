@@ -4035,6 +4035,11 @@ effects_entry_mode:
 .done:
  ret
 
+processing_label:
+ call text
+ or byte [ss:bp+FB+51*30+18],14
+ ret
+
 section .extra start=0x9790
 %include "slice26.asm"
 %include "numeric.asm"
@@ -4132,9 +4137,9 @@ selected_sound_defaults:
 draw_processing:
  call 0xb99a:0x1180
  mov bx,90
- mov dx,47
+ mov dx,44
  mov si,msg_processing
- call text
+ call processing_label
  ret
 msg_processing db 'Processing',0
 

@@ -961,7 +961,7 @@ progress_overlay:
  cld
  rep stosw
  xor bx,bx
- mov di,4333
+ mov di,4183
  mov cx,16
 pad_icon:
  push cx
@@ -1006,7 +1006,7 @@ progress_char:
  sub ax,32
  imul si,ax,7
  add si,UI_FONT
- mov dx,49
+ mov dx,44
  mov cx,7
 progress_row:
  push cx
@@ -1044,7 +1044,7 @@ progress_nextbit:
  add bx,6
  jmp progress_char
 progress_send:
- mov ax,0x0032
+ call progress_g_tail
  call lcd_byte
  mov ax,0x0107
  call lcd_byte
@@ -1397,3 +1397,8 @@ physical_pad_sound:
 physical_pad_none:
  mov ax,0xffff
  retf
+
+progress_g_tail:
+ or byte ptr es:[3840+51*30+18],14
+ mov ax,0x0032
+ ret
