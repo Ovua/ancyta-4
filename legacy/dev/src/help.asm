@@ -1,5 +1,8 @@
 help_key:
 
+ test word [bp+6],0x40
+ jnz .panel
+
  cmp byte [bp-1],'D'
  je .pad_audio_only
  cmp byte [bp-1],'N'
