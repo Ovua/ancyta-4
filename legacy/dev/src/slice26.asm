@@ -14,20 +14,7 @@ selected_tune:
  pop si
  ret
 slice_tune:
- push cx
- push dx
- mov cx,si
- dec cx
- mov dx,1
- shl dx,cl
- mov ax,[bp+TUNE]
- test [bp+SLVALID],dx
- jz .done
- mov al,[ss:bp+si+SLTUNES-1]
- cbw
-.done:
- pop dx
- pop cx
+ call 0x7000:0x40
  ret
 save_selected_tune:
  cmp word [bp+PAGE],1
@@ -41,13 +28,7 @@ save_selected_tune:
  mov [es:bx+18],al
  jmp redraw
 .slice:
- mov si,[bp+SEL]
- mov [ss:bp+si+SLTUNES-1],al
- mov cx,si
- dec cx
- mov dx,1
- shl dx,cl
- or [bp+SLVALID],dx
+ call 0x7000:0x50
  jmp redraw
 preview_tune:
  call selected_tune
@@ -136,6 +117,9 @@ slice_pad:
  xor ax,ax
  mov al,[0xd6ac]
  and ax,15
+ xor dx,dx
+ mov dl,[0xd6a2]
+ add ax,dx
  inc ax
  cmp ax,[bp+NMARK]
  ja wait_event

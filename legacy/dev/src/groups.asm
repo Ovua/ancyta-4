@@ -284,8 +284,6 @@ groups_entry:
  ja .wait
  mov [bp-6],ax
  call group_note
- cmp byte [es:bx],128
- jae .draw
  mov al,[es:bx+7]
  cmp al,35
  jb .toggle
@@ -463,8 +461,6 @@ group_draw:
  cmp ax,98
  ja .empty
  call group_note
- cmp byte [es:bx],128
- jae .empty
  xor ax,ax
  mov al,[es:bx+7]
  cmp ax,1

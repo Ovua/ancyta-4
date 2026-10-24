@@ -2,7 +2,9 @@ bits 16
 cpu 186
 org 0
 section .primary start=0
-%define TSCORES -6944
+%define CHOPBEATS -3812
+%define PADCOUNT -3814
+%define TSCORES -3942
 %define TCAND -6946
 %define TTHRESH -6948
 %define TFIRST -6952
@@ -11,7 +13,7 @@ section .primary start=0
 %define WAVEQUANT -6864
 %define FASTPAD -6866
 %define WAVEMETA -7900
-%define SLTUNES -6850
+%define SLTUNES -3810
 %define SLVALID -6852
 %define CHOPST -6856
 %define CHOPEN -6860
@@ -67,7 +69,7 @@ section .primary start=0
 %define NAME -128
 %define NUM -144
 %define PEAKS -624
-%define MARK -692
+%define MARK -3618
 %define NAMES -1212
 %define IDS -1340
 %define FB -3260
@@ -80,7 +82,7 @@ section .primary start=0
 %define ASSIGN -3274
 %define BANK -3276
 %define FIRSTID -3278
-%define PADNOTES -3294
+%define PADNOTES -3682
 %define TARGETPGM -3298
 %define PADMODE -3300
 %define ZOOM -3302
@@ -88,7 +90,7 @@ section .primary start=0
 %define VIEWLEN -3310
 %define FREEWORDS -3314
 %define DELETEID -3316
-%define NEWIDS -3332
+%define NEWIDS -3746
 %define FINDSTART -3336
 %define FINDEND -3340
 %define FINDPOS -3344
@@ -217,6 +219,15 @@ retf
 call load_record
 call full_view
 retf
+times 0x90-($-$$) db 0
+call number
+retf
+times 0x98-($-$$) db 0
+call character
+retf
+times 0xa0-($-$$) db 0
+call div32
+retf
 entry:
  push bp
  mov bp,sp
@@ -242,7 +253,8 @@ entry:
  mov word [bp+SENS],20
  mov word [bp+MINGAP],30
  mov word [bp+TYPE],2
- mov word [bp+TEMPO],120
+ mov word [bp+TEMPO],1
+ mov word [bp+CHOPBEATS],4
  mov word [bp+DIVISION],2
  mov word [bp+INCR],1
  push 1
@@ -309,7 +321,7 @@ select_sound:
  mov [bp+ORIGEN+2],dx
 
  cmp word [bp+FXMODE],0
- jne redraw
+ jne .ready
  cmp word [bp+FASTPAD],0
  jne .same_screen
  call graphics
@@ -344,6 +356,7 @@ redraw:
  call draw
 wait_event:
  call process_wait
+ call 0x7000:0x70
  cmp word [bp+PAGE],3
  jne .bankready
  push ax
@@ -785,6 +798,11 @@ pad_sound:
  mov word [bp+FASTPAD],1
  jmp select_sound
 cursor_up:
+ cmp word [bp+PAGE],1
+ jne .non_chop
+ call 0x7000:0xb0
+ jmp redraw
+.non_chop:
  cmp word [bp+PAGE],16
  je .edit
  cmp word [bp+PAGE],13
@@ -813,6 +831,11 @@ cursor_up:
  mov word [bp+FOCUS],11
  jmp redraw
 cursor_down:
+ cmp word [bp+PAGE],1
+ jne .non_chop
+ mov word [bp+FOCUS],4
+ jmp redraw
+.non_chop:
  cmp word [bp+PAGE],16
  je .edit
  cmp word [bp+PAGE],13
@@ -947,6 +970,8 @@ left_key:
 .not_bpm:
  cmp word [bp+PAGE],1
  jne .normal
+ cmp word [bp+FOCUS],4
+ je .normal
  cmp word [bp+TYPE],3
  je musical_focus
  cmp word [bp+TYPE],1
@@ -987,6 +1012,8 @@ right_key:
 .not_bpm:
  cmp word [bp+PAGE],1
  jne .normal
+ cmp word [bp+FOCUS],4
+ je .normal
  cmp word [bp+TYPE],3
  je musical_focus
  cmp word [bp+TYPE],1
@@ -1290,6 +1317,8 @@ edit_delta:
  je edit_division
  cmp bx,10
  je edit_gap
+ cmp bx,12
+ je edit_beats
 .sample_delta:
  mov ax,di
  imul word [bp+INCR]
@@ -1438,6 +1467,7 @@ choose_type:
  call make_grid
 .ready:
  mov word [bp+PAGE],6
+ mov word [bp+FOCUS],0
  jmp redraw
 manual_mode:
  call lazy_reset
@@ -1448,7 +1478,7 @@ manual_mode:
  jmp redraw
 split_marker:
  mov word [bp+SLVALID],0
- cmp word [bp+NMARK],16
+ cmp word [bp+NMARK],64
  jae wait_event
  mov si,[bp+SEL]
  shl si,2
@@ -1509,14 +1539,27 @@ bpm_mode:
 edit_tempo:
  mov ax,[bp+TEMPO]
  add ax,di
- cmp ax,40
+ cmp ax,1
  jge .hi
- mov ax,40
-.hi: cmp ax,300
+ mov ax,1
+.hi: cmp ax,16
  jle .save
- mov ax,300
+ mov ax,16
 .save:
  mov [bp+TEMPO],ax
+ call make_bpm
+ jmp redraw
+edit_beats:
+ mov ax,[bp+CHOPBEATS]
+ add ax,di
+ cmp ax,1
+ jge .hi
+ mov ax,1
+.hi: cmp ax,16
+ jle .save
+ mov ax,16
+.save:
+ mov [bp+CHOPBEATS],ax
  call make_bpm
  jmp redraw
 edit_division:
@@ -1525,73 +1568,28 @@ edit_division:
  cmp ax,0
  jge .hi
  xor ax,ax
-.hi: cmp ax,3
+.hi: cmp ax,4
  jle .save
- mov ax,3
+ mov ax,4
 .save:
  mov [bp+DIVISION],ax
  call make_bpm
  jmp redraw
 make_bpm:
- mov word [bp+SLVALID],0
  pusha
- mov word [bp+CHOPERR],0
+ mov ax,[bp+TEMPO]
+ mul word [bp+CHOPBEATS]
  mov cx,[bp+DIVISION]
- mov bx,[bp+TEMPO]
- shl bx,cl
- mov cx,bx
- mov [bp+CNT],cx
- mov ax,2646000 & 65535
- mov dx,2646000 >> 16
- call div32
- mov [bp+REM],bx
- mov word [bp+ACC],0
- mov [bp+TEMP],ax
- mov [bp+TEMP+2],dx
- mov ax,[bp+ST]
- mov dx,[bp+ST+2]
- mov [bp+MARK],ax
- mov [bp+MARK+2],dx
- mov word [bp+NMARK],1
-.next:
- add ax,[bp+TEMP]
- adc dx,[bp+TEMP+2]
- mov bx,[bp+REM]
- add [bp+ACC],bx
- mov bx,[bp+CNT]
- cmp [bp+ACC],bx
- jb .fraction
- sub [bp+ACC],bx
- add ax,1
- adc dx,0
-.fraction:
- cmp dx,[bp+EN+2]
- ja .done
- jb .append
- cmp ax,[bp+EN]
- ja .done
-.append:
- cmp word [bp+NMARK],16
- jb .store
- mov word [bp+CHOPERR],1
+ shl ax,cl
+ cmp ax,64
+ ja .too_many
+ mov cx,ax
+ call make_regions
  jmp .done
-.store:
- mov si,[bp+NMARK]
- shl si,2
- mov [ss:bp+si+MARK],ax
- mov [ss:bp+si+MARK+2],dx
- inc word [bp+NMARK]
- jmp .next
+.too_many:
+ mov word [bp+CHOPERR],1
+ mov word [bp+NMARK],0
 .done:
- mov si,[bp+NMARK]
- shl si,2
- mov ax,[bp+EN]
- mov dx,[bp+EN+2]
- add ax,1
- adc dx,0
- mov [ss:bp+si+MARK],ax
- mov [ss:bp+si+MARK+2],dx
- mov word [bp+SEL],1
  popa
  ret
 grid_chop:
@@ -1607,9 +1605,9 @@ edit_parts:
  cmp ax,2
  jge .high
  mov ax,2
-.high: cmp ax,16
+.high: cmp ax,64
  jle .set
- mov ax,16
+ mov ax,64
 .set: mov [bp+PARTS],ax
  call make_grid
  jmp redraw
@@ -1728,8 +1726,14 @@ edit_last_marker:
  mov word [bp+CHOPERR],0
  jmp redraw
 make_grid:
- mov word [bp+SLVALID],0
- call 0xf080:0
+ push cx
+ mov cx,[bp+PARTS]
+ call make_regions
+ pop cx
+ ret
+
+make_regions:
+ call 0x7000:0x20
  ret
 auto_chop:
  cmp word [0xa7ae],0
@@ -2062,6 +2066,14 @@ assign_chops:
  mov ax,[bp+BANK]
  test ax,0xffcf
  jnz .bad
+ mov dx,64
+ sub dx,ax
+ cmp [bp+NMARK],dx
+ ja .bad
+ mov ax,[bp+NMARK]
+ add ax,15
+ and ax,0xfff0
+ mov [bp+PADCOUNT],ax
  push word [bp+DESTPGM]
  call 0xda04:0x002b
  add sp,2
@@ -2097,7 +2109,7 @@ assign_chops:
  cmp si,64
  jb .alias
  inc di
- cmp di,16
+ cmp di,[bp+PADCOUNT]
  jb .pad
 
  mov word [bp+OCCUPIED],0
@@ -2371,7 +2383,7 @@ create_chops:
  mov byte [es:bx+1],0
 .next_pad:
  inc si
- cmp si,16
+ cmp si,[bp+PADCOUNT]
  jb .commit_pads
  popf
  push word [bp+DESTPGM]
@@ -3229,6 +3241,8 @@ draw:
  je .bpm_hint
  cmp word [bp+FOCUS],9
  je .bpm_hint
+ cmp word [bp+FOCUS],12
+ je .bpm_hint
  mov si,msg_position
  call text
  mov si,[bp+SEL]
@@ -3256,33 +3270,7 @@ draw:
  call draw_transient_fields
  jmp .chop_keys
 .bpm_hint:
- mov si,msg_bpmparam
- call text
- mov ax,[bp+TEMPO]
- xor dx,dx
- mov cx,8
- call numeric_display
- mov bx,30
- mov di,44
- call number
- mov bx,108
- mov ax,4
- mov cx,[bp+DIVISION]
- shl ax,cl
- xor dx,dx
- mov cx,9
- call numeric_display
- call number
- mov bx,29
- mov cx,25
- cmp word [bp+FOCUS],8
- je .bpmfocus
- mov bx,107
- mov cx,19
-.bpmfocus:
- mov dx,43
- mov ax,9
- call invert_rect
+ call 0x7000:0x30
  jmp .chop_keys
 .too_many:
  mov si,msg_toomany
@@ -3326,18 +3314,7 @@ draw:
  mov si,msg_confirm
  call text
  mov bx,138
- mov ax,[bp+BANK]
- shr ax,4
- add ax,'A'
- call character
- mov bx,144
- mov si,msg_padrange
- call text
- mov ax,[bp+NMARK]
- xor dx,dx
- mov bx,174
- mov di,35
- call number
+ call 0x7000:0xa0
  mov bx,3
  mov dx,44
  mov si,msg_original
@@ -3446,6 +3423,7 @@ draw:
  mov dx,46
  mov si,msg_typeinfo5
  call text
+ call 0x7000:0x90
  mov si,msg_typekeys
  call softkeys
  jmp .flush
@@ -3581,6 +3559,8 @@ draw:
  jne .mode_ready
  call graphics_setup
 .mode_ready:
+ mov ax,0x7000
+ mov es,ax
 
  xor di,di
  mov bx,0xffff
@@ -3595,7 +3575,7 @@ draw:
  mov al,[ss:bp+di+FB]
  cmp word [bp+LCDVALID],0
  je .changed
- cmp al,[ss:bp+di+LCDPREV]
+ cmp al,[es:di+0x3800]
  je .next_byte
 .changed:
  cmp bx,di
@@ -3610,7 +3590,7 @@ draw:
  mov bx,di
 .write:
  mov al,[ss:bp+di+FB]
- mov [ss:bp+di+LCDPREV],al
+ mov [es:di+0x3800],al
  mov ah,0x0c
  call lcd_write
  inc bx
@@ -3726,8 +3706,8 @@ msg_listtitle db 'SOUND LIBRARY',0
 msg_listkeys db 'EDIT      DELETE    RENAME    BACK',0
 msg_resultkeys db 'SOUNDS                        BACK',0
 msg_manualkeys db 'TYPE      SPLIT     ASSIGN    BACK',0
-msg_toomany db '>16 SLICES: CHANGE BPM/DIV OR TRIM',0
-msg_bpmparam db 'BPM:       DIV:1/',0
+msg_toomany db 'MAX 64 SLICES / REDUCE BARS OR DIV',0
+msg_bpmparam db 'BARS:     BEATS:     DIV:1/',0
 msg_padrange db '01-',0
 msg_gap db 'GAP:',0
 msg_gapunit db 'MS',0
@@ -3874,55 +3854,31 @@ trim_end:
  jmp redraw
 
 effects_sound_name:
- cmp word [bp+REC],0
- je .done
- cmp word [bp+PAGE],9
- jne .options
- mov dx,46
- mov bx,3
- jmp .name
-.options:
- mov dx,2
- mov bx,117
-.name:
- push bx
- call record_ptr
- mov si,bx
- pop bx
- mov cx,13
-.loop:
- mov al,[es:si]
- inc si
- call character
- add bx,6
- loop .loop
-.done:
- mov bx,210
- mov dx,2
- call 0xf080:0x400
- jc .pad_done
- push ax
- shr al,4
- add al,'A'
- call character
- pop ax
- and ax,15
- inc ax
- mov cl,10
- div cl
- push ax
- add al,'0'
- mov bx,216
- call character
- pop ax
- mov al,ah
- add al,'0'
- mov bx,222
- call character
-.pad_done:
- mov bx,3
+ call 0x7000:0x80
  ret
 
+effects_entry_mode:
+ cmp word [bp+FXMODE],0
+ je .done
+ mov word [bp+PAGE],9
+ mov word [bp+PTYPE],3
+ mov ax,1
+ call 0xfbb0:384
+.done:
+ ret
+
+processing_label:
+ call text
+ or byte [ss:bp+FB+51*30+18],14
+ ret
+
+resample_entry:
+ mov bx,[bp+SID]
+ call 0x7400:0
+ call graphics
+ jmp redraw
+
+primary_end54:
 times 0x2ff0-($-$$) db 0xff
 
 call position_x
@@ -4036,26 +3992,7 @@ native_filter_page:
  call graphics
  jmp redraw
 
-effects_entry_mode:
- cmp word [bp+FXMODE],0
- je .done
- mov word [bp+PAGE],9
- mov word [bp+PTYPE],3
- mov ax,1
- call 0xfbb0:384
-.done:
- ret
-
-processing_label:
- call text
- or byte [ss:bp+FB+51*30+18],14
- ret
-
-resample_entry:
- mov bx,[bp+SID]
- call 0x7400:0
- call graphics
- jmp redraw
+extension_end54:
 
 section .extra start=0x9790
 %include "slice26.asm"
@@ -4088,16 +4025,6 @@ times 0x470-($-$$) db 0xff
 section .warm start=0xaa10
 warm_chops:
  pusha
- xor si,si
-.loop:
- cmp si,[bp+CREATED]
- jae .first
- xor ax,ax
- mov al,[ss:bp+si+NEWIDS]
- call .record
- call scan_wave_raw
- inc si
- jmp .loop
 .first:
  mov ax,[bp+FIRSTID]
  call .record
@@ -4116,7 +4043,7 @@ warm_chops:
  mov al,[bp+PADNOTES]
  mov [bp+PADNOTE],ax
  mov [0xd6ad],al
- call 0xf080:0x590
+ call scan_wave
  xor si,si
 .find:
  cmp si,[bp+NS]
@@ -4190,9 +4117,30 @@ mul32:
 
 msg_bpm_required db 'SET SOURCE BPM',0
 
+time_coefficient:
+ mov ax,bx
+ shr ax,1
+ add ax,1486
+ xor dx,dx
+ div bx
+ ret
+percent_coefficient:
+ mov cx,32767
+ mul cx
+ mov cx,100
+ div cx
+ ret
+
+warm_end54:
+
 section .spare start=0x9f70
 ensure_selected_bpm:
  pusha
+ cmp word [bp+PADAUTOPLAY],0
+ jne .ready
+ call 0xd09d:5
+ test ax,ax
+ jnz .ready
  mov cx,1
  mov bx,[bp+SID]
  mov ax,10
@@ -4238,16 +4186,4 @@ fine_wave_join:
 .done:
  ret
 
-time_coefficient:
- mov ax,bx
- shr ax,1
- add ax,1486
- xor dx,dx
- div bx
- ret
-percent_coefficient:
- mov cx,32767
- mul cx
- mov cx,100
- div cx
- ret
+spare_end54:

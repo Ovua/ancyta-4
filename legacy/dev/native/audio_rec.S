@@ -33,6 +33,7 @@
 .equ A_HELD,AR+94
 .equ A_REQUEST,AR+96
 .equ A_MAIN_KEY,AR+98
+.equ A_FOCUS,AR+104
 .equ A_LEFT,0x3b00
 .equ A_RIGHT,0x3d00
 .equ A_MAIN_SHADOW,0x2e00
@@ -95,6 +96,7 @@ audio_main_poll:
 1:
  retf
 audio_page:
+ mov word ptr cs:[A_FOCUS],0
  pusha
  push es
  push ds
@@ -168,7 +170,28 @@ audio_key:
  je audio_native_key
  mov cs:[A_EXIT],ax
  jmp audio_back
-1:cmp al,0x7a
+1:cmp al,'<'
+ je audio_focus_prev
+ cmp al,'^'
+ je audio_focus_prev
+ cmp al,'>'
+ je audio_focus_next
+ cmp al,'!'
+ je audio_focus_next
+ cmp al,13
+ je audio_focus_enter
+ cmp al,'+'
+ je audio_focus_plus
+ cmp al,0x1c
+ je audio_focus_plus
+ cmp al,'-'
+ je audio_focus_minus
+ cmp al,0x1d
+ je audio_focus_minus
+audio_key_dispatch:
+ cmp al,0x75
+ je audio_back
+ cmp al,0x7a
  je audio_arm
  cmp word ptr cs:[A_STATE],0
  jne audio_native_key
@@ -183,6 +206,44 @@ audio_native_key:
 
  call text_flush
  jmp audio_loop
+audio_focus_prev:
+ cmp word ptr cs:[A_FOCUS],0
+ je audio_redraw
+ dec word ptr cs:[A_FOCUS]
+ jmp audio_redraw
+audio_focus_next:
+ cmp word ptr cs:[A_FOCUS],3
+ jae audio_redraw
+ inc word ptr cs:[A_FOCUS]
+ jmp audio_redraw
+audio_focus_enter:
+ cmp word ptr cs:[A_FOCUS],2
+ jb audio_loop
+ jmp audio_focus_dispatch
+audio_focus_plus:
+ cmp word ptr cs:[A_FOCUS],1
+ ja audio_loop
+audio_focus_dispatch:
+ mov ax,cs:[A_FOCUS]
+ cmp ax,3
+ je audio_back
+ add al,0x78
+ jmp audio_key_dispatch
+audio_focus_minus:
+ cmp word ptr cs:[A_STATE],0
+ jne audio_loop
+ cmp word ptr cs:[A_FOCUS],0
+ jne 1f
+ cmp word ptr cs:[A_INPUT],0
+ je audio_redraw
+ dec word ptr cs:[A_INPUT]
+ jmp audio_redraw
+1:cmp word ptr cs:[A_FOCUS],1
+ jne audio_loop
+ cmp word ptr cs:[A_BARS],1
+ jbe audio_redraw
+ shr word ptr cs:[A_BARS],1
+ jmp audio_redraw
 audio_input:
  inc word ptr cs:[A_INPUT]
  cmp word ptr cs:[A_INPUT],3
@@ -843,7 +904,9 @@ audio_draw:
  mov di,TEXTBUF+6*41+7
  mov cx,2
  call text_number
-6:call text_flush
+6:mov ax,cs:[A_FOCUS]
+ mov cs:[0x3350],ax
+ call text_flush
  popa
  ret
 audio_label:.asciz " REC:"
@@ -870,9 +933,9 @@ audio_pad_text:.asciz "NO FREE PAD IN CURRENT PROGRAM"
 audio_overrun_text:.asciz "INPUT STOPPED / TAKE DISCARDED"
 audio_input_text:.asciz "ANALOG INPUT COULD NOT START"
 audio_clock_text:.asciz "TEMPO CHANGED / TAKE DISCARDED"
-audio_keys_ready:.asciz "INPUT     LENGTH    ARM       BACK"
-audio_keys_busy:.asciz "                             CANCEL"
-audio_keys_done:.asciz "                             BACK"
+audio_keys_ready:.asciz "INPUT     LENGTH    ARM       BACK      "
+audio_keys_busy:.asciz "                             CANCEL     "
+audio_keys_done:.asciz "                             BACK       "
 audio_template:
  .asciz "MAIN / AUDIO REC - EXPERIMENTAL         "
  .asciz "TRK:00   BPM:120.0 BAR:001              "

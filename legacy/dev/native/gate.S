@@ -56,11 +56,11 @@ install:
  pushf
  cli
 
- mov ax,0x7400
+ mov ax,0x7000
  mov es,ax
  xor di,di
  xor ax,ax
- mov cx,24576
+ mov cx,32768
  cld
  rep stosw
  mov dx,0xff30
@@ -92,6 +92,14 @@ install:
  mov ax,7
  out dx,ax
  mov ax,0x7400
+ mov es,ax
+ xor si,si
+ xor di,di
+ mov cx,8192
+ rep movsw
+ mov ax,10
+ out dx,ax
+ mov ax,0x7000
  mov es,ax
  xor si,si
  xor di,di

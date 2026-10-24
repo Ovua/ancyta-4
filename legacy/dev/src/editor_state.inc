@@ -1,4 +1,6 @@
-%define TSCORES -6944
+%define CHOPBEATS -3812
+%define PADCOUNT -3814
+%define TSCORES -3942
 %define TCAND -6946
 %define TTHRESH -6948
 %define TFIRST -6952
@@ -7,7 +9,7 @@
 %define WAVEQUANT -6864
 %define FASTPAD -6866
 %define WAVEMETA -7900
-%define SLTUNES -6850
+%define SLTUNES -3810
 %define SLVALID -6852
 %define CHOPST -6856
 %define CHOPEN -6860
@@ -63,7 +65,7 @@
 %define NAME -128
 %define NUM -144
 %define PEAKS -624
-%define MARK -692
+%define MARK -3618
 %define NAMES -1212
 %define IDS -1340
 %define FB -3260
@@ -76,7 +78,7 @@
 %define ASSIGN -3274
 %define BANK -3276
 %define FIRSTID -3278
-%define PADNOTES -3294
+%define PADNOTES -3682
 %define TARGETPGM -3298
 %define PADMODE -3300
 %define ZOOM -3302
@@ -84,7 +86,7 @@
 %define VIEWLEN -3310
 %define FREEWORDS -3314
 %define DELETEID -3316
-%define NEWIDS -3332
+%define NEWIDS -3746
 %define FINDSTART -3336
 %define FINDEND -3340
 %define FINDPOS -3344

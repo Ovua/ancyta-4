@@ -33,6 +33,19 @@
 .equ R_NAME,RS+66
 .equ R_TICK,RS+86
 .equ R_LAST,RS+88
+.equ R_TARGET,RS+90
+.equ R_BITS,RS+92
+.equ R_ROOT,RS+94
+.equ R_PREVIOUS,RS+96
+.equ R_REQUEST,RS+98
+.equ R_FRAC,RS+100
+.equ R_SUMW,RS+102
+.equ R_STAGEBITS,RS+104
+.equ R_FOCUS,RS+106
+.equ R_DIGITS,RS+108
+.equ R_VALUE,RS+110
+.equ R_REPEAT,RS+112
+.equ R_SUMHI,RS+114
 .equ TEXTBUF,0x3200
 .equ INPUTBUF,0x3400
 .equ OUTPUTBUF,0x3800
@@ -76,55 +89,88 @@ _start: jmp resample_page
 
 sound_process_menu:
  push bx
+ mov word ptr cs:[R_FOCUS],0
  mov ax,1
  lcall 0xfbb0,496
  xor ax,ax
  int 0x43
- push si
+process_menu_draw:
  mov si,offset process_template
  call text_template
- call text_flush
- pop si
-1:lcall 0xd6e0,0
- cmp al,0x78
- je 2f
+ mov ax,cs:[R_FOCUS]
+ mov cs:[0x3350],ax
+ cmp ax,2
+ jne 1f
+ mov word ptr cs:[0x3350],3
+1:call text_flush
+ lcall 0xd6e0,0
+ cmp al,'<'
+ je process_menu_prev
+ cmp al,'^'
+ je process_menu_prev
+ cmp al,'>'
+ je process_menu_next
+ cmp al,'!'
+ je process_menu_next
+ cmp al,13
+ jne 1f
+ mov ax,cs:[R_FOCUS]
+ cmp ax,2
+ je process_menu_back
+ add al,0x78
+1:cmp al,0x78
+ je process_menu_normalize
  cmp al,0x79
- je 3f
+ je process_menu_resample
  cmp al,0x75
- je 5f
+ je process_menu_back
  cmp al,0x23
- je 6f
+ je process_menu_stop
  cmp al,0x58
- je 6f
+ je process_menu_stop
  cmp al,'A'
- jb 1b
+ jb process_menu_draw
  cmp al,'O'
- ja 1b
+ ja process_menu_draw
  cmp al,'D'
- je 1b
+ je process_menu_draw
  cmp al,'N'
- je 1b
+ je process_menu_draw
  mov [0xd6ab],al
-5:
+process_menu_back:
  xor ax,ax
- jmp 4f
-6:push ax
- lcall 0xde5c,0xe
- add sp,2
- jmp 1b
-2:mov ax,1
-4:pop bx
+ jmp process_menu_exit
+process_menu_normalize:
+ mov ax,1
+process_menu_exit:
+ pop bx
  push ax
  xor ax,ax
  lcall 0xfbb0,496
  int 0x43
  pop ax
  retf
-3:pop bx
+process_menu_resample:
+ pop bx
  push cs
  call resample_page
  xor ax,ax
  retf
+process_menu_prev:
+ cmp word ptr cs:[R_FOCUS],0
+ je process_menu_draw
+ dec word ptr cs:[R_FOCUS]
+ jmp process_menu_draw
+process_menu_next:
+ cmp word ptr cs:[R_FOCUS],2
+ jae process_menu_draw
+ inc word ptr cs:[R_FOCUS]
+ jmp process_menu_draw
+process_menu_stop:
+ push ax
+ lcall 0xde5c,0xe
+ add sp,2
+ jmp process_menu_draw
 
 rate_get_far:
  call rate_get
@@ -309,14 +355,10 @@ rate_load:
  cmp ax,cs:[RATEMETA+14]
  jne rate_load_done
  mov ax,cs:[RATEMETA+8]
- cmp ax,22050
- je rate_load_accept
- cmp ax,29400
- je rate_load_accept
- cmp ax,33075
- je rate_load_accept
+ cmp ax,4000
+ jb rate_load_done
  cmp ax,44100
- jne rate_load_done
+ ja rate_load_done
 rate_load_accept:
  shl bx,1
  mov cs:[bx+RATE_TABLE],ax
@@ -362,23 +404,27 @@ scale_frames:
  push cx
  push si
  push di
+ push bp
  mov bx,cs:[R_NUM]
  mov cx,cs:[R_DEN]
  mov si,ax
  mov ax,dx
  mul bx
  mov di,ax
+ mov bp,dx
  mov ax,si
  mul bx
  add di,dx
+ adc bp,0
  mov si,ax
  mov ax,di
- xor dx,dx
+ mov dx,bp
  div cx
  mov di,ax
  mov ax,si
  div cx
  mov dx,di
+ pop bp
  pop di
  pop si
  pop cx
@@ -386,11 +432,77 @@ scale_frames:
  ret
 
 resample_kernel:
+ pusha
+ mov cs:[R_ROOT],bx
+ mov cs:[R_PREVIOUS],bx
+ mov cs:[R_REQUEST],cx
+ mov cs:[R_BITS],dx
+ cmp cx,4000
+ jb rs_request_bad
+ cmp cx,44100
+ ja rs_request_bad
+ cmp dx,16
+ je rs_next_stage
+ cmp dx,12
+ je rs_next_stage
+ cmp dx,8
+ je rs_next_stage
+ cmp dx,4
+ jne rs_request_bad
+rs_next_stage:
+ mov bx,cs:[R_PREVIOUS]
+ call rate_get
+ mov cx,cs:[R_REQUEST]
+ mov word ptr cs:[R_STAGEBITS],16
+ mov dx,cx
+ shl dx,1
+ jc 1f
+ cmp ax,dx
+ jbe 1f
+ inc ax
+ shr ax,1
+ mov cx,ax
+ jmp 2f
+1:mov ax,cs:[R_BITS]
+ mov cs:[R_STAGEBITS],ax
+2:push cs
+ call resample_stage
+ push ax
+ mov bx,cs:[R_PREVIOUS]
+ cmp bx,cs:[R_ROOT]
+ je 3f
+ push 1
+ push 0
+ push bx
+ lcall 0xd0c0,0xb19
+ add sp,6
+3:pop ax
+ test ax,ax
+ js rs_request_done
+ mov cs:[R_PREVIOUS],ax
+ mov ax,cs:[R_NUM]
+ cmp ax,cs:[R_REQUEST]
+ jne rs_next_stage
+ jmp rs_request_done
+rs_request_bad:
+ mov word ptr cs:[R_ERROR],-9
+ mov word ptr cs:[R_OUT],0xffff
+rs_request_done:
+ mov ax,cs:[R_ROOT]
+ mov cs:[R_SID],ax
+ popa
+ mov ax,cs:[R_ERROR]
+ test ax,ax
+ jnz 1f
+ mov ax,cs:[R_OUT]
+1:retf
+
+resample_stage:
  push bp
  pusha
  push es
  mov cs:[R_SID],bx
- mov cs:[R_MODE],cx
+ mov cs:[R_NUM],cx
  mov word ptr cs:[R_OUT],0xffff
  mov word ptr cs:[R_ERROR],0
  mov word ptr cs:[R_EXIT],0
@@ -398,13 +510,10 @@ resample_kernel:
  mov word ptr cs:[R_CLIPS+2],0
  cmp bx,128
  jae rs_bad
- cmp cx,2
- ja rs_bad
  cmp word ptr [0xa7ae],0
  jne rs_transport
  call rate_get
- cmp ax,44100
- jne rs_already
+ mov cs:[R_DEN],ax
  call record_ptr
  cmp byte ptr es:[di],0
  je rs_bad
@@ -421,20 +530,18 @@ resample_kernel:
  cmp ax,1
  ja rs_bad
  mov cs:[R_STEREO],ax
- mov si,cx
- shl si,1
- mov ax,cs:[si+ratios_num]
- mov cs:[R_NUM],ax
- mov ax,cs:[si+ratios_den]
- mov cs:[R_DEN],ax
- mov ax,cs:[si+ratios_coeff]
- mov cs:[R_COEFF],ax
+ mov ax,cs:[R_NUM]
+ mov cx,cs:[R_DEN]
+ cmp ax,cx
+ je 1f
+ lcall 0x7000,0
+1:
  mov ax,cs:[R_LEN]
  mov dx,cs:[R_LEN+2]
  call scale_frames
  test dx,dx
  jnz 3f
- cmp ax,441
+ cmp ax,32
  jb rs_bad
 3:
  mov cs:[R_NEWLEN],ax
@@ -530,35 +637,98 @@ rs_block:
  mov di,OUTPUTBUF
 rs_output:
  push si
+ mov ax,cs:[R_NUM]
+ cmp ax,cs:[R_DEN]
+ jne rs_filtered
+ mov ax,cs:[si+190]
+ jmp rs_quantize
+rs_filtered:
  mov ax,cs:[R_PHASE]
- mov bx,192
+ mov bx,4096
  mul bx
- mov bx,cs:[R_COEFF]
- add bx,ax
+ div word ptr cs:[R_NUM]
+ xor bx,bx
+ mov bl,al
+ mov cs:[R_FRAC],bx
+ mov al,ah
+ xor ah,ah
+ mov bx,384
+ mul bx
+ add ax,0x1e00
+ mov bx,ax
+ mov ax,0x7000
+ mov es,ax
  mov word ptr cs:[R_SUM],0
  mov word ptr cs:[R_SUM+2],0
- mov cx,96
+ mov word ptr cs:[R_SUMHI],0
+ mov word ptr cs:[R_SUMW],0
+ mov cx,192
 rs_fir:
- mov ax,cs:[si]
- imul word ptr cs:[bx]
+ mov ax,es:[bx+384]
+ sub ax,es:[bx]
+ imul word ptr cs:[R_FRAC]
+ test ah,1
+ jz 1f
+ add ax,1
+ adc dx,0
+1:add ax,127
+ adc dx,0
+ mov al,ah
+ mov ah,dl
+ add ax,es:[bx]
+ add cs:[R_SUMW],ax
+ imul word ptr cs:[si]
  add cs:[R_SUM],ax
  adc cs:[R_SUM+2],dx
+ adc word ptr cs:[R_SUMHI],0
+ sar dx,15
+ add cs:[R_SUMHI],dx
  add si,2
  add bx,2
  loop rs_fir
+
  mov ax,cs:[R_SUM]
  mov dx,cs:[R_SUM+2]
- add ax,8192
+ mov bx,cs:[R_SUMHI]
+ mov cx,bx
+ and cx,0x8000
+ push cx
+ test cx,cx
+ jz 1f
+ not ax
+ not dx
+ not bx
+ add ax,1
  adc dx,0
- mov cx,14
-1:sar dx,1
- rcr ax,1
- loop 1b
- or dx,dx
- js rs_negative
- jnz rs_clip_positive
- cmp ax,32767
- jbe rs_store
+ adc bx,0
+1:mov cx,cs:[R_SUMW]
+ push si
+ mov si,cx
+ shr si,1
+ add ax,si
+ adc dx,0
+ adc bx,0
+ pop si
+ test bx,bx
+ jnz rs_saturate_magnitude
+ cmp dx,cx
+ jae rs_saturate_magnitude
+ div cx
+ cmp ax,32768
+ jbe rs_magnitude
+rs_saturate_magnitude:
+ mov ax,32768
+rs_magnitude:
+ pop bx
+ test bx,bx
+ jnz rs_signed_negative
+ cmp ax,32768
+ jne rs_quantize
+ dec ax
+ jmp rs_quantize
+rs_signed_negative:
+ neg ax
+ jmp rs_quantize
 rs_clip_positive:
  mov ax,32767
  jmp rs_clip
@@ -572,13 +742,29 @@ rs_clip_negative:
 rs_clip:
  add word ptr cs:[R_CLIPS],1
  adc word ptr cs:[R_CLIPS+2],0
+rs_quantize:
+
+ mov cx,16
+ sub cx,cs:[R_STAGEBITS]
+ jz rs_store
+ mov bx,0xffff
+ shl bx,cl
+ mov dx,bx
+ not dx
+ inc dx
+ shr dx,1
+ add ax,dx
+ jno 1f
+ mov ax,32767
+1:and ax,bx
 rs_store:
  mov cs:[di],ax
  add di,2
  pop si
  mov ax,cs:[R_PHASE]
- add ax,cs:[R_DEN]
  xor dx,dx
+ add ax,cs:[R_DEN]
+ adc dx,0
  div word ptr cs:[R_NUM]
  mov cs:[R_PHASE],dx
  add cs:[R_POS],ax
@@ -633,7 +819,12 @@ rs_publish:
  add ax,1
  adc dx,0
  call scale_frames
- sub ax,1
+
+ mov cx,ax
+ or cx,dx
+ jnz 9f
+ inc ax
+9:sub ax,1
  sbb dx,0
  cmp dx,cs:[R_NEWLEN+2]
  jb 1f
@@ -645,10 +836,31 @@ rs_publish:
  sbb dx,0
 1:mov es:[di+24],ax
  mov es:[di+26],dx
- mov si,cs:[R_MODE]
- shl si,1
+
+ push bx
+ mov ax,cs:[R_NEWLEN]
+ mov dx,cs:[R_NEWLEN+2]
+ sub ax,1
+ sbb dx,0
+ cmp es:[di+22],dx
+ ja 6f
+ jb 7f
+ cmp es:[di+20],ax
+ jbe 7f
+6:mov es:[di+20],ax
+ mov es:[di+22],dx
+7:mov ax,es:[di+20]
+ mov dx,es:[di+22]
+ cmp es:[di+26],dx
+ jb 8f
+ ja 9f
+ cmp es:[di+24],ax
+ jae 9f
+8:mov es:[di+24],ax
+ mov es:[di+26],dx
+9:pop bx
  shl bx,1
- mov ax,cs:[si+rates_hz]
+ mov ax,cs:[R_NUM]
  mov cs:[bx+RATE_TABLE],ax
  mov bx,cs:[R_OUT]
  mov cx,cs:[R_BPM]
@@ -697,7 +909,7 @@ rs_read_block:
  rep stosw
  mov ax,cs:[R_POS]
  mov dx,cs:[R_POS+2]
- sub ax,47
+ sub ax,95
  sbb dx,0
  mov si,INPUTBUF
  mov cx,512
@@ -757,13 +969,20 @@ rs_poll:
  cmp byte ptr [0xd6ab],0
  je rs_poll_draw
 rs_poll_key:
- lcall 0xd6e0,0
+ push cs
+ push R_REPEAT
+ lcall 0xd6e0,0x1b
+ add sp,4
  cmp al,0x75
  je rs_poll_cancel
  cmp al,0x23
  je rs_poll_cancel
  cmp al,0x58
  je rs_poll_cancel
+ cmp al,'D'
+ je rs_poll_draw
+ cmp al,'N'
+ je rs_poll_draw
  cmp al,'A'
  jb rs_poll_draw
  cmp al,'O'
@@ -801,7 +1020,11 @@ resample_page:
  push es
  mov cs:[R_SID],bx
  mov word ptr cs:[R_UI],1
- mov word ptr cs:[R_MODE],0
+ call rate_get
+ mov cs:[R_TARGET],ax
+ mov word ptr cs:[R_BITS],16
+ mov word ptr cs:[R_FOCUS],0
+ mov word ptr cs:[R_DIGITS],0
  mov word ptr cs:[R_OUT],0xffff
  mov word ptr cs:[R_ERROR],0
  mov word ptr cs:[R_BUSY],0
@@ -812,7 +1035,10 @@ resample_page:
  int 0x43
 rs_page_loop:
  call rs_draw
- lcall 0xd6e0,0
+ push cs
+ push R_REPEAT
+ lcall 0xd6e0,0x1b
+ add sp,4
  cmp al,0x75
  je rs_page_cancel
  cmp al,'A'
@@ -825,33 +1051,171 @@ rs_page_loop:
  je 9f
  mov cs:[R_EXIT],ax
  jmp rs_page_cancel
-9:
- cmp al,0x23
+9:cmp al,0x23
  je rs_page_stop
  cmp al,0x58
  je rs_page_stop
+ cmp al,'<'
+ je rs_focus_prev
+ cmp al,'^'
+ je rs_focus_prev
+ cmp al,'>'
+ je rs_focus_next
+ cmp al,'!'
+ je rs_focus_next
+ cmp al,13
+ jne rs_page_key
+ cmp word ptr cs:[R_FOCUS],2
+ jae rs_enter_button
+ call rs_commit_value
+ jmp rs_page_loop
+rs_enter_button:
+ mov ax,cs:[R_FOCUS]
+ sub ax,2
+ cmp ax,3
+ je rs_page_cancel
+ add al,0x78
+rs_page_key:
  cmp word ptr cs:[R_OUT],0xffff
  jne rs_page_result
  cmp al,0x78
- je rs_page_rate
- cmp al,'+'
- je rs_page_rate
- cmp al,0x1c
- je rs_page_rate
- cmp al,0x79
  je rs_page_original
+ cmp al,0x79
+ je rs_bits_focus
  cmp al,0x7a
+ je rs_page_process
+ cmp al,'+'
+ je rs_value_plus
+ cmp al,0x1c
+ je rs_value_plus
+ cmp al,'-'
+ je rs_value_minus
+ cmp al,0x1d
+ je rs_value_minus
+ cmp al,'0'
+ jb rs_page_loop
+ cmp al,'9'
+ ja rs_page_loop
+ cmp word ptr cs:[R_FOCUS],1
+ ja rs_page_loop
+ cmp word ptr cs:[R_DIGITS],5
+ jae rs_page_loop
+ sub al,'0'
+ xor ah,ah
+ mov bx,ax
+ mov ax,cs:[R_VALUE]
+ cmp word ptr cs:[R_DIGITS],0
+ jne 1f
+ xor ax,ax
+1:mov cx,10
+ mul cx
+ test dx,dx
+ jnz rs_page_loop
+ add ax,bx
+ jc rs_page_loop
+ mov cs:[R_VALUE],ax
+ inc word ptr cs:[R_DIGITS]
+ jmp rs_page_loop
+rs_bits_focus:
+ mov word ptr cs:[R_DIGITS],0
+ mov word ptr cs:[R_FOCUS],1
+ jmp rs_page_loop
+rs_focus_prev:
+ mov word ptr cs:[R_DIGITS],0
+ cmp word ptr cs:[R_FOCUS],0
+ je rs_page_loop
+ dec word ptr cs:[R_FOCUS]
+ jmp rs_page_loop
+rs_focus_next:
+ mov word ptr cs:[R_DIGITS],0
+ cmp word ptr cs:[R_FOCUS],5
+ jae rs_page_loop
+ inc word ptr cs:[R_FOCUS]
+ jmp rs_page_loop
+rs_value_plus:
+ mov di,1
+ jmp rs_value_delta
+rs_value_minus:
+ mov di,-1
+rs_value_delta:
+ mov word ptr cs:[R_DIGITS],0
+ mov word ptr cs:[R_ERROR],0
+ cmp word ptr cs:[R_FOCUS],1
+ je rs_bits_delta
+ cmp word ptr cs:[R_FOCUS],0
  jne rs_page_loop
+ mov cx,cs:[R_REPEAT]
+ test cx,cx
+ jnz 1f
+ inc cx
+1:cmp cx,4096
+ jbe 2f
+ mov cx,4096
+2:mov ax,cs:[R_TARGET]
+ test di,di
+ js 3f
+ add ax,cx
+ cmp ax,44100
+ jbe 4f
+ mov ax,44100
+ jmp 4f
+3:sub ax,cx
+ jc 5f
+ cmp ax,4000
+ jae 4f
+5:mov ax,4000
+4:mov cs:[R_TARGET],ax
+ jmp rs_page_loop
+rs_bits_delta:
+ mov ax,cs:[R_BITS]
+ shl di,2
+ add ax,di
+ cmp ax,4
+ jb rs_page_loop
+ cmp ax,16
+ ja rs_page_loop
+ mov cs:[R_BITS],ax
+ jmp rs_page_loop
+rs_commit_value:
+ cmp word ptr cs:[R_DIGITS],0
+ je rs_commit_ok
+ mov word ptr cs:[R_DIGITS],0
+ mov ax,cs:[R_VALUE]
+ cmp word ptr cs:[R_FOCUS],1
+ je rs_commit_bits
+ cmp ax,4000
+ jb rs_commit_bad
+ cmp ax,44100
+ ja rs_commit_bad
+ mov cs:[R_TARGET],ax
+ jmp rs_commit_ok
+rs_commit_bits:
+ cmp ax,4
+ jb rs_commit_bad
+ cmp ax,16
+ ja rs_commit_bad
+ test ax,3
+ jnz rs_commit_bad
+ mov cs:[R_BITS],ax
+rs_commit_ok:
+ mov word ptr cs:[R_ERROR],0
+ clc
+ ret
+rs_commit_bad:
+ mov word ptr cs:[R_ERROR],-31
+ stc
+ ret
+rs_page_process:
+ call rs_commit_value
+ jc rs_page_loop
  mov bx,cs:[R_SID]
- mov cx,cs:[R_MODE]
+ mov cx,cs:[R_TARGET]
+ mov dx,cs:[R_BITS]
  push cs
  call resample_kernel
- jmp rs_page_loop
-rs_page_rate:
- inc word ptr cs:[R_MODE]
- cmp word ptr cs:[R_MODE],3
- jb rs_page_loop
- mov word ptr cs:[R_MODE],0
+ cmp word ptr cs:[R_OUT],128
+ jae rs_page_loop
+ mov word ptr cs:[R_FOCUS],4
  jmp rs_page_loop
 rs_page_result:
  cmp al,0x78
@@ -979,37 +1343,7 @@ text_flush:
  ret
 
 text_lcd:
- pusha
- mov ax,0x003c
- call text_lcd_word
- mov ax,0x0175
- call text_lcd_word
- mov ax,0x0227
- call text_lcd_word
- mov ax,0x033f
- call text_lcd_word
- mov ax,0x0407
- call text_lcd_word
- mov ax,0x0800
- call text_lcd_word
- mov ax,0x0900
- call text_lcd_word
- mov ax,0x0a00
- call text_lcd_word
- mov ax,0x0b00
- call text_lcd_word
- mov si,TEXTBUF
- mov bx,8
-1:mov cx,40
-2:mov al,cs:[si]
- mov ah,0x0c
- call text_lcd_word
- inc si
- loop 2b
- inc si
- dec bx
- jnz 1b
- popa
+ lcall 0x7000,0x10
  ret
 text_lcd_word:
  pushf
@@ -1024,15 +1358,35 @@ rs_draw:
  call text_template
  mov bx,cs:[R_SID]
  call rate_get
- mov di,TEXTBUF+41+8
+ mov di,TEXTBUF+41+12
  mov cx,5
  call text_number
- mov si,cs:[R_MODE]
- shl si,1
- mov ax,cs:[si+rates_hz]
- mov di,TEXTBUF+41+23
- mov cx,5
+ mov ax,cs:[R_TARGET]
+ mov di,TEXTBUF+2*41+12
+ cmp word ptr cs:[R_FOCUS],0
+ jne 1f
+ mov byte ptr cs:[TEXTBUF+2*41],'>'
+ cmp word ptr cs:[R_DIGITS],0
+ je 1f
+ mov ax,cs:[R_VALUE]
+1:mov cx,5
  call text_number
+ mov ax,cs:[R_BITS]
+ mov di,TEXTBUF+3*41+9
+ cmp word ptr cs:[R_FOCUS],1
+ jne 2f
+ mov byte ptr cs:[TEXTBUF+3*41],'>'
+ cmp word ptr cs:[R_DIGITS],0
+ je 2f
+ mov ax,cs:[R_VALUE]
+2:mov cx,2
+ call text_number
+ mov word ptr cs:[0x3350],0xffff
+ mov ax,cs:[R_FOCUS]
+ sub ax,2
+ jc 3f
+ mov cs:[0x3350],ax
+3:
  cmp word ptr cs:[R_BUSY],0
  je rs_draw_idle
  mov si,offset msg_render
@@ -1064,7 +1418,10 @@ rs_draw_error:
 2:cmp word ptr cs:[R_ERROR],-22
  jne 3f
  mov si,offset msg_cancelled
-3:mov di,TEXTBUF+5*41
+3:cmp word ptr cs:[R_ERROR],-31
+ jne 4f
+ mov si,offset msg_range
+4:mov di,TEXTBUF+5*41
  call text_at
 rs_draw_ready:
  mov si,offset keys_ready
@@ -1078,7 +1435,7 @@ rs_draw_keys:
 rates_hz: .word 33075,29400,22050
 ratios_num: .word 3,2,1
 ratios_den: .word 4,3,2
-ratios_coeff: .word fir_3_4,fir_2_3,fir_1_2
+
 name_prefix: .ascii "RATE0001"
 msg_render: .asciz "FILTERING / F4 CANCEL"
 msg_result: .asciz "COPY READY / ORIGINAL KEPT"
@@ -1086,28 +1443,28 @@ msg_failed: .asciz "FAILED / ORIGINAL KEPT"
 msg_stop: .asciz "STOP SEQUENCER FIRST"
 msg_rate_source: .asciz "SELECT A 44100 HZ SOURCE"
 msg_cancelled: .asciz "CANCELLED / ORIGINAL KEPT"
-keys_cancel: .asciz "                              CANCEL"
-keys_result: .asciz "ORIGINAL  NEW       KEEP      CANCEL"
-keys_ready: .asciz "RATE      ORIGINAL  PROCESS   BACK"
+keys_cancel: .asciz "                              CANCEL    "
+keys_result: .asciz "ORIGINAL  NEW       KEEP      CANCEL    "
+keys_ready: .asciz "ORIGINAL  BITS      PROCESS   BACK      "
+msg_range: .asciz "HZ:4000..44100 / BITS:16,12,8,4"
 rs_template:
  .asciz "EDIT SOUND / RESAMPLE                   "
- .asciz "OLD:44100 Hz   NEW:33075 Hz             "
- .asciz "16 BIT / ANTI-ALIAS FILTER              "
- .asciz "NEW COPY / PITCH AND TUNE PRESERVED     "
- .asciz "                                        "
+ .asciz " SOURCE:44100 Hz                        "
+ .asciz "  RATE: 44100 Hz                        "
+ .asciz "  BITS: 16                              "
+ .asciz "NEW COPY / ORIGINAL KEPT                "
  .asciz "READY                                   "
- .asciz "                                        "
- .asciz "RATE      ORIGINAL  PROCESS   BACK      "
+ .asciz "ARROWS:FIELD  DIAL:+/-  ENTER:SET       "
+ .asciz "ORIGINAL  BITS      PROCESS   BACK      "
 process_template:
  .asciz "EDIT SOUND / PROCESS                    "
  .asciz "                                        "
- .asciz "F1 NORMALIZE                            "
- .asciz "F2 RESAMPLE / SAVE SAMPLE MEMORY        "
+ .asciz "NORMALIZE / LEVEL                       "
+ .asciz "RESAMPLE / RATE AND BIT DEPTH           "
  .asciz "                                        "
  .asciz "                                        "
- .asciz "                                        "
+ .asciz "ARROWS:SELECT / ENTER:OPEN              "
  .asciz "NORMALIZE RESAMPLE            BACK      "
-.include "resample_fir.inc"
 .include "audio_rec.S"
 .org 0x2e00
 .space 0x200,0

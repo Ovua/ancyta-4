@@ -1051,6 +1051,7 @@ process_render_done:
 msg_live_underrun db 'PREVIEW STOPPED / BUFFER LOW',0
 
 process_pad:
+ call stop_preview
  mov ax,15
  call 0xb99a:0x9c0
  cmp ax,0xffff

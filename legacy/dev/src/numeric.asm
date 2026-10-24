@@ -12,6 +12,12 @@ numeric_field_commit:
  call 0xb99a:0x9c0
  jmp redraw
 .other_field:
+ cmp word [bp+FOCUS],12
+ jne .ordinary
+ sub ax,[bp+CHOPBEATS]
+ mov di,ax
+ jmp edit_beats
+.ordinary:
  mov bx,[bp+FOCUS]
  cmp bx,4
  jne .small
@@ -50,7 +56,7 @@ numeric_field_commit:
  je .division_found
  shl cx,1
  inc di
- cmp di,3
+ cmp di,4
  jbe .division
  jmp redraw
 .division_found:

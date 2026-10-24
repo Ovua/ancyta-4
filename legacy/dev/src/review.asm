@@ -28,6 +28,9 @@ review_pad:
  xor ax,ax
  mov al,[0xd6ac]
  and ax,15
+ xor dx,dx
+ mov dl,[0xd6a2]
+ add ax,dx
  inc ax
  cmp ax,[bp+NMARK]
  ja wait_event

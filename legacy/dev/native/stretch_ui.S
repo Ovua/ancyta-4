@@ -179,9 +179,9 @@ footer_overlay:
  jne footer_done
  pusha
  mov bx,64
- mov dx,56
+ mov dx,57
  mov si,offset sync_label
- call text
+ call footer_text54
  popa
 footer_done:
  retf
@@ -206,3 +206,15 @@ sync_tempo:
  mov word ptr ss:[bp-92],0
 sync_done:
  retf
+
+footer_text54:
+ pusha
+1:mov al,cs:[si]
+ inc si
+ test al,al
+ jz 2f
+ lcall 0x7000,0x60
+ add bx,6
+ jmp 1b
+2:popa
+ ret

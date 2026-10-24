@@ -84,18 +84,9 @@ group_all:
  add bx,ax
  sub bx,0x30a
  pop ax
- cmp byte [es:bx],128
- jb .valid
- mov byte [ss:di-64],255
- jmp .next
-.valid:
  mov al,[es:bx+7]
  mov [ss:di-63],al
  mov dl,[bp-2]
- cmp al,dl
- jne .write
- mov dl,34
-.write:
  mov [es:bx+7],dl
 .next:
  inc si

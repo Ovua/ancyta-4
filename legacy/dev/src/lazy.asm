@@ -48,7 +48,7 @@ lazy_play:
  call 0xfbb0:400
  jmp redraw
 lazy_mark:
- cmp word [bp+NMARK],16
+ cmp word [bp+NMARK],64
  jae wait_event
  call 0xfbb0:480
  jc wait_event
@@ -122,10 +122,16 @@ draw_lazy_status:
 msg_lazy_tap db 'PAD: START / TAP TO CUT',0
 
 musical_focus:
- cmp word [bp+FOCUS],9
- je .tempo
+ mov ax,[bp+FOCUS]
+ cmp ax,8
+ jne .beats
+ mov word [bp+FOCUS],12
+ jmp redraw
+.beats:
+ cmp ax,12
+ jne .bars
  mov word [bp+FOCUS],9
  jmp redraw
-.tempo:
+.bars:
  mov word [bp+FOCUS],8
  jmp redraw

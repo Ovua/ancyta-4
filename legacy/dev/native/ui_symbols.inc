@@ -1,2 +1,2 @@
-.equ UI_FONT,0x29fe
+.equ UI_FONT,0x29e1
 .equ UI_INVERT,24

@@ -1,6 +1,6 @@
  pusha
  mov cx,[bp+NMARK]
- cmp cx,16
+ cmp cx,64
  jb .append
  mov si,2
  mov bx,2
@@ -12,13 +12,13 @@
  mov bx,si
 .next:
  add si,2
- cmp si,32
+ cmp si,128
  jb .find
  cmp [bp+TCAND],cx
  jbe .done
  mov si,bx
 .shift:
- cmp si,30
+ cmp si,126
  jae .last
  mov cx,[ss:bp+si+TSCORES+2]
  mov [ss:bp+si+TSCORES],cx
@@ -31,7 +31,7 @@
  add si,2
  jmp .shift
 .last:
- mov cx,15
+ mov cx,63
  jmp .write
 .append:
  inc word [bp+NMARK]

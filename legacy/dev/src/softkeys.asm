@@ -25,13 +25,19 @@ softkeys:
  cmp bx,240
  jb .frame
  mov bx,4
- mov dx,56
+ mov dx,57
  mov di,4
 .slot:
  mov cx,10
 .char:
  mov al,[cs:si]
+ test al,al
+ jz .blank
  inc si
+ jmp .ready
+.blank:
+ mov al,32
+.ready:
  cmp cx,1
  je .skip
  call footer_character
@@ -44,4 +50,5 @@ softkeys:
  ret
 
 footer_character:
- jmp character
+ call 0x7000:0x60
+ ret
