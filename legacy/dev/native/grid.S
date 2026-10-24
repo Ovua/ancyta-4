@@ -775,7 +775,9 @@ grid_navigation_silent:
 .org 0x1e00
 grid_key_filter:
  cmp word ptr cs:[GPTR],0
- je main_bars_key_filter
+ jne 8f
+ ljmp 0x7400,0x110
+8:
  mov al,ss:[bp-1]
  cmp al,13
  je grid_key_direct
@@ -799,6 +801,10 @@ grid_key_direct:
  pop si
  leave
  retf
+
+.org 0x1e40
+main_key_fallback:
+ jmp main_bars_key_filter
 
 .org 0x1e50
 octave_margin:

@@ -5,7 +5,7 @@ main_bars_register:
  push es
  lcall 0xfbb0,0x28d0
  jc main_bars_register_done
- mov ax,[0x9238]
+ call main_bars_length
  mov es:[di+MAIN_BARS],ax
  push es
  push di
@@ -29,7 +29,7 @@ main_bars_register:
 main_bars_register_done:
  pop es
  popa
- lcall 0xc303,0xfd2
+ lcall 0x7400,0x40
  retf
 main_bars_empty: .byte 0
 
@@ -51,7 +51,7 @@ main_bars_pre_done:
  pop es
  popa
  push 4
- lcall 0xb060,0x35d
+ lcall 0x7400,0x50
  add sp,2
  push ax
  pusha
@@ -207,11 +207,8 @@ main_bars_key_select:
  ljmp 0xb060,0x6c4
 
 main_bars_length:
- mov ax,[0x9238]
- cmp byte ptr [0x9208],0xff
- jne 1f
- mov ax,[0x846d]
-1:ret
+ lcall 0x7400,0x120
+ ret
 
 .org 0x1c00
 refine_harmonic:

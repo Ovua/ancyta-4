@@ -255,6 +255,7 @@ monitor_done:
  pop ds
  ret
 begin_job:
+ lcall 0x7400,0xd0
  mov es:[di+JOB],si
  mov ax,es:[bx]
  mov es:[di+JOBBASE],ax
@@ -276,7 +277,7 @@ cap_duration:
  mov ax,50240
  mov dx,10
 divide_duration:
- mov cx,441
+ mov cx,es:[di+9020]
  div cx
  cmp ax,NMAX
  jbe 1f
@@ -335,8 +336,7 @@ onset:
  shl si,1
  add si,di
  mov es:[si+ENV],ax
- add word ptr es:[di+JOBPOS],441
- adc word ptr es:[di+JOBPOS+2],0
+ lcall 0x7400,0xe0
  inc word ptr es:[di+EPOS]
  mov ax,es:[di+EPOS]
  cmp ax,es:[di+NENV]
@@ -381,7 +381,7 @@ read_energy:
  push di
  push 1
  push 0
- push 441
+ push word ptr es:[di+9020]
  push dx
  push ax
  push es
@@ -394,7 +394,7 @@ read_energy:
  inc word ptr es:[di+READS]
  adc word ptr es:[di+READS+2],0
  lea si,[di+PCM]
- mov cx,441
+ mov cx,es:[di+9020]
  xor bx,bx
  xor dx,dx
 energy_loop:
@@ -408,7 +408,7 @@ energy_loop:
  add si,2
  loop energy_loop
  mov ax,bx
- mov cx,441
+ mov cx,es:[di+9020]
  div cx
  ret
 correlation:
@@ -1149,6 +1149,7 @@ save_metadata:
  add sp,8
  retf
 load_metadata:
+ push cx
  push bx
  push es
  push di
@@ -1161,8 +1162,10 @@ load_metadata:
  pop di
  pop es
  pop bx
+ pop cx
  test ax,ax
  jnz load_legacy
+ lcall 0x7400,0x70
  cmp word ptr es:[TRAILER+0],0x4e41
  jne load_legacy
  cmp word ptr es:[TRAILER+2],0x5943
@@ -1311,6 +1314,13 @@ native_save_close:
  mov ax,12
  lcall 0xb99a,0x09c0
  mov ss:[bp-2],ax
+ test ax,ax
+ jnz 1f
+ mov bx,ss:[si+6]
+ mov cx,ss:[bp+6]
+ lcall 0x7400,0x60
+ mov ss:[bp-2],ax
+1:
  push word ptr ss:[bp+6]
  lcall 0xcee6,0x86
  add sp,2

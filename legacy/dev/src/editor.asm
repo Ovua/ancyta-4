@@ -546,7 +546,7 @@ soft3:
  cmp word [bp+PAGE],15
  je lazy_pad
  cmp word [bp+PAGE],0
- je normalize_entry
+ je edit_menu
  cmp word [bp+PAGE],13
  je copy_zone_options
  cmp word [bp+PAGE],9
@@ -554,7 +554,7 @@ soft3:
  cmp word [bp+PAGE],10
  je process_create
  cmp word [bp+PAGE],12
- je wait_event
+ je resample_entry
  cmp word [bp+PAGE],8
  je play_key
  cmp word [bp+PAGE],5
@@ -2282,6 +2282,8 @@ create_chops:
  mov [bp+ERR],ax
  jmp .done
 .allocated:
+ mov bx,[bp+SID]
+ call 0x7400:0x80
  mov [bp+NEWID],ax
  cmp word [bp+CREATED],0
  jne .notfirst
@@ -3971,9 +3973,13 @@ msg_shortzone db 'ZONE TOO SHORT / MINIMUM 441 FRAMES',0
 
 edit_menu:
  call stop_preview
- mov word [bp+PAGE],12
+ mov bx,[bp+SID]
+ call 0x7400:0xc0
+ cmp ax,1
+ je normalize_entry
+ call graphics
  jmp redraw
-msg_rootkeys db 'PLAY/STP  CHOP      NORMALIZE SOUNDS',0
+msg_rootkeys db 'PLAY/STP  CHOP      PROCESS   SOUNDS',0
 msg_trimkeys db 'START     END       COPY ZONE SOUNDS',0
 
 menu_numeric:
@@ -4044,6 +4050,12 @@ processing_label:
  call text
  or byte [ss:bp+FB+51*30+18],14
  ret
+
+resample_entry:
+ mov bx,[bp+SID]
+ call 0x7400:0
+ call graphics
+ jmp redraw
 
 section .extra start=0x9790
 %include "slice26.asm"

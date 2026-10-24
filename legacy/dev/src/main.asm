@@ -201,7 +201,7 @@ lcd_gate:
  pushf
  pusha
  push es
- call settings_context
+ call group_context
  jc .main
  cmp byte [es:di+200],1
  je .suppressed
@@ -369,6 +369,10 @@ render:
  pusha
  push ds
  push es
+ mov ax,0x7400
+ mov es,ax
+ cmp word [es:0x3a5c],1
+ je .done
  mov ax,0x8010
  mov ds,ax
  les di,[0x7d7b]
@@ -814,6 +818,8 @@ runs:
  db 8,69,16,6
  dw 104
  db 15,147,16,6
+ dw 145
+ db 15,150,27,5
  dw 160
  db 23,3,33,6
  dw 184
@@ -857,7 +863,7 @@ custom_page_mode:
  push es
  push di
  mov dx,ax
- call settings_context
+ call group_context
  jc .done
  mov [es:di+200],dl
 .done:

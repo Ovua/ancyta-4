@@ -6,6 +6,9 @@
 _start:
  mov ax,word ptr [bp-2]
  pushf
+ push ax
+ lcall 0xb99a,3476
+ pop ax
  pusha
  push es
  push ax

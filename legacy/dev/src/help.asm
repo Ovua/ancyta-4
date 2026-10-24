@@ -1,7 +1,10 @@
 help_key:
 
+ cmp word [bp+4],0x7400
+ je .main_audio
  cmp word [bp+4],0x7e00
  jne help_native
+.main_audio:
  jmp 0x7e00:0x1e00
 help_native:
 

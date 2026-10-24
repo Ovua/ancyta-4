@@ -56,11 +56,11 @@ install:
  pushf
  cli
 
- mov ax,0x7800
+ mov ax,0x7400
  mov es,ax
  xor di,di
  xor ax,ax
- mov cx,16384
+ mov cx,24576
  cld
  rep stosw
  mov dx,0xff30
@@ -87,6 +87,15 @@ install:
  mov si,0x3000
  xor di,di
  mov cx,2048
+ rep movsw
+
+ mov ax,7
+ out dx,ax
+ mov ax,0x7400
+ mov es,ax
+ xor si,si
+ xor di,di
+ mov cx,8192
  rep movsw
  pop ax
  out dx,ax
@@ -303,3 +312,64 @@ rom_multi_stop:
 multi_stop_original:
  popf
  ljmp 0xda43,2
+
+rom_rate_reset:
+ pushf
+ call native_service_ready
+ jc 1f
+ lcall 0x7400,0x90
+1:popf
+ retf
+rom_rate_pitch:
+ pushf
+ call native_service_ready
+ jc 1f
+ popf
+ ljmp 0x7400,0x20
+1:popf
+ mov ax,[bx+0x7164]
+ mov ss:[bp-0x47],ax
+ retf
+
+rom_rate_native_copy:
+ pushf
+ pusha
+ call native_service_ready
+ jc 1f
+ mov ax,si
+ xor dx,dx
+ mov cx,36
+ div cx
+ mov bx,ax
+ mov ax,di
+ xor dx,dx
+ div cx
+ lcall 0x7400,0x80
+1:popa
+ popf
+ mov al,es:[si+0x4812]
+ retf
+
+rom_audio_voice:
+ pushf
+ call native_service_ready
+ jc 1f
+ popf
+ ljmp 0x7400,0xf0
+1:popf
+ mov bx,ss:[bp-2]
+ add bx,0x20
+ retf
+
+rom_audio_transport:
+ pushf
+ call native_service_ready
+ jc 1f
+ popf
+ lcall 0x7400,0x100
+ jc 2f
+ jmp 3f
+1:popf
+3:cmp byte ptr [0x8623],0
+ ljmp 0xdca2,9
+2:retf

@@ -499,6 +499,8 @@ process_allocate:
  add sp,10
  or ax,ax
  js .done
+ mov bx,[bp+SID]
+ call 0x7400:0x80
  push ax
  mov cx,36
  mul cx
@@ -1003,8 +1005,8 @@ msg_proc_optionkeys db 'PROCESS                       BACK',0
 msg_proc_busykeys db '                              CANCEL',0
 msg_edit_title db 'EDIT SOUND / ACTIONS',0
 msg_edit_trim db 'F1 TRIM / START / END / ZOOM',0
-msg_edit_sounds db 'F2 SOUNDS / SELECT / DELETE',0
-msg_edit_keys db 'TRIM      SOUNDS              BACK',0
+msg_edit_sounds db 'F2 SOUNDS / F3 RESAMPLE',0
+msg_edit_keys db 'TRIM      SOUNDS    RESAMPLE  BACK',0
 %include "process_tables.inc"
 %include "normalize.asm"
 
