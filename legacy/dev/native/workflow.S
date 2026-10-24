@@ -11,6 +11,12 @@ _start:
  jmp filter_poll
 .org 0x30
  jmp filter_footer
+.org 0x40
+ jmp filter_idle56
+.org 0x50
+ jmp grid_loading56
+.org 0x58
+ jmp grid_boxes56
 .org 0x60
  jmp mixer_dispatch
 .org 0x70
@@ -138,12 +144,20 @@ mix_batch_again:
  ljmp 0xfbb0,320
 
 filter_entry:
+ mov byte ptr cs:[filter_active56],1
+ mov byte ptr cs:[filter_render_valid56],0
+ mov ax,1
+ lcall 0xfbb0,496
  mov byte ptr cs:[filter_all],0
  mov byte ptr cs:[filter_valid],0
  mov ax,1
  lcall 0xfbb0,512
  lcall 0xc887,0xef3
  push ax
+ mov byte ptr cs:[filter_active56],0
+ xor ax,ax
+ lcall 0xfbb0,496
+ int 0x43
  xor ax,ax
  lcall 0xfbb0,512
  pop ax
@@ -217,15 +231,22 @@ filter_wait:
  call filter_footer
  jmp filter_wait
 filter_poll_done:
- retf
+ cmp ax,0x7a
+ jne 1f
+ call filter_reset56
+ xor ax,ax
+1:retf
 filter_offsets:
  .byte 14,22,15,16,17,18
 filter_pad_keys:
- .asciz "[Play]    [PAD]                [Back]"
+ .asciz "PLAY      PAD       RESET     BACK"
 filter_all_keys:
- .asciz "[Play]    [ALL]                [Back]"
+ .asciz "PLAY      ALL       RESET     BACK"
 
 pattern_entry:
+ mov byte ptr cs:[filter_active56],2
+ mov byte ptr cs:[filter_render_valid56],0
+ lcall 0x6c00,0xe0
  mov byte ptr cs:[pattern_mode],1
  mov word ptr cs:[pattern_edit],0
  lcall 0xb060,0xd
@@ -234,6 +255,8 @@ pattern_entry:
  mov byte ptr [0xd7cb],0x47
  lcall 0xe704,7
  lcall 0xb3fd,6
+ mov byte ptr cs:[filter_active56],0
+ lcall 0x6c00,0xf0
  mov byte ptr cs:[pattern_mode],0
  cmp word ptr cs:[pattern_edit],0
  je pattern_done
@@ -288,7 +311,7 @@ pattern_footer:
  popa
  retf
 pattern_keys:
- .asciz "[Ins/Del] [Edit Ptn] [Step-1] [Step+1]"
+ .asciz "INS/DEL   EDIT PTN  STEP-1    STEP+1"
 
 prepare_sequence_edit:
  pusha
@@ -323,6 +346,7 @@ sequence_edit_ready:
  retf
 
 .include "multi_midi.S"
+.include "workflow56.S"
 
 .org 0xf00
 clipboard_valid: .byte 0

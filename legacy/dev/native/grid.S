@@ -58,6 +58,7 @@ grid_entry_body:
  mov byte ptr [0x81d4],0
  mov ax,1
  lcall 0xfbb0,496
+ lcall 0x7800,0x50
  mov al,[0x8c89]
  mov [0x8c88],al
  lcall 0xcc81,6
@@ -684,7 +685,8 @@ grid_cell_next:
  inc word ptr ss:[bp+GTEMP+14]
  cmp word ptr ss:[bp+GTEMP+14],4
  jb grid_row_loop
- mov bx,2
+ lcall 0x7800,0x58
+ mov bx,3
  mov dx,57
  mov si,offset grid_footer
  call grid_text
@@ -758,7 +760,7 @@ grid_lcd:
  lcall 0xfbb0,0x28b0
  ret
 grid_title: .asciz "STEP GRID 1/16"
-grid_footer: .asciz "ON/OFF            PLAY     OPTIONS"
+grid_footer: .asciz "ON/OFF              PLAY      OPTIONS"
 grid_empty: .asciz "--"
 grid_steps: .asciz "01     05    09     13"
 

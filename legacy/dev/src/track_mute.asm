@@ -31,6 +31,7 @@ track_mute:
  mov [bp-8],ax
  mov al,[0x7664]
  mov [bp-10],ax
+ call 0x6c00:0xe0
  mov word [bp-4],0
  mov ax,1
  mov [bp-6],ax
@@ -105,6 +106,7 @@ track_mute:
  jc .restore
  mov byte [es:di+18],0
 .restore:
+ call 0x6c00:0xf0
  mov ax,[bp-8]
  mov [0xa7b4],al
  mov ax,[bp-10]
@@ -259,6 +261,7 @@ mute_draw:
  mov bx,0x0700
  mov si,msg_mute_footer
  call settings_text
+ call 0xfbb0:464
  pop es
  popa
  ret
@@ -307,7 +310,7 @@ msg_absent: db '--',0
 msg_selected: db 'SELECT:',0
 msg_switch_now: db 'SWITCH:NOW',0
 msg_mute_solo: db 'SOLO:',0
-msg_mute_footer: db '[Mode]    [Solo]    [Prev]    [Next]',0
+msg_mute_footer: db 'MODE      SOLO      PREV      NEXT',0
 
 mute_pad_gate:
  cmp word [bp+12],1

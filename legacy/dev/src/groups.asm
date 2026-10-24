@@ -522,8 +522,8 @@ msg_group_assign: db 'EDIT: TAP PADS TO ADD/REMOVE',0
 msg_group_play: db 'PAD: SELECT/PLAY  ENTER: ADD/REMOVE',0
 msg_group_off: db '--',0
 msg_group_hint: db 'WHEEL: GROUP  ENTER: MEMBER',0
-msg_group_footer: db '<ALL>     <Clear>   <Undo>    <Back>',0
-msg_group_editfooter: db '<ALL>     <Clear>   <Undo>    <Back>',0
+msg_group_footer: db 'ALL       CLEAR     UNDO      BACK',0
+msg_group_editfooter: db 'ALL       CLEAR     UNDO      BACK',0
 msg_group_replace: db 'Replace legacy Cutoff 1 on this pad.   ',0
 msg_group_clear: db 'Remove all members of this group.     ',0
 msg_group_confirm: db 'ENTER: CONFIRM                [Cancel]',0
@@ -534,6 +534,7 @@ quick_menu:
  push bx
  push si
  call 0xb1b1:0x004f
+ call 0x6c00:0xe0
  mov ax,1
  int 0x43
  mov bx,0x0001
@@ -554,6 +555,7 @@ quick_menu:
  mov bx,0x0700
  mov si,msg_quick_footer
  call settings_text
+ call 0xfbb0:464
 .wait:
  push word -1
  call 0xbde3:0x000e
@@ -575,22 +577,27 @@ quick_menu:
  cmp al,'O'
  ja .wait
  push ax
+ call 0x6c00:0xf0
  call 0xb1b1:0x0055
  pop ax
  jmp .done
 .groups:
+ call 0x6c00:0xf0
  call 0xb1b1:0x0055
  call 0xf100:32
  jmp .done
 .chop:
+ call 0x6c00:0xf0
  call 0xb1b1:0x0055
  call 0xf100:0
  jmp .done
 .assign:
+ call 0x6c00:0xf0
  call 0xb1b1:0x0055
  call 0x7800:0x70
  jmp .done
 .disk:
+ call 0x6c00:0xf0
  call 0xb1b1:0x0055
  mov ax,'F'
 .done:
@@ -603,7 +610,7 @@ msg_quick_groups: db 'F1  PROGRAM / PAD ASSIGN',0
 msg_quick_chop: db 'F2  WAVEFORM / CHOP',0
 msg_quick_assign: db 'F3  LINKED PATTERNS',0
 msg_quick_disk: db 'F4  DISK LOAD / SAVE',0
-msg_quick_footer: db '<Program> <Chop>    <Pattern>  <Disk>',0
+msg_quick_footer: db 'PROGRAM   CHOP      PATTERN   DISK',0
 
 pad_select_mode:
  pushf

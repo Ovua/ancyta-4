@@ -247,6 +247,8 @@ entry:
  xor ax,ax
  mov al,[0xd6ad]
  mov [bp+PADNOTE],ax
+ xor ax,ax
+ call 0x6c00:0xa0
  mov word [bp+PTYPE],1
  call process_defaults
  mov word [bp+PARTS],8
@@ -359,6 +361,14 @@ redraw:
  call draw
 wait_event:
  call process_wait
+ call 0x6c00:0xb0
+ cmp ax,0x7f
+ je redraw
+ cmp ax,0x7e
+ jne .normal_input56
+ call stop_preview
+ jmp play_key.start
+.normal_input56:
  call 0x7000:0x70
  cmp word [bp+PAGE],3
  jne .bankready
@@ -1235,7 +1245,7 @@ play_key:
  push word [bp+SID]
  mov ax,1
  call 0xfbb0:400
- call 0xcfc6:0x0ce9
+ call 0x6c00:0xd0
  add sp,2
  xor ax,ax
  call 0xfbb0:400
@@ -2804,6 +2814,8 @@ leave_editor:
  xor ax,ax
  call 0xfbb0:384
  call stop_preview
+ mov ax,1
+ call 0x6c00:0xa0
  call text_mode
  call 0xd0c0:0x086f
  push 0
@@ -3506,6 +3518,7 @@ draw:
  jne .flush
  call softkeys
 .flush:
+ call 0x6c00:0xc0
  cmp word [bp+LCDVALID],0
  jne .mode_ready
  call graphics_setup

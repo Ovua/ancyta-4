@@ -640,5 +640,7 @@ wc_pointer:.word 0
 wc_column:.word 0
 wc_min:.word 0
 wc_max:.word 0
+.include "native_page56.S"
+.include "levels56.S"
 .org 0x1e00
 .space 0x2200,0

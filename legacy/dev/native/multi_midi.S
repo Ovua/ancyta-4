@@ -17,7 +17,7 @@ multi_menu_footer:
  pop es
  popa
  retf
-multi_extra_keys: .asciz "[Do it]   [Quick]   [Ancyta]   [Multi]"
+multi_extra_keys: .asciz "DO IT     QUICK     ANCYTA    MULTI"
 
 multi_page:
  push bp
@@ -27,6 +27,7 @@ multi_page:
  push es
  lcall 0xe704,7
  lcall 0xb060,0xd
+ lcall 0x6c00,0xe0
  lcall 0xb1b1,2
  mov byte ptr [0xd7ca],0
  mov byte ptr [0xd7cb],0x4f
@@ -76,6 +77,7 @@ multi_not_ready:
 multi_page_keys:
  mov si,offset multi_exit_keys
  call footer_text
+ lcall 0xfbb0,464
 multi_page_wait:
  push 4
  lcall 0xb060,0x35d
@@ -109,6 +111,7 @@ multi_page_exit:
  mov al,ss:[bp-1]
  mov [0x8374],al
 1:mov byte ptr cs:[multi_active],0
+ lcall 0x6c00,0xf0
  pop es
  popa
  mov ax,ss:[bp-4]
@@ -134,7 +137,7 @@ multi_ready: .asciz "16 channels -> current MIDI track"
 multi_record_help: .asciz "REC+PLAY START: record. STOP: finish."
 multi_edit_help: .asciz "Raw events / native note edit excluded"
 multi_format_help: .asciz "Save: MPC SEQ. MIDI export unsupported."
-multi_exit_keys: .asciz "                              [Main]"
+multi_exit_keys: .asciz "                              MAIN"
 
 multi_input:
  cmp byte ptr cs:[multi_active],1

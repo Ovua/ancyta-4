@@ -20,6 +20,22 @@ _start:
  jmp chop_lineage55
 .org 0x70
  jmp wave_invalidate55
+.org 0x80
+ jmp native_page56
+ .org 0x90
+ jmp levels_prepare56
+.org 0xa0
+ jmp levels_scope56
+.org 0xb0
+ jmp levels_input56
+.org 0xc0
+ jmp levels_header56
+.org 0xd0
+ jmp levels_preview56
+.org 0xe0
+ jmp native_box_enter56
+.org 0xf0
+ jmp native_box_leave56
 
 service_focus:
  pusha

@@ -98,6 +98,7 @@ settings_menu:
  jc .unavailable
  mov bp,di
  call 0xb1b1:0x004f
+ call 0x6c00:0xe0
 .draw:
  mov ax,1
  int 0x43
@@ -130,6 +131,7 @@ settings_menu:
  mov bx,0x0700
  mov si,msg_settings_footer
  call settings_text
+ call 0xfbb0:464
 .wait:
  call 0xd6e0:0x0000
  cmp ax,0x78
@@ -155,6 +157,7 @@ settings_menu:
  xor ax,ax
 .exit_command:
  push ax
+ call 0x6c00:0xf0
  call 0xb1b1:0x0055
  pop ax
  jmp .return
@@ -198,4 +201,4 @@ msg_live_option: db 'Live Overdub:',0
 msg_on: db 'ON',0
 msg_off: db 'OFF',0
 msg_session: db 'Session settings / reset on power-off',0
-msg_settings_footer: db '<Undo>    <Live OD>              <Back>',0
+msg_settings_footer: db 'UNDO      LIVE OD             BACK',0

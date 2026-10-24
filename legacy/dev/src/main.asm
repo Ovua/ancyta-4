@@ -239,6 +239,9 @@ idle_render:
  pusha
  push ds
  push es
+ call group_context
+ jc .done
+ call 0x7800:0x40
  call context
  jc .done
  cmp word [es:di+ACTIVE],0

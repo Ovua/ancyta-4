@@ -1,4 +1,5 @@
 process_wait:
+ call 0x6c00:0x90
  mov ax,6
  call 0xb99a:0x9c0
  or ax,ax
