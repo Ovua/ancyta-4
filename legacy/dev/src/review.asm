@@ -49,23 +49,7 @@ draw_review:
  ret
 
 draw_slice_header:
- mov bx,120
- mov dx,2
- mov si,msg_review
- call text
- mov ax,[bp+SEL]
- xor dx,dx
- mov bx,168
- mov di,2
- call number
- mov bx,186
- mov dx,2
- mov al,'/'
- call character
- mov ax,[bp+NMARK]
- xor dx,dx
- mov bx,198
- call number
+ call 0x6c00:0x20
  ret
 msg_review db 'SLICE',0
 msg_review_pad db 'PADS: AUDITION / F2: EDIT CUT',0

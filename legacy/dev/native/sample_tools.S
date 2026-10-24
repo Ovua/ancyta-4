@@ -46,6 +46,12 @@
 .equ R_VALUE,RS+110
 .equ R_REPEAT,RS+112
 .equ R_SUMHI,RS+114
+.equ R_PAD,RS+116
+.equ R_KEEP_MODE,RS+118
+.equ R_PREVIEW,RS+120
+.equ R_SRCSTRIDE,RS+122
+.equ R_DSTSTRIDE,RS+126
+.equ R_VALID,RS+130
 .equ TEXTBUF,0x3200
 .equ INPUTBUF,0x3400
 .equ OUTPUTBUF,0x3800
@@ -188,6 +194,7 @@ rate_get:
 1:ret
 rate_reset:
  pushf
+ lcall 0x6c00,0x70
  push bx
  cmp ax,128
  jae 1f
@@ -479,6 +486,10 @@ rs_next_stage:
 3:pop ax
  test ax,ax
  js rs_request_done
+ mov cx,cs:[R_NEWLEN]
+ mov dx,cs:[R_NEWLEN+2]
+ mov cs:[R_VALID],cx
+ mov cs:[R_VALID+2],dx
  mov cs:[R_PREVIOUS],ax
  mov ax,cs:[R_NUM]
  cmp ax,cs:[R_REQUEST]
@@ -523,7 +534,14 @@ resample_stage:
  jne 1f
  cmp ax,96
  jb rs_bad
-1:mov cs:[R_LEN],ax
+1:mov cs:[R_SRCSTRIDE],ax
+ mov cs:[R_SRCSTRIDE+2],dx
+ cmp bx,cs:[R_ROOT]
+ je 8f
+
+ mov ax,cs:[R_VALID]
+ mov dx,cs:[R_VALID+2]
+8:mov cs:[R_LEN],ax
  mov cs:[R_LEN+2],dx
  xor ax,ax
  mov al,es:[di+19]
@@ -590,9 +608,19 @@ rs_name:
  jbe rs_name
  jmp rs_bad
 rs_allocate:
+
+ mov ax,cs:[R_NEWLEN]
+ mov dx,cs:[R_NEWLEN+2]
+ test dx,dx
+ jnz 8f
+ cmp ax,441
+ jae 8f
+ mov ax,441
+8:mov cs:[R_DSTSTRIDE],ax
+ mov cs:[R_DSTSTRIDE+2],dx
  push word ptr cs:[R_STEREO]
- push word ptr cs:[R_NEWLEN+2]
- push word ptr cs:[R_NEWLEN]
+ push dx
+ push ax
  push cs
  push R_NAME
  lcall 0xd0c0,0x611
@@ -788,19 +816,52 @@ rs_store:
  jb rs_block
  cmp ax,cs:[R_NEWLEN]
  jb rs_block
+ call rs_zero_tail
  mov ax,cs:[R_CHANNEL]
  cmp ax,cs:[R_STEREO]
  jae rs_publish
  inc word ptr cs:[R_CHANNEL]
- mov ax,cs:[R_LEN]
- mov dx,cs:[R_LEN+2]
+ mov ax,cs:[R_SRCSTRIDE]
+ mov dx,cs:[R_SRCSTRIDE+2]
  add cs:[R_BASE],ax
  adc cs:[R_BASE+2],dx
- mov ax,cs:[R_NEWLEN]
- mov dx,cs:[R_NEWLEN+2]
+ mov ax,cs:[R_DSTSTRIDE]
+ mov dx,cs:[R_DSTSTRIDE+2]
  add cs:[R_DEST],ax
  adc cs:[R_DEST+2],dx
  jmp rs_channel
+rs_zero_tail:
+ pusha
+ push es
+ push cs
+ pop es
+ mov ax,cs:[R_DSTSTRIDE]
+ mov dx,cs:[R_DSTSTRIDE+2]
+ sub ax,cs:[R_NEWLEN]
+ sbb dx,cs:[R_NEWLEN+2]
+ or ax,dx
+ jz 3f
+ mov di,OUTPUTBUF
+ xor ax,ax
+ mov cx,128
+ rep stosw
+1:mov ax,cs:[R_DSTSTRIDE]
+ sub ax,cs:[R_DONE]
+ cmp ax,128
+ jbe 2f
+ mov ax,128
+2:mov cs:[R_COUNT],ax
+ call rs_write_block
+ mov ax,cs:[R_COUNT]
+ add cs:[R_DONE],ax
+ mov ax,cs:[R_DONE]
+ cmp ax,cs:[R_DSTSTRIDE]
+ jb 1b
+ mov ax,cs:[R_NEWLEN]
+ mov cs:[R_DONE],ax
+3:pop es
+ popa
+ ret
 rs_publish:
  mov bx,cs:[R_SID]
  call record_ptr
@@ -1029,7 +1090,15 @@ resample_page:
  mov word ptr cs:[R_ERROR],0
  mov word ptr cs:[R_BUSY],0
  mov word ptr cs:[R_EXIT],0
+ mov word ptr cs:[R_PREVIEW],0
+ xor ax,ax
+ mov al,[0xd6ac]
+ and ax,15
+ add al,[0xd6a2]
+ mov cs:[R_PAD],ax
+ mov word ptr cs:[R_KEEP_MODE],0
  mov ax,1
+ lcall 0xfbb0,384
  lcall 0xfbb0,496
  xor ax,ax
  int 0x43
@@ -1076,6 +1145,8 @@ rs_enter_button:
  je rs_page_cancel
  add al,0x78
 rs_page_key:
+ cmp al,'D'
+ je rs_pad_preview
  cmp word ptr cs:[R_OUT],0xffff
  jne rs_page_result
  cmp al,0x78
@@ -1184,7 +1255,9 @@ rs_commit_value:
  cmp word ptr cs:[R_FOCUS],1
  je rs_commit_bits
  cmp ax,4000
- jb rs_commit_bad
+ jae 8f
+ mov ax,8000
+8:
  cmp ax,44100
  ja rs_commit_bad
  mov cs:[R_TARGET],ax
@@ -1214,23 +1287,58 @@ rs_page_process:
  push cs
  call resample_kernel
  cmp word ptr cs:[R_OUT],128
- jae rs_page_loop
+ jb 8f
+ mov word ptr cs:[R_PREVIEW],0
+ jmp rs_page_loop
+8:cmp word ptr cs:[R_PREVIEW],0
+ jne rs_page_new
  mov word ptr cs:[R_FOCUS],4
  jmp rs_page_loop
 rs_page_result:
- cmp al,0x78
+ cmp al,'+'
+ je rs_change_result
+ cmp al,'-'
+ je rs_change_result
+ cmp al,0x1c
+ je rs_change_result
+ cmp al,0x1d
+ je rs_change_result
+ cmp al,'0'
+ jb 8f
+ cmp al,'9'
+ jbe rs_change_result
+8:cmp al,0x78
  je rs_page_original
  cmp al,0x79
  je rs_page_new
  cmp al,0x7a
  jne rs_page_loop
- jmp rs_page_done
+ call rs_keep_dialog
+ cmp word ptr cs:[R_EXIT],0
+ jne rs_page_cancel
+ test ax,ax
+ jnz rs_page_done
+ jmp rs_page_loop
+rs_change_result:
+ cmp word ptr cs:[R_FOCUS],1
+ ja rs_page_loop
+ push ax
+ lcall 0xcfc6,0xd93
+ call rs_delete
+ pop ax
+ jmp rs_page_key
+rs_pad_preview:
+ cmp word ptr cs:[R_OUT],128
+ jb rs_page_new
+ mov word ptr cs:[R_PREVIEW],1
+ jmp rs_page_process
 rs_page_original:
  mov ax,cs:[R_SID]
  jmp rs_page_preview
 rs_page_new:
  mov ax,cs:[R_OUT]
 rs_page_preview:
+ mov word ptr cs:[R_PREVIEW],0
  push ax
  lcall 0xcfc6,0xd93
  lcall 0xcfc6,0xce9
@@ -1243,14 +1351,31 @@ rs_page_stop:
  jmp rs_page_loop
 rs_page_cancel:
  lcall 0xcfc6,0xd93
+ cmp word ptr cs:[R_OUT],0xffff
+ je rs_page_done
  call rs_delete
+ mov word ptr cs:[R_PREVIEW],0
+ cmp word ptr cs:[R_EXIT],0
+ jne rs_page_done
+ mov word ptr cs:[R_ERROR],0
+ mov word ptr cs:[R_FOCUS],0
+ jmp rs_page_loop
 rs_page_done:
  lcall 0xcfc6,0xd93
+ xor ax,ax
+ lcall 0xfbb0,384
  mov word ptr cs:[R_UI],0
  xor ax,ax
  lcall 0xfbb0,496
  int 0x43
- pop es
+ cmp word ptr cs:[R_OUT],128
+ jae 7f
+ mov ax,cs:[R_OUT]
+ mov ss:[bp-4],ax
+ imul ax,ax,36
+ add ax,0x4800
+ mov ss:[bp-2],ax
+7:pop es
  popa
 
  lcall 0xf100,88
@@ -1352,6 +1477,23 @@ text_lcd_word:
  popf
  ret
 
+rs_trim_zeros:
+
+ push ax
+ push di
+ inc di
+1:cmp byte ptr cs:[di],'0'
+ jne 2f
+ cmp byte ptr cs:[di+1],'0'
+ jb 2f
+ cmp byte ptr cs:[di+1],'9'
+ ja 2f
+ mov byte ptr cs:[di],' '
+ inc di
+ jmp 1b
+2:pop di
+ pop ax
+ ret
 rs_draw:
  pusha
  mov si,offset rs_template
@@ -1361,6 +1503,7 @@ rs_draw:
  mov di,TEXTBUF+41+12
  mov cx,5
  call text_number
+ call rs_trim_zeros
  mov ax,cs:[R_TARGET]
  mov di,TEXTBUF+2*41+12
  cmp word ptr cs:[R_FOCUS],0
@@ -1371,6 +1514,7 @@ rs_draw:
  mov ax,cs:[R_VALUE]
 1:mov cx,5
  call text_number
+ call rs_trim_zeros
  mov ax,cs:[R_BITS]
  mov di,TEXTBUF+3*41+9
  cmp word ptr cs:[R_FOCUS],1
@@ -1381,11 +1525,15 @@ rs_draw:
  mov ax,cs:[R_VALUE]
 2:mov cx,2
  call text_number
+ call rs_trim_zeros
  mov word ptr cs:[0x3350],0xffff
  mov ax,cs:[R_FOCUS]
- sub ax,2
- jc 3f
- mov cs:[0x3350],ax
+ cmp ax,2
+ jae 7f
+ add ax,4
+ jmp 8f
+7:sub ax,2
+8:mov cs:[0x3350],ax
 3:
  cmp word ptr cs:[R_BUSY],0
  je rs_draw_idle
@@ -1399,6 +1547,11 @@ rs_draw_idle:
  jne rs_draw_error
  cmp word ptr cs:[R_OUT],0xffff
  je rs_draw_ready
+ mov di,TEXTBUF+4*41
+ mov cx,40
+1:mov byte ptr cs:[di],' '
+ inc di
+ loop 1b
  mov si,R_NAME
  mov di,TEXTBUF+4*41
  call text_at
@@ -1454,7 +1607,7 @@ rs_template:
  .asciz "  BITS: 16                              "
  .asciz "NEW COPY / ORIGINAL KEPT                "
  .asciz "READY                                   "
- .asciz "ARROWS:FIELD  DIAL:+/-  ENTER:SET       "
+ .asciz "ARROWS:FIELD  PAD:PROCESS / LISTEN       "
  .asciz "ORIGINAL  BITS      PROCESS   BACK      "
 process_template:
  .asciz "EDIT SOUND / PROCESS                    "
@@ -1465,6 +1618,7 @@ process_template:
  .asciz "                                        "
  .asciz "ARROWS:SELECT / ENTER:OPEN              "
  .asciz "NORMALIZE RESAMPLE            BACK      "
+.include "resample55.S"
 .include "audio_rec.S"
 .org 0x2e00
 .space 0x200,0

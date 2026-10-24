@@ -326,12 +326,14 @@ select_sound:
  jne .same_screen
  call graphics
 .same_screen:
- mov word [bp+FASTPAD],0
  call 0xf080:0x590
  jnc .cached
  call 0xf080:0x160
+ cmp word [bp+FASTPAD],0
+ jne .quiet_wave
  mov word [bp+BUSY],1
  call draw
+.quiet_wave:
  call scan_wave
  jmp .ready
 .cached:
@@ -339,6 +341,7 @@ select_sound:
  mov word [bp+BUSY],0
  mov word [bp+WAVEPENDING],0
 .ready:
+ mov word [bp+FASTPAD],0
  call ensure_selected_bpm
  cmp word [bp+PADAUTOPLAY],0
  je redraw
@@ -2344,6 +2347,7 @@ create_chops:
  adc [bp+DEST+2],ax
  call copy_audio
 .copied:
+ call 0x6c00:0x60
  mov si,[bp+EXPORTIDX]
  mov ax,[bp+NEWID]
  mov [ss:bp+si+NEWIDS],al
@@ -2605,7 +2609,7 @@ scan_wave:
  call 0xf080:0x5a4
  cmp word [bp+WAVEPENDING],0
  je .done
- call 0xb99a:0xef0
+ call 0x6c00:0x50
 .done:
  ret
 scan_wave_raw:
@@ -3225,60 +3229,7 @@ draw:
  jmp .chop_keys
 .regular_text:
  call draw_slice_header
- cmp word [bp+TYPE],1
- je .sens_hint
- mov bx,3
- mov dx,44
- cmp word [bp+CHOPERR],0
- jne .too_many
- cmp word [bp+FOCUS],3
- je .count_hint
- cmp word [bp+FOCUS],10
- je .sens_hint
- cmp word [bp+FOCUS],5
- je .sens_hint
- cmp word [bp+FOCUS],8
- je .bpm_hint
- cmp word [bp+FOCUS],9
- je .bpm_hint
- cmp word [bp+FOCUS],12
- je .bpm_hint
- mov si,msg_position
- call text
- mov si,[bp+SEL]
- shl si,2
- mov ax,[ss:bp+si+MARK]
- mov dx,[ss:bp+si+MARK+2]
- mov cx,4
- call numeric_display
- mov bx,54
- mov di,44
- call number
- jmp .chop_keys
-.count_hint:
- mov si,msg_count
- call text
- mov ax,[bp+PARTS]
- xor dx,dx
- mov cx,3
- call numeric_display
- mov bx,48
- mov di,44
- call number
- jmp .chop_keys
-.sens_hint:
- call draw_transient_fields
- jmp .chop_keys
-.bpm_hint:
- call 0x7000:0x30
- jmp .chop_keys
-.too_many:
- mov si,msg_toomany
- cmp word [bp+CHOPERR],2
- jne .hint
- mov si,msg_silent
-.hint:
- call text
+ call 0x6c00:0x40
 .chop_keys:
  cmp word [bp+PAGE],15
  jne .regular_chop
@@ -3876,6 +3827,7 @@ resample_entry:
  mov bx,[bp+SID]
  call 0x7400:0
  call graphics
+ call scan_wave
  jmp redraw
 
 primary_end54:

@@ -1,0 +1,130 @@
+rs_pad_names:
+ .word rs_pad0,0x7400
+ .word rs_pad1,0x7400
+ .word rs_pad2,0x7400
+ .word rs_pad3,0x7400
+ .word rs_pad4,0x7400
+ .word rs_pad5,0x7400
+ .word rs_pad6,0x7400
+ .word rs_pad7,0x7400
+ .word rs_pad8,0x7400
+ .word rs_pad9,0x7400
+ .word rs_pad10,0x7400
+ .word rs_pad11,0x7400
+ .word rs_pad12,0x7400
+ .word rs_pad13,0x7400
+ .word rs_pad14,0x7400
+ .word rs_pad15,0x7400
+ .word rs_pad16,0x7400
+ .word rs_pad17,0x7400
+ .word rs_pad18,0x7400
+ .word rs_pad19,0x7400
+ .word rs_pad20,0x7400
+ .word rs_pad21,0x7400
+ .word rs_pad22,0x7400
+ .word rs_pad23,0x7400
+ .word rs_pad24,0x7400
+ .word rs_pad25,0x7400
+ .word rs_pad26,0x7400
+ .word rs_pad27,0x7400
+ .word rs_pad28,0x7400
+ .word rs_pad29,0x7400
+ .word rs_pad30,0x7400
+ .word rs_pad31,0x7400
+ .word rs_pad32,0x7400
+ .word rs_pad33,0x7400
+ .word rs_pad34,0x7400
+ .word rs_pad35,0x7400
+ .word rs_pad36,0x7400
+ .word rs_pad37,0x7400
+ .word rs_pad38,0x7400
+ .word rs_pad39,0x7400
+ .word rs_pad40,0x7400
+ .word rs_pad41,0x7400
+ .word rs_pad42,0x7400
+ .word rs_pad43,0x7400
+ .word rs_pad44,0x7400
+ .word rs_pad45,0x7400
+ .word rs_pad46,0x7400
+ .word rs_pad47,0x7400
+ .word rs_pad48,0x7400
+ .word rs_pad49,0x7400
+ .word rs_pad50,0x7400
+ .word rs_pad51,0x7400
+ .word rs_pad52,0x7400
+ .word rs_pad53,0x7400
+ .word rs_pad54,0x7400
+ .word rs_pad55,0x7400
+ .word rs_pad56,0x7400
+ .word rs_pad57,0x7400
+ .word rs_pad58,0x7400
+ .word rs_pad59,0x7400
+ .word rs_pad60,0x7400
+ .word rs_pad61,0x7400
+ .word rs_pad62,0x7400
+ .word rs_pad63,0x7400
+ .word 0,0
+rs_pad0:.asciz "A01"
+rs_pad1:.asciz "A02"
+rs_pad2:.asciz "A03"
+rs_pad3:.asciz "A04"
+rs_pad4:.asciz "A05"
+rs_pad5:.asciz "A06"
+rs_pad6:.asciz "A07"
+rs_pad7:.asciz "A08"
+rs_pad8:.asciz "A09"
+rs_pad9:.asciz "A10"
+rs_pad10:.asciz "A11"
+rs_pad11:.asciz "A12"
+rs_pad12:.asciz "A13"
+rs_pad13:.asciz "A14"
+rs_pad14:.asciz "A15"
+rs_pad15:.asciz "A16"
+rs_pad16:.asciz "B01"
+rs_pad17:.asciz "B02"
+rs_pad18:.asciz "B03"
+rs_pad19:.asciz "B04"
+rs_pad20:.asciz "B05"
+rs_pad21:.asciz "B06"
+rs_pad22:.asciz "B07"
+rs_pad23:.asciz "B08"
+rs_pad24:.asciz "B09"
+rs_pad25:.asciz "B10"
+rs_pad26:.asciz "B11"
+rs_pad27:.asciz "B12"
+rs_pad28:.asciz "B13"
+rs_pad29:.asciz "B14"
+rs_pad30:.asciz "B15"
+rs_pad31:.asciz "B16"
+rs_pad32:.asciz "C01"
+rs_pad33:.asciz "C02"
+rs_pad34:.asciz "C03"
+rs_pad35:.asciz "C04"
+rs_pad36:.asciz "C05"
+rs_pad37:.asciz "C06"
+rs_pad38:.asciz "C07"
+rs_pad39:.asciz "C08"
+rs_pad40:.asciz "C09"
+rs_pad41:.asciz "C10"
+rs_pad42:.asciz "C11"
+rs_pad43:.asciz "C12"
+rs_pad44:.asciz "C13"
+rs_pad45:.asciz "C14"
+rs_pad46:.asciz "C15"
+rs_pad47:.asciz "C16"
+rs_pad48:.asciz "D01"
+rs_pad49:.asciz "D02"
+rs_pad50:.asciz "D03"
+rs_pad51:.asciz "D04"
+rs_pad52:.asciz "D05"
+rs_pad53:.asciz "D06"
+rs_pad54:.asciz "D07"
+rs_pad55:.asciz "D08"
+rs_pad56:.asciz "D09"
+rs_pad57:.asciz "D10"
+rs_pad58:.asciz "D11"
+rs_pad59:.asciz "D12"
+rs_pad60:.asciz "D13"
+rs_pad61:.asciz "D14"
+rs_pad62:.asciz "D15"
+rs_pad63:.asciz "D16"

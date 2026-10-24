@@ -41,7 +41,7 @@
 audio_register:
  pusha
  push es
- push 25
+ push 27
  push 3
  lcall 0xb1b1,0x26
  add sp,4
@@ -980,6 +980,25 @@ audio_transport_key:
 audio_main_key_filter:
  mov al,ss:[bp-1]
  mov ah,[0x7d79]
+ cmp ah,7
+ jne 7f
+ cmp al,'>'
+ jne 9f
+ mov di,20
+ jmp 5f
+7:cmp ah,8
+ jne 8f
+ cmp al,'<'
+ jne 9f
+ mov di,20
+ jmp 5f
+8:cmp ah,10
+ jne 4f
+ cmp al,'^'
+ jne 9f
+ mov di,20
+ jmp 5f
+4:
  cmp ah,6
  jne 1f
  cmp al,0x21
@@ -994,7 +1013,10 @@ audio_main_key_filter:
  mov di,10
  cmp al,0x21
  je 5f
- mov di,19
+ mov di,8
+ cmp al,0x3e
+ je 5f
+ mov di,7
  cmp al,0x3c
  jne 9f
 5:lcall 0xb060,0x715

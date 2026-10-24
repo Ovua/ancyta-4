@@ -1,6 +1,4 @@
 selected_tune:
- cmp word [bp+PAGE],1
- je .slice
  cmp word [bp+PAGE],8
  je .slice
  cmp word [bp+PAGE],16
@@ -17,8 +15,6 @@ slice_tune:
  call 0x7000:0x40
  ret
 save_selected_tune:
- cmp word [bp+PAGE],1
- je .slice
  cmp word [bp+PAGE],16
  je .slice
  mov [bp+TUNE],ax
@@ -31,7 +27,14 @@ save_selected_tune:
  call 0x7000:0x50
  jmp redraw
 preview_tune:
+ cmp word [bp+PAGE],1
+ jne .ordinary
+ mov si,[bp+SEL]
+ call slice_tune
+ jmp .got
+.ordinary:
  call selected_tune
+.got:
  push ax
  call record_ptr
  pop ax

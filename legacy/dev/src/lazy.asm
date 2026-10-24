@@ -114,24 +114,8 @@ msg_lazy_keys db 'BACK      PLAY/STP  MARK      REVIEW    ',0
 
 draw_lazy_status:
  call draw_slice_header
- mov bx,3
- mov dx,45
- mov si,msg_lazy_tap
- call text
+ call 0x6c00:0x40
  ret
-msg_lazy_tap db 'PAD: START / TAP TO CUT',0
-
 musical_focus:
- mov ax,[bp+FOCUS]
- cmp ax,8
- jne .beats
- mov word [bp+FOCUS],12
- jmp redraw
-.beats:
- cmp ax,12
- jne .bars
- mov word [bp+FOCUS],9
- jmp redraw
-.bars:
- mov word [bp+FOCUS],8
+ call 0x6c00:0x30
  jmp redraw

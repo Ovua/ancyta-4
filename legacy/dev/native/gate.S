@@ -105,6 +105,14 @@ install:
  xor di,di
  mov cx,8192
  rep movsw
+ mov ax,11
+ out dx,ax
+ mov ax,0x6c00
+ mov es,ax
+ xor si,si
+ xor di,di
+ mov cx,8192
+ rep movsw
  pop ax
  out dx,ax
  mov ax,0x7a00

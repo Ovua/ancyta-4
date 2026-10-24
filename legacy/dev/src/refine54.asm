@@ -310,6 +310,7 @@ render_text54:
  cmp dx,63
  jb .focus_row
 .focus_done:
+ call 0x6c00:0x10
 
  mov ax,0x0032
  call lcd54
@@ -589,6 +590,7 @@ effects_header54:
  retf
 
 chop_keys54:
+ call 0x6c00:0x30
  cmp word [bp+PAGE],6
  jne .done
  cmp al,13
