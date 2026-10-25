@@ -668,7 +668,7 @@ editor_poll_cached:
  jne no_sync_source
  cmp word ptr ss:[bp-5298],2
  jne no_sync_source
- mov ss:[bp-5476],ax
+
 no_sync_source:
  cmp ax,ss:[bp-8020]
  jne editor_changed
@@ -717,7 +717,8 @@ parameter_manual:
  jne parameter_manual_ready
  mov ss:[bp-5300],cx
 parameter_manual_ready:
- jmp manual
+ mov ax,1
+ retf
 root_numeric:
  mov ax,cx
  jmp root_bound
@@ -1375,9 +1376,8 @@ commit_source_number:
  cmp word ptr ss:[bp-5300],0
  jne 3f
  mov ss:[bp-5300],ax
-3:mov cx,ax
- mov bx,ss:[bp-4]
- jmp manual
+3:mov word ptr ss:[bp-5462],1
+ retf
 
 wave_animation:
  cmp word ptr ss:[bp-110],0

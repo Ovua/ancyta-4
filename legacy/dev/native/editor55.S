@@ -642,5 +642,6 @@ wc_min:.word 0
 wc_max:.word 0
 .include "native_page56.S"
 .include "levels56.S"
+ .include "fx58_helpers.S"
 .org 0x1e00
 .space 0x2200,0

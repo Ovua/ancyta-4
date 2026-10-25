@@ -9,8 +9,7 @@ process_navigation:
  jne .ordinary_key
  cmp word [bp+PAGE],10
  jne .ordinary_key
- cmp word [bp+PTYPE],2
- je process_live_toggle
+ jmp process_live_toggle
 .ordinary_key:
  cmp al,'D'
  je process_pad
@@ -106,6 +105,7 @@ process_options:
  call 0xb99a:0x9c0
  mov [bp+SPRIOR],ax
  mov [bp+PVAL],ax
+ call 0x6c00:0x1a0
 .ready:
  cmp word [bp+PTYPE],3
  je native_filter_page
@@ -128,11 +128,7 @@ process_options_back:
  jne .apply
  mov word [bp+PCOMMIT],4
 .apply:
- cmp word [bp+POUT],-1
- je process_render
- cmp word [bp+PDIRTY],0
- jne process_render
- jmp process_render_done
+ jmp process_render
 .unchanged:
  cmp word [bp+PTYPE],3
  je native_filter_page
@@ -165,8 +161,13 @@ process_number:
 .overflow:
  jmp wait_event
 process_commit_number:
+ call process_accept_number
+ jmp live_value_redraw
+process_accept_number:
  cmp word [bp+NUMCOUNT],0
- je wait_event
+ jne .pending
+ ret
+.pending:
  mov word [bp+NUMCOUNT],0
  call selected_parameter
  mov ax,[bp+NUMVALUE]
@@ -196,7 +197,8 @@ process_commit_number:
 .delta:
  mov di,ax
  sub di,[ss:bp+si]
- jmp process_value_delta
+ call process_value_delta_core
+ ret
 process_wheel_delta:
  mov ax,[0xd69a]
  cmp ax,1
@@ -243,8 +245,13 @@ process_defaults:
  call 0xb99a:0x1040
  ret
 process_value_delta:
+ call process_value_delta_core
+ jmp live_value_redraw
+process_value_delta_core:
  or di,di
- jz redraw
+ jnz .changed
+ ret
+.changed:
  call selected_parameter
  mov ax,[ss:bp+si]
  add ax,di
@@ -265,7 +272,7 @@ process_value_delta:
 .metadata_only:
  mov word [bp+PDIRTY],1
  mov word [bp+ERR],0
- jmp live_value_redraw
+ ret
 process_ab:
  call stop_preview
  mov ax,[bp+POUT]
@@ -281,9 +288,35 @@ process_ab:
  jmp redraw
 
 process_render:
+ cmp word [bp+PTYPE],2
+ je .managed
+ cmp word [bp+PTYPE],4
+ je .managed
+ cmp word [bp+PTYPE],5
+ je .managed
+ call process_execute
+ jmp process_render_done
+.managed:
+ call 0x7900:0x400
+ jmp process_render_done
+process_execute_far:
+ call process_execute
+ retf
+process_replace_far:
+ call process_replace
+ retf
+process_swap_far:
+ call process_replace.swap
+ retf
+process_scan_far:
+ call full_view
+ call scan_wave
+ call process_refresh
+ retf
+process_execute:
  call 0xb99a:0x1004
  or ax,ax
- js redraw
+ js .return_error
  cmp word [bp+POUT],-1
  je .no_output
  push 1
@@ -367,7 +400,8 @@ process_render:
  mov word [bp+PDIRTY],0
  mov word [bp+PAB],0
  call process_refresh
- jmp process_render_done
+ xor ax,ax
+ ret
 .cancel:
  push 1
  push 0
@@ -382,39 +416,27 @@ process_render:
  mov word [bp+PEDIT],0
  call load_record
  call process_refresh
- cmp word [bp+PCANCEL],0
- je redraw
- mov ax,[bp+PCANCEL]
- mov [bp+EXITKEY],ax
- mov word [bp+PEDIT],0
- jmp leave_editor
+ jmp .return_error
  .cleanup_failed:
  mov word [bp+PBUSY],0
  mov word [bp+ERR],-23
- call process_refresh
- jmp redraw
+ jmp .return_error
 .transport_busy:
  mov word [bp+ERR],-20
- jmp redraw
+ jmp .return_error
 .slots_full:
  mov word [bp+ERR],-3
- jmp redraw
+ jmp .return_error
 .short_zone:
  mov word [bp+ERR],-9
- jmp redraw
+ jmp .return_error
 .scan_failed:
- mov word [bp+PBUSY],0
- mov [bp+ERR],ax
- cmp word [bp+PCANCEL],0
- je redraw
- mov ax,[bp+PCANCEL]
- mov [bp+EXITKEY],ax
- mov word [bp+PEDIT],0
- jmp leave_editor
 .allocation_failed:
  mov word [bp+PBUSY],0
  mov [bp+ERR],ax
- jmp redraw
+.return_error:
+ mov ax,[bp+ERR]
+ ret
 .extended:
 
  jmp process_time_stretch
@@ -1011,6 +1033,13 @@ msg_edit_keys db 'TRIM      SOUNDS    RESAMPLE  BACK',0
 %include "normalize.asm"
 
 process_render_done:
+ cmp word [bp+PCANCEL],0
+ je .no_command
+ mov ax,[bp+PCANCEL]
+ mov [bp+EXITKEY],ax
+ mov word [bp+PEDIT],0
+ jmp leave_editor
+.no_command:
  cmp word [bp+ERR],-22
  jne .not_cancelled
  mov word [bp+PEDIT],0
@@ -1019,10 +1048,17 @@ process_render_done:
  je .audition
  cmp word [bp+ERR],0
  jne .commit_failed
+ cmp word [bp+PTYPE],2
+ je .committed
+ cmp word [bp+PTYPE],4
+ je .committed
+ cmp word [bp+PTYPE],5
+ je .committed
  call process_replace
  or ax,ax
  js .commit_failed
  call 0xb99a:0x1044
+.committed:
  mov word [bp+PEDIT],0
  mov ax,[bp+PCOMMIT]
  mov word [bp+PCOMMIT],0
@@ -1092,37 +1128,9 @@ normalize_entry:
 section .tail start=0xef50
 
 process_time_stretch:
- call ensure_selected_bpm
- mov bx,[bp+SID]
- mov ax,1
- call 0xb99a:0x9c0
- mov [bp+SPRIOR],ax
- or ax,ax
- jz .execute
- cmp ax,[bp+PVAL]
- jne .execute
- mov word [bp+PEDIT],0
- mov word [bp+PCOMMIT],0
- mov word [bp+PDIRTY],0
- mov word [bp+ERR],0
- jmp redraw
-.execute:
  call 0xb99a:0x0ba0
  mov [bp+ERR],ax
- push ax
- call process_refresh
- pop ax
- or ax,ax
- js .error
- mov word [bp+PDIRTY],0
- mov word [bp+PAB],0
-.error:
- cmp word [bp+PCANCEL],0
- je process_render_done
- mov ax,[bp+PCANCEL]
- mov [bp+EXITKEY],ax
- mov word [bp+PEDIT],0
- jmp leave_editor
+ ret
 
 msg_target_required db 'SET TARGET BPM',0
 section .extension start=0xd400

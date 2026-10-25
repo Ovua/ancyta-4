@@ -34,12 +34,7 @@ process_live_toggle:
  je play_key.allowed
  cmp word [bp+REC],0
  je wait_event
- cmp word [bp+NUMCOUNT],0
- je .confirmed
- cmp word [bp+PTYPE],2
- jne process_commit_number
- mov ax,14
- call 0xb99a:0x9c0
+ call process_accept_number
 .confirmed:
  mov word [bp+PCOMMIT],5
  mov word [bp+LAUTOPLAY],0
@@ -186,7 +181,10 @@ live_chunk:
 
 process_create:
  cmp word [bp+PTYPE],6
- jne wait_event
+ je .copy
+ call 0x7900:0x410
+ jmp redraw
+.copy:
  mov word [bp+LAUTOPLAY],0
  jmp process_render
 

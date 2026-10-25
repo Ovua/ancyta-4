@@ -333,6 +333,7 @@ rom_rate_reset:
  pushf
  call native_service_ready
  jc 1f
+ lcall 0x6c00,0x180
  lcall 0x7400,0x90
 1:popf
  retf
@@ -389,3 +390,25 @@ rom_audio_transport:
 3:cmp byte ptr [0x8623],0
  ljmp 0xdca2,9
 2:retf
+
+rom_fx_enum:
+ call native_service_ready
+ jc 1f
+ lcall 0x6c00,0x190
+ retf
+1:cmp byte ptr es:[bx+0x4800],0
+ retf
+rom_fx_deleted:
+ call native_service_ready
+ jc 1f
+ pusha
+ push es
+ mov ax,ss:[bp+6]
+ lcall 0x6c00,0x170
+ pop es
+ popa
+1:xor ax,ax
+ pop di
+ pop si
+ leave
+ retf

@@ -71,10 +71,13 @@ process_replace:
  mov dx,[bp+EN+2]
  mov [bp+ORIGEN],ax
  mov [bp+ORIGEN+2],dx
+ cmp word [bp-8030],0
+ jne .private_done
  call full_view
  call scan_wave
  call process_refresh
  mov word [bp+NMARK],0
+.private_done:
  xor ax,ax
  ret
 .rollback:

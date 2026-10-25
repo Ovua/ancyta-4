@@ -36,6 +36,30 @@ _start:
  jmp native_box_enter56
 .org 0xf0
  jmp native_box_leave56
+ .org 0x100
+ jmp fx_clone58
+ .org 0x110
+ jmp fx_swap58
+ .org 0x120
+ jmp fx_delete58
+ .org 0x130
+ jmp fx_registry58
+ .org 0x140
+ jmp fx_geometry58
+ .org 0x150
+ jmp fx_stage58
+ .org 0x160
+ jmp fx_select58
+ .org 0x170
+ jmp fx_forget58
+ .org 0x180
+ jmp fx_allocated58
+ .org 0x190
+ jmp fx_enum58
+ .org 0x1a0
+ jmp fx_ui_load58
+ .org 0x1b0
+ jmp fx_config58
 
 service_focus:
  pusha

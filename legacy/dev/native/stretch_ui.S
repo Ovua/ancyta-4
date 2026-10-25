@@ -172,16 +172,28 @@ char:
 .org 0x300
 footer_overlay:
  cmp word ptr ss:[bp-5298],2
+ je footer_allowed58
+ cmp word ptr ss:[bp-5298],4
+ je footer_allowed58
+ cmp word ptr ss:[bp-5298],5
  jne footer_done
+footer_allowed58:
  cmp word ptr ss:[bp-10],10
  jne footer_done
  cmp word ptr ss:[bp-5342],0
  jne footer_done
  pusha
+ mov bx,127
+ mov dx,57
+ mov si,offset reset_label58
+ call footer_text54
+ cmp word ptr ss:[bp-5298],2
+ jne footer_pop58
  mov bx,64
  mov dx,57
  mov si,offset sync_label
  call footer_text54
+footer_pop58:
  popa
 footer_done:
  retf
@@ -218,3 +230,7 @@ footer_text54:
  jmp 1b
 2:popa
  ret
+
+reset_label58: .asciz "RESET"
+.org 0x400
+.include "fx58_manager.S"
