@@ -472,14 +472,15 @@ chop_preview55:
 wave_prepare55:
  push es
  mov ax,ss:[bp-102]
+ cmp ax,128
+ jae wc_abort66
  mov bx,ax
  and bx,63
  imul bx,bx,136
  add bx,0x1e00
  mov cs:[wc_slot],bx
- inc ax
- mov cs:[bx],ax
- dec ax
+
+ mov word ptr cs:[bx],0
  imul di,ax,36
  add di,0x4800
  mov ax,0xa2ae
@@ -490,6 +491,11 @@ wave_prepare55:
  mov cs:[bx+4],dx
  mov cs:[wc_len],ax
  mov cs:[wc_len+2],dx
+ test dx,dx
+ jnz 1f
+ cmp ax,64
+ jb wc_abort66
+1:
  mov ax,es:[di+32]
  mov dx,es:[di+34]
  mov cs:[wc_base],ax
@@ -532,14 +538,17 @@ wc_read:
  mov dx,cs:[wc_len+2]
  sub ax,cs:[wc_pos]
  sbb dx,cs:[wc_pos+2]
- mov cx,512
+ mov cx,256
  test dx,dx
  jnz 1f
  cmp ax,cx
  jae 1f
  mov cx,ax
-1:mov cs:[wc_buffered],cx
- mov word ptr cs:[wc_pointer],0xe75e
+1:test cx,cx
+ jz wc_abort66
+ mov cs:[wc_buffered],cx
+ lea si,[bp-6000]
+ mov cs:[wc_pointer],si
  mov ax,cs:[wc_base]
  mov dx,cs:[wc_base+2]
  add ax,cs:[wc_pos]
@@ -551,9 +560,10 @@ wc_read:
  push cx
  push dx
  push ax
- push ds
- push 0xe75e
- lcall 0xcf92,0xc
+ push ss
+ push si
+ lcall 0x6c00,0x1300
+ jc wc_dma_failed66
  add sp,14
 wc_samples:
  mov cx,cs:[wc_buffered]
@@ -568,7 +578,7 @@ wc_samples:
  mov si,cs:[wc_pointer]
  mov bx,cs:[wc_min]
  mov dx,cs:[wc_max]
-2:lodsw
+2:ss lodsw
  cmp ax,bx
  jge 3f
  mov bx,ax
@@ -607,8 +617,16 @@ wc_samples:
  mov ax,cs:[wc_channel]
  cmp ax,cs:[wc_stereo]
  jbe wc_channel_loop
+ mov bx,cs:[wc_slot]
+ mov ax,ss:[bp-102]
+ inc ax
+ mov cs:[bx],ax
+wc_abort66:
  pop es
  ret
+wc_dma_failed66:
+ add sp,14
+ jmp wc_abort66
 wave_invalidate55:
  push ax
  push bx
@@ -640,8 +658,8 @@ wc_pointer:.word 0
 wc_column:.word 0
 wc_min:.word 0
 wc_max:.word 0
-.include "native_page56.S"
 .include "levels56.S"
  .include "fx58_helpers.S"
+.include "hardware65.S"
 .org 0x1e00
 .space 0x2200,0

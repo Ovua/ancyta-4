@@ -97,6 +97,7 @@ call group_context
 retf
 
 entry:
+ call 0xf000:0x0d5a
  push bp
  sub sp,SIZE
  mov bp,sp
@@ -197,6 +198,20 @@ poll_hook:
 .exit:
  jmp 0xc303:0x0bc6
 
+context_lcd:
+ xor di,di
+ mov es,di
+ les di,[es:0x10c]
+ cmp word [es:di+3],MODSEG
+ jne .bad
+ cmp word [es:di+5],0x414d
+ jne .bad
+ clc
+ ret
+.bad:
+ stc
+ ret
+
 lcd_gate:
  pushf
  pusha
@@ -206,7 +221,7 @@ lcd_gate:
  cmp byte [es:di+200],1
  je .suppressed
 .main:
- call context
+ call context_lcd
  jc .native
  cmp word [es:di+ACTIVE],0
  je .native
@@ -246,9 +261,10 @@ idle_render:
  jc .done
  cmp word [es:di+ACTIVE],0
  je .done
+ call 0x6c00:0x12c0
+ jc .done
  mov bp,di
- xor ax,ax
- call 0xb99a:0x9c0
+
  call journal_idle
  call help_idle
  call undo_idle
@@ -269,10 +285,7 @@ int43_hook:
  mov si,ax
  call context
  jc .done
- cmp si,0
- je .restore
- cmp si,1
- je .restore
+
  cmp si,5
  je .save
  cmp si,6
@@ -372,6 +385,13 @@ render:
  pusha
  push ds
  push es
+ call group_context
+ jc .graphics65
+ cmp byte [es:di+203],0
+ je .graphics65
+ call restore_text
+ jmp .done
+.graphics65:
  mov ax,0x7400
  mov es,ax
  cmp word [es:0x3a5c],1
@@ -381,6 +401,7 @@ render:
  les di,[0x7d7b]
  mov ax,[es:di+1]
  mov dx,[es:di+3]
+ call 0x6c00:0x1200
  xor bx,bx
  cmp ax,[bp+FOCUS]
  jne .changed
@@ -605,14 +626,19 @@ render:
  mov bx,di
 .write:
  mov al,[ss:bp+di+FB]
- mov [ss:bp+di+PREV],al
  mov ah,0x0c
  call lcd_write
+ jc .lcd_failed
+ mov [ss:bp+di+PREV],al
  inc bx
 .next:
  inc di
  loop .byte
  mov word [bp+VALID],1
+ jmp .done
+.lcd_failed:
+ mov word [bp+VALID],0
+ mov word [bp+ACTIVE],0
 .done:
  pop es
  pop ds
@@ -777,20 +803,9 @@ invert_pixel:
  popa
  ret
 lcd_write:
- push ax
-.busy:
- in al,0xe2
- test al,0x80
- jnz .busy
- pop ax
- push ax
- mov al,ah
- out 0xe2,al
- times 6 nop
- pop ax
- out 0xe0,al
- times 6 nop
+ call 0xb99a:0xfc8
  ret
+
 tc_labels dw tc_off,tc_off,tc_off,tc_4,tc_4t,tc_8,tc_8t,tc_16,tc_16t,tc_32,tc_unknown
 tc_off db 'TC:OFF',0
 tc_4 db 'TC:1/4',0

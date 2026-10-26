@@ -679,7 +679,7 @@ audio_cursor:
 audio_write:
  pusha
  pushf
- cli
+
  push 0
  push 0
  push word ptr cs:[A_COUNT]
@@ -687,7 +687,7 @@ audio_write:
  push ax
  push cs
  push si
- lcall 0xcf92,0xc
+ lcall 0xb99a,0xf88
  add sp,14
  popf
  popa

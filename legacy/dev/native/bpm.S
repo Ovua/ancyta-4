@@ -304,6 +304,7 @@ envelope:
  add ax,es:[di+JOBPOS]
  adc dx,es:[di+JOBPOS+2]
  call read_energy
+ jc unknown
  mov es:[di+TMPENG],ax
  cmp word ptr es:[di+JOBSTEREO],0
  je energy_ready
@@ -314,6 +315,7 @@ envelope:
  add ax,es:[di+JOBLEN]
  adc dx,es:[di+JOBLEN+2]
  call read_energy
+ jc unknown
  add ax,es:[di+TMPENG]
  shr ax,1
 energy_ready:
@@ -387,7 +389,8 @@ read_energy:
  push es
  lea ax,[di+PCM]
  push ax
- lcall 0xcf92,0x000c
+ lcall 0x6c00,0x1300
+ jc energy_io_failed65
  add sp,14
  pop di
  pop es
@@ -410,6 +413,13 @@ energy_loop:
  mov ax,bx
  mov cx,es:[di+9020]
  div cx
+ clc
+ ret
+energy_io_failed65:
+ add sp,14
+ pop di
+ pop es
+ stc
  ret
 correlation:
  mov si,es:[di+LAG]
@@ -1097,23 +1107,7 @@ progress_send_byte:
  popa
  ret
 lcd_byte:
- push ax
-lcd_wait:
- in al,0xe2
- test al,0x80
- jnz lcd_wait
- pop ax
- push ax
- mov al,ah
- out 0xe2,al
- nop
- nop
- nop
- nop
- pop ax
- out 0xe0,al
- nop
- nop
+ lcall 0xb99a,0xfc8
  ret
 progress_label:.asciz "Processing"
 
@@ -1390,8 +1384,8 @@ wave_animation:
  cmp ax,10
  jb wave_animation_done
  mov es:[di+WAVE_TICK],dx
- call progress_overlay
- mov word ptr ss:[bp-5280],0
+ add word ptr ss:[bp-6830],8
+ lcall 0xf100,0x3c
 wave_animation_done:
  retf
 

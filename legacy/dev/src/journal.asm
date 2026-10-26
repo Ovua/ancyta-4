@@ -444,7 +444,7 @@ undo_idle:
  jne .done
  cmp word [bp+QOVER],0
  jne .done
- inc word [0x9757]
+ inc byte [0x9757]
  mov ax,[bp+QHEAD]
  cmp ax,[bp+QTAIL]
  jne .unlock
@@ -572,7 +572,7 @@ undo_idle:
  mov [bp+NOTICETIME],ax
  mov word [bp+VALID],0
 .unlock:
- dec word [0x9757]
+ dec byte [0x9757]
 .done:
  ret
 

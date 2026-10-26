@@ -377,7 +377,7 @@ stretch_read:
  mov ax,[bp+SBUFPTR]
  add ax,bp
  push ax
- call 0xcf92:0x000c
+ call 0xb99a:0xf88
  add sp,14
 .done:
  pop es

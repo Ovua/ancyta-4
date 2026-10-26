@@ -1000,7 +1000,7 @@ rs_read_block:
  push ax
  push cs
  push si
- lcall 0xcf92,0xc
+ lcall 0xb99a,0xf88
  add sp,14
  pop es
  popa
@@ -1018,7 +1018,7 @@ rs_write_block:
  push ax
  push cs
  push OUTPUTBUF
- lcall 0xcf92,0xc
+ lcall 0xb99a,0xf88
  add sp,14
  popa
  ret
@@ -1620,6 +1620,7 @@ process_template:
  .asciz "NORMALIZE RESAMPLE            BACK      "
 .include "resample55.S"
 .include "audio_rec.S"
+.include "split_map65.S"
 .org 0x2e00
 .space 0x200,0
 .org 0x3000

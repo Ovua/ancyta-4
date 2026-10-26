@@ -1,23 +1,35 @@
 application_entry:
+ call 0xf000:0x0d3a
  push bp
- sub sp,6880
+ sub sp,16
  mov bp,sp
  pusha
  push ds
  push es
- push ss
- pop es
- mov di,bp
+ call 0xf000:0x0d42
+ call 0xb99a:0x9d0
+ call 0xf000:0x0d66
+ call 0xf000:0x3f42
+ jnc .ram_checked
+ call 0xf000:0x0d62
+.bad_ram:
+ sti
+ hlt
+ jmp .bad_ram
+.ram_checked:
+ call 0xf000:0x0d4a
+ mov ax,0x6a52
+ mov es,ax
+ xor di,di
  xor ax,ax
  mov cx,3440
  cld
  rep stosw
- mov byte [bp],0xea
- mov word [bp+1],256
- mov word [bp+3],MODSEG
- mov word [bp+5],0x4143
- call 0xb99a:0x9d0
- mov word [bp+16],0x0101
+ mov byte [es:0],0xea
+ mov word [es:1],256
+ mov word [es:3],MODSEG
+ mov word [es:5],0x4143
+ mov word [es:16],0x0101
  xor ax,ax
  mov es,ax
  mov ax,[es:0x10c]
@@ -26,9 +38,10 @@ application_entry:
  mov [bp+10],ax
  pushf
  cli
- mov [es:0x10c],bp
- mov [es:0x10e],ss
+ mov word [es:0x10c],0
+ mov word [es:0x10e],0x6a52
  popf
+ call 0xf000:0x0d52
  call 0xc425:0x0009
  mov [bp+12],ax
  xor ax,ax
@@ -44,7 +57,7 @@ application_entry:
  pop ds
  popa
  mov ax,[bp+12]
- lea sp,[bp+6880]
+ lea sp,[bp+16]
  pop bp
  retf
 application_int43:
@@ -125,6 +138,7 @@ settings_menu:
 .live_value:
  mov bx,0x0416
  call settings_text
+ call 0x6c00:0x1c60
  mov bx,0x0601
  mov si,msg_session
  call settings_text
@@ -138,6 +152,8 @@ settings_menu:
  je .help_toggle
  cmp ax,0x79
  je .live_toggle
+ cmp ax,0x7a
+ je .display_toggle65
  cmp ax,0x75
  je .back
  cmp ax,0x4d
@@ -152,6 +168,9 @@ settings_menu:
  jmp .draw
 .live_toggle:
  xor byte [es:bp+16],1
+ jmp .draw
+.display_toggle65:
+ xor byte [es:bp+203],1
  jmp .draw
 .back:
  xor ax,ax
@@ -201,4 +220,4 @@ msg_live_option: db 'Live Overdub:',0
 msg_on: db 'ON',0
 msg_off: db 'OFF',0
 msg_session: db 'Session settings / reset on power-off',0
-msg_settings_footer: db 'UNDO      LIVE OD             BACK',0
+msg_settings_footer: db 'UNDO      LIVE OD   DISPLAY   BACK',0

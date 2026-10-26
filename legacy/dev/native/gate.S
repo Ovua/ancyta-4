@@ -63,11 +63,10 @@ install:
  mov cx,32768
  cld
  rep stosw
- mov dx,0xff30
- in ax,dx
- push ax
+
  mov ax,6
- out dx,ax
+ call select_rom_page
+ push ax
  mov ax,0x6000
  mov ds,ax
  mov ax,0x7e00
@@ -90,7 +89,7 @@ install:
  rep movsw
 
  mov ax,7
- out dx,ax
+ call select_rom_page
  mov ax,0x7400
  mov es,ax
  xor si,si
@@ -98,7 +97,7 @@ install:
  mov cx,8192
  rep movsw
  mov ax,10
- out dx,ax
+ call select_rom_page
  mov ax,0x7000
  mov es,ax
  xor si,si
@@ -106,7 +105,7 @@ install:
  mov cx,8192
  rep movsw
  mov ax,11
- out dx,ax
+ call select_rom_page
  mov ax,0x6c00
  mov es,ax
  xor si,si
@@ -114,7 +113,7 @@ install:
  mov cx,8192
  rep movsw
  pop ax
- out dx,ax
+ call select_rom_page
  mov ax,0x7a00
  mov es,ax
  mov word ptr es:[MAGIC],0x4244
@@ -123,6 +122,34 @@ install:
  pop ds
  popa
  retf
+
+select_rom_page:
+ push dx
+ push es
+ push bx
+ xor bx,bx
+ mov es,bx
+ push word ptr es:[0x54]
+ push word ptr es:[0x56]
+ mov word ptr es:[0x54],offset page_normal
+ mov word ptr es:[0x56],cs
+ .byte 0x0f,0xf0,0x15
+page_normal:
+ mov dx,0xff30
+ mov bx,ax
+ in ax,dx
+ and ax,0x03ff
+ xchg ax,bx
+ out dx,ax
+ mov ax,bx
+ .byte 0x0f,0xe0,0x15
+page_expanded:
+ pop word ptr es:[0x56]
+ pop word ptr es:[0x54]
+ pop bx
+ pop es
+ pop dx
+ ret
 
 .org 0x1e0
 stretch_guard:

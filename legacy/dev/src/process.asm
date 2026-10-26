@@ -567,7 +567,7 @@ process_read:
  push ss
  add si,bp
  push si
- call 0xcf92:0x000c
+ call 0xb99a:0xf88
  add sp,14
  popa
  ret
@@ -590,7 +590,7 @@ process_write:
  push ss
  add si,bp
  push si
- call 0xcf92:0x000c
+ call 0xb99a:0xf88
  add sp,14
  popa
  ret
@@ -1128,10 +1128,11 @@ normalize_entry:
 section .tail start=0xef50
 
 process_time_stretch:
- call 0x7900:0x450
- or ax,ax
- js .done
+
+ sub sp,2048
+ mov [bp-8172],sp
  call 0xb99a:0x0ba0
+ add sp,2048
 .done:
  mov [bp+ERR],ax
  ret

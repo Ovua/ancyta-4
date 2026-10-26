@@ -151,6 +151,8 @@ main_bars_done:
 main_bars_key_filter:
  mov al,ss:[bp-1]
  mov ah,[0x7d79]
+ lcall 0x6c00,0x1240
+ jc main_bars_key_select
  cmp ah,19
  je main_bars_key_inside
  cmp al,0x21

@@ -71,6 +71,24 @@ filter_footer:
 filter_plain_keys db '[Play]                        [Back]',0
 filter_keys db '[Play]                        [Back]',0
 
+times 0x160-($-$$) db 0xff
+
+saturation_pointer66:
+ push ax
+ push bx
+ push cx
+ push dx
+ push si
+ call 0xf080:0x598
+ call 0xfbb0:0x220
+ add di,2688
+ pop si
+ pop dx
+ pop cx
+ pop bx
+ pop ax
+ ret
+
 times 0x200-($-$$) db 0xff
 
 assign_return:
@@ -85,6 +103,7 @@ assign_return:
 times 0x220-($-$$) db 0xff
 saturation_table:
  pusha
+ push es
  mov ax,[bp+PVAL]
  cmp ax,[bp+SATDRIVE]
  jne .build
@@ -96,7 +115,7 @@ saturation_table:
  je .done
 .build:
  mov si,0x8000
- call 0x160
+ call saturation_pointer66
  mov cx,2048
 .loop:
  mov ax,si
@@ -107,7 +126,7 @@ saturation_table:
  pop di
  pop si
  pop cx
- mov [ss:bp+di],ax
+ mov [es:di],ax
  add di,2
  add si,32
  loop .loop
@@ -115,7 +134,7 @@ saturation_table:
  push di
  call 0xf100:40
  pop di
- mov [ss:bp+di],ax
+ mov [es:di],ax
  mov ax,[bp+PVAL]
  mov [bp+SATDRIVE],ax
  mov ax,[bp+PMIX]
@@ -123,6 +142,7 @@ saturation_table:
  mov ax,[bp+POUTPUT]
  mov [bp+SATOUT],ax
 .done:
+ pop es
  popa
  retf
 
