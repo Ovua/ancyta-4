@@ -46,6 +46,12 @@ fx_render58:
  jne fx_render_apply59
  cmp word ptr ss:[bp-5462],0
  jne fx_render_apply59
+
+ cmp word ptr ss:[bp-92],0
+ je fx_render_neutral60
+ cmp word ptr ss:[bp+FRESET],0
+ je fx_render_apply59
+fx_render_neutral60:
  mov ax,ss:[bp-4]
  lcall 0x7900,0x420
  jc fx_render_apply59
@@ -338,5 +344,24 @@ fx_fields58:
  .word -5298,-5300,-5464,-6802,-6804,-6806,-6808,-6970,-6972,-6974,-5476,-5302
 
 fx_core58:
+ pusha
+ push es
+ lcall 0xfbb0,0x220
+ jc fx_workspace_bad60
+ mov ax,ss
+ mov dx,es
+ cmp ax,dx
+ jne fx_workspace_bad60
+ add di,2688
+ mov ss:[bp+FSCRATCH60],di
+
+ mov word ptr ss:[bp-6820],0
+ pop es
+ popa
  xor ax,ax
+ retf
+fx_workspace_bad60:
+ pop es
+ popa
+ mov ax,-23
  retf

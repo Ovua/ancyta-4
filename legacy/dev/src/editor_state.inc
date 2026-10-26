@@ -16,7 +16,7 @@
 %define LOADINGTICK -6830
 %define FXMODE -6826
 %define FXINDEX -6828
-%define SATLUT -12000
+
 %define SATDRIVE -6820
 %define SATMIX -6822
 %define SATOUT -6824
@@ -160,5 +160,5 @@
 %define PFRACR -5432
 %define PLBUF -6000
 %define PRBUF -6512
-%define STACKSIZE 12288
+%define STACKSIZE 8192
 %define DMA 0xe75e

@@ -1128,7 +1128,11 @@ normalize_entry:
 section .tail start=0xef50
 
 process_time_stretch:
+ call 0x7900:0x450
+ or ax,ax
+ js .done
  call 0xb99a:0x0ba0
+.done:
  mov [bp+ERR],ax
  ret
 

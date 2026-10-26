@@ -18,3 +18,5 @@
 .equ FCACHE,-8110
 .equ FGEO,-8150
 .equ FMATH,-8170
+
+.equ FSCRATCH60,-8172
