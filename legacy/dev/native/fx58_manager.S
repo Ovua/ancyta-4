@@ -41,6 +41,26 @@ fx_reset58:
  jmp fx_begin58
 2:retf
 fx_render58:
+
+ cmp word ptr ss:[bp-5460],5
+ jne fx_render_apply59
+ cmp word ptr ss:[bp-5462],0
+ jne fx_render_apply59
+ mov ax,ss:[bp-4]
+ lcall 0x7900,0x420
+ jc fx_render_apply59
+ mov ax,ss:[bp-5298]
+ mov dl,1
+ cmp ax,5
+ je fx_render_test59
+ mov dl,2
+ cmp ax,4
+ je fx_render_test59
+ mov dl,4
+fx_render_test59:
+ test es:[di],dl
+ jz fx_reset58
+fx_render_apply59:
  mov word ptr ss:[bp+FRESET],0
 fx_begin58:
  mov word ptr ss:[bp-92],0
