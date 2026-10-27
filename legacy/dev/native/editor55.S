@@ -423,4 +423,6 @@ chop_lineage55:
  .include "fx58_helpers.S"
 .include "hardware65.S"
 .org 0x1d00
-.space 0x2300,0
+.space 0x80,0
+.include "diagnostic68.S"
+.org 0x4000

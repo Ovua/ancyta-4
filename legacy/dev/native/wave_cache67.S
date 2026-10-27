@@ -5,6 +5,8 @@ wave_slot67:
  add bx,W_CACHE
  ret
 wave_cache_load67:
+ stc
+ ret
  cmp word ptr ss:[bp+UI_ZOOM],0
  jne wc_miss67
  mov ax,ss:[bp+UI_SID]
@@ -59,6 +61,7 @@ chop_preview55:
  retf
 
 wave_cache_save67:
+ ret
  cmp word ptr ss:[bp+UI_ZOOM],0
  jne wc_save_done67
  mov ax,ss:[bp+UI_SID]
@@ -111,6 +114,7 @@ wc_save_done67:
  ret
 
 wave_invalidate55:
+ retf
  push bx
  cmp ax,128
  jae 1f

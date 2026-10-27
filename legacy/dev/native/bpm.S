@@ -377,6 +377,20 @@ normalize_envelope:
  jmp unlock
 read_energy:
 
+ push ax
+ push es
+ mov ax,0x6c00
+ mov es,ax
+ cmp word ptr es:[0x1d00],3
+ jne 8f
+ cmp word ptr es:[0x1d06],1
+ jne 8f
+ mov word ptr es:[0x1d06],2
+ mov ax,11
+ lcall 0x6c00,0x260
+8:pop es
+ pop ax
+
  push es
  push di
  push 1
@@ -922,6 +936,7 @@ manual_s:.asciz "MAN"
 target_s:.asciz "SET"
 
 ensure_ready:
+ jmp get_bpm
  cmp bx,128
  jae absent
  cmp word ptr [0xa7ae],0

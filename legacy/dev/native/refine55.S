@@ -73,6 +73,16 @@ _start:
  jmp editor_cancel_active67
 .org 0x210
  jmp wave_page67
+.org 0x220
+ jmp diag_key68
+.org 0x230
+ jmp diag_idle68
+.org 0x240
+ jmp diag_overlay68
+.org 0x250
+ jmp diag_reset68
+.org 0x260
+ jmp diag_marker68
 
 service_focus:
  pusha

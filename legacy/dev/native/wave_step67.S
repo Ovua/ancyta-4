@@ -90,6 +90,10 @@ ws_read67:
  jz ws_failed67
  mov cs:[J_BUFFERED],cx
  mov word ptr cs:[J_STAGE],1
+ cmp word ptr cs:[J_BLOCKS],0
+ jne 8f
+ call diag_before_wave68
+8:
  push 1
  push 0
  push cx
@@ -101,6 +105,10 @@ ws_read67:
  jc ws_dma_failed67
  add sp,14
  inc word ptr cs:[J_BLOCKS]
+ cmp word ptr cs:[J_BLOCKS],1
+ jne 8f
+ call diag_after_wave68
+8:
  mov word ptr cs:[J_STAGE],2
  mov ax,cs:[J_BUFFERED]
  add cs:[J_SRC],ax
@@ -162,6 +170,8 @@ ws_store67:
  mov word ptr cs:[J_PHASE],3
  jmp ws_done67
 ws_complete67:
+ mov ax,7
+ lcall 0x6c00,0x260
  mov word ptr cs:[J_STAGE],3
  lcall 0xf080,0x6c0
  call wave_cache_save67

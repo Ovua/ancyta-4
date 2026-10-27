@@ -1,4 +1,5 @@
 wave_start67:
+ lcall 0x6c00,0x250
  pusha
  push es
  lcall 0x6c00,0x1500
@@ -107,18 +108,13 @@ editor_idle67:
  cmp word ptr ss:[bp+UI_WAVEGUARD],0
  jne wi_done67
  mov word ptr ss:[bp+UI_WAVEGUARD],1
- cmp word ptr ss:[bp+UI_WAVEPENDING],0
- je wi_bpm67
- call wave_step67
- jmp wi_display67
-wi_bpm67:
- cmp word ptr ss:[bp+UI_WAVESTATUS],0
- jne wi_display67
- mov ax,6
- lcall 0xb99a,0x9c0
- test ax,ax
- jz wi_display67
- mov word ptr ss:[bp+UI_WAVEQUANT],1
+
+ cmp word ptr ss:[bp+UI_REC],0
+ je wi_unlock67
+ mov ax,ss:[bp+UI_LEN]
+ or ax,ss:[bp+UI_LEN+2]
+ jz wi_unlock67
+ lcall 0x6c00,0x230
 wi_display67:
  cmp word ptr ss:[bp+UI_WAVEQUANT],0
  je wi_unlock67
@@ -141,6 +137,9 @@ wi_done67:
  retf
 
 wave_cancel67:
+ mov word ptr cs:[0x1d00],0
+ mov word ptr cs:[0x1d02],16
+ mov word ptr cs:[0x1cc6],16
  mov word ptr ss:[bp+UI_WAVEPENDING],0
  mov word ptr ss:[bp+UI_WAVESTATUS],2
  mov word ptr ss:[bp+UI_WAVEQUANT],1
@@ -156,8 +155,6 @@ editor_cancel_active67:
  mov bp,es:[di+204]
  test bp,bp
  jz 1f
- cmp word ptr ss:[bp+UI_WAVEPENDING],0
- je 1f
  lcall 0x6c00,0x1e0
 1:pop es
  popa

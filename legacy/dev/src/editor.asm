@@ -3,6 +3,7 @@ cpu 186
 org 0
 section .primary start=0
 %include "editor_state.inc"
+%include "diag_trap.inc"
 
 push si
 xor si,si
@@ -75,6 +76,8 @@ entry:
  mov cx,STACKSIZE/2
  rep stosw
  mov [bp+FXMODE],si
+ call 0x6c00:0x250
+ call 0xf000:DIAG_INSTALL68
  mov word [bp+POUT],-1
  xor ax,ax
  mov al,[0xd6ad]
@@ -190,23 +193,9 @@ wait_event:
  call stop_preview
  jmp play_key.start
 .normal_input56:
- call 0x6c00:0x210
- jc .wave_ready65
- cmp word [bp+WAVEPENDING],0
- je .not_loading67
- cmp ax,0x75
- jne .not_loading67
- call 0x6c00:0x1e0
- jmp redraw
-.not_loading67:
- cmp word [bp+WAVESTATUS],0
- je .wave_ready65
- cmp ax,0x75
- jne .wave_ready65
- call scan_wave
- cmp word [bp+EXITKEY],0
- jne leave_editor
- jmp redraw
+ call 0x6c00:0x220
+ test ax,ax
+ jz redraw
 .wave_ready65:
  call 0x7000:0x70
  cmp word [bp+PAGE],3
@@ -2503,6 +2492,7 @@ leave_editor:
  push 0
  call 0xd6d4:0x003f
  add sp,2
+ call 0xf000:DIAG_REMOVE68
  pop es
  popa
  mov ax,[bp+EXITKEY]
@@ -3185,7 +3175,7 @@ draw:
  jne .flush
  call softkeys
 .flush:
- call 0x6c00:0x1540
+ call 0x6c00:0x240
  call 0x6c00:0xc0
  cmp word [bp+LCDVALID],0
  jne .mode_ready
@@ -3406,6 +3396,26 @@ fifo_read_hook:
  mov si,[ss:si]
  cmp word [ss:si+4],0xf100
  je .done
+
+ cmp word [ss:si+4],0x6c00
+ jne .native
+ push es
+ push si
+ call 0xfbb0:544
+ pop si
+ jc .owner_mismatch68
+ mov ax,ss
+ cmp [es:di+206],ax
+ jne .owner_mismatch68
+ mov ax,[ss:si]
+ test ax,ax
+ jz .owner_mismatch68
+ cmp [es:di+204],ax
+ jne .owner_mismatch68
+ pop es
+ jmp .done
+.owner_mismatch68:
+ pop es
 .native:
  cmp cl,0x1c
  jne .minus

@@ -325,6 +325,7 @@ wb_bad67:
 .org 0x19a0
 
 wave_invalidate_all67:
+ retf
  pusha
  mov bx,W_CACHE
  mov cx,64
