@@ -4,11 +4,9 @@
 %define TCAND -6946
 %define TTHRESH -6948
 %define TFIRST -6952
-%define CACHEHAND -6868
 %define WAVEPENDING -6862
 %define WAVEQUANT -6864
 %define FASTPAD -6866
-%define WAVEMETA -7900
 %define SLTUNES -3810
 %define SLVALID -6852
 %define CHOPST -6856
@@ -162,3 +160,8 @@
 %define PRBUF -6512
 %define STACKSIZE 8192
 %define DMA 0xe75e
+%define RAW16 -7940
+%define WAVEPREVIEW -6878
+%define WAVESTATUS -8178
+%define WAVEGUARD -8180
+%define WAVETICK -8182

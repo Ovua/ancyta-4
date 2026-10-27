@@ -18,18 +18,7 @@ _start:
  shl bx,4
  add bx,di
  mov word ptr es:[bx+208],0
- cmp word ptr es:[di+2258],0
- jne done
- inc ax
- lea bx,[di+2280]
- mov cx,17
-slot:
- cmp word ptr es:[bx],ax
- jne next
- mov word ptr es:[bx],0
-next:
- add bx,24
- loop slot
+ lcall 0x6c00,0x70
 done:
  pop es
  popa

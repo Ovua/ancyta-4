@@ -3,6 +3,7 @@
 .arch i186
 .section .text
 .include "dev55_symbols.inc"
+.include "wave_job67.inc"
 .global _start
 _start:
  retf
@@ -60,6 +61,18 @@ _start:
  jmp fx_ui_load58
  .org 0x1b0
  jmp fx_config58
+.org 0x1c0
+ jmp editor_wait67
+.org 0x1d0
+ jmp editor_idle67
+.org 0x1e0
+ jmp wave_cancel67
+.org 0x1f0
+ jmp wave_start67
+.org 0x200
+ jmp editor_cancel_active67
+.org 0x210
+ jmp wave_page67
 
 service_focus:
  pusha

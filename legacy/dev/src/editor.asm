@@ -2,176 +2,7 @@ bits 16
 cpu 186
 org 0
 section .primary start=0
-%define CHOPBEATS -3812
-%define PADCOUNT -3814
-%define TSCORES -3942
-%define TCAND -6946
-%define TTHRESH -6948
-%define TFIRST -6952
-%define CACHEHAND -6868
-%define WAVEPENDING -6862
-%define WAVEQUANT -6864
-%define FASTPAD -6866
-%define WAVEMETA -7900
-%define SLTUNES -3810
-%define SLVALID -6852
-%define CHOPST -6856
-%define CHOPEN -6860
-%define LOADINGTICK -6830
-%define FXMODE -6826
-%define FXINDEX -6828
-
-%define SATDRIVE -6820
-%define SATMIX -6822
-%define SATOUT -6824
-%define REC -2
-%define SID -4
-%define NS -6
-%define FOCUS -8
-%define PAGE -10
-%define PARTS -12
-%define SEL -14
-%define SENS -16
-%define LEN -20
-%define ST -24
-%define EN -28
-%define BASE -32
-%define STEP -36
-%define REM -38
-%define ACC -40
-%define POS -44
-%define LEFT -48
-%define SRC -52
-%define CNT -54
-%define MIN -56
-%define MAX -58
-%define COL -60
-%define STEREO -62
-%define CHAN -64
-%define TUNE -66
-%define EXITKEY -68
-%define INCR -70
-%define NMARK -72
-%define PREV -74
-%define LAST -76
-%define TEMP -80
-%define ORIGST -84
-%define ORIGEN -88
-%define CREATED -90
-%define ERR -92
-%define DEST -96
-%define COPYLEN -100
-%define NEWID -102
-%define SERIAL -104
-%define EXPORTIDX -106
-%define LEVEL -108
-%define BUSY -110
-%define NAME -128
-%define NUM -144
-%define PEAKS -624
-%define MARK -3618
-%define NAMES -1212
-%define IDS -1340
-%define FB -3260
-%define LISTIDX -3262
-%define LISTBACK -3264
-%define TYPE -3266
-%define TEMPO -3268
-%define DIVISION -3270
-%define CHOPERR -3272
-%define ASSIGN -3274
-%define BANK -3276
-%define FIRSTID -3278
-%define PADNOTES -3682
-%define TARGETPGM -3298
-%define PADMODE -3300
-%define ZOOM -3302
-%define VIEWSTART -3306
-%define VIEWLEN -3310
-%define FREEWORDS -3314
-%define DELETEID -3316
-%define NEWIDS -3746
-%define FINDSTART -3336
-%define FINDEND -3340
-%define FINDPOS -3344
-%define FOUNDPOS -3348
-%define FINDCHAN -3350
-%define NUMVALUE -3354
-%define NUMCOUNT -3356
-%define NUMSIGN -5474
-%define SPRIOR -5476
-%define LUIROW -5478
-%define PMIX -6802
-%define POUTPUT -6804
-%define PATTACK -6806
-%define PRELEASE -6808
-%define PDRY -6810
-%define PATTCOEF -6812
-%define PRELCOEF -6814
-%define PMIXCOEF -6816
-%define POUTCOEF -6818
-%define SPERCENT -6800
-%define LCDPREV -5278
-%define LCDVALID -5280
-%define TRIMFOCUS -5282
-%define DESTPGM -5284
-%define OVERWRITE -5286
-%define OCCUPIED -5288
-%define NEWPGM -5290
-%define MINGAP -5292
-%define GAPFRAMES -5296
-%define PTYPE -5298
-%define PVAL -5300
-%define PAUX -5302
-%define POUT -5304
-%define PAB -5306
-%define PFRAMES -5310
-%define PDONE -5314
-%define PINBASE -5318
-%define POUTBASE -5322
-%define PSTATE_L -5324
-%define PSTATE_R -5326
-%define PENV -5328
-%define PCOEF -5330
-%define PCOUNT -5332
-%define PTEMP -5336
-%define PGAIN -5338
-%define PDIRTY -5340
-%define PBUSY -5342
-%define LSTATE -5434
-%define LALLOC -5436
-%define LSID -5438
-%define LDRY -5440
-%define LAUTOPLAY -5442
-%define TOOLSPARENT -5444
-%define SOUNDSPARENT -5446
-%define LPOS -5450
-%define LRAW -5454
-%define LEND -5456
-%define LPROC -5458
-%define PCOMMIT -5460
-%define PEDIT -5462
-%define PRATIO -5464
-%define PADNOTE -5466
-%define PENDINGPAD -5468
-%define PADAUTOPLAY -5470
-%define FILTERPARENT -5472
-%define PCANCEL -5344
-%define PFILTER -5346
-%define PNORMPEAK -5348
-%define PNORMTARGET -5350
-%define PFRACL -5430
-%define PFRACR -5432
-%define PLBUF -6000
-%define PRBUF -6512
-%define STACKSIZE 8192
-%define DMA 0xe75e
-%define RAW16 -7940
-%define WBUFCOUNT -6870
-%define WBUFPTR -6872
-%define WENDREAD -6876
-%define WAVEPREVIEW -6878
-%define WAVESTATUS -8178
+%include "editor_state.inc"
 
 push si
 xor si,si
@@ -267,7 +98,6 @@ entry:
  call 0xb060:0x000d
 
  call effects_entry_mode
- call 0xf080:0x790
  push 0
  push ss
  lea ax,[bp+NAMES]
@@ -329,28 +159,13 @@ select_sound:
  jne .same_screen
  call graphics
 .same_screen:
- call 0xf080:0x590
- jnc .cached
- call 0xf080:0x160
- cmp word [bp+FASTPAD],0
- jne .quiet_wave
- mov word [bp+BUSY],1
- call draw
-.quiet_wave:
  call scan_wave
- jmp .ready
-.cached:
- mov word [bp+WAVESTATUS],0
- mov word [bp+WAVEPREVIEW],0
- mov word [bp+BUSY],0
- mov word [bp+WAVEPENDING],0
 .ready:
  mov word [bp+FASTPAD],0
  cmp word [bp+EXITKEY],0
  jne leave_editor
  cmp word [bp+WAVESTATUS],0
  jne redraw
- call ensure_selected_bpm
  cmp word [bp+PADAUTOPLAY],0
  je redraw
  mov word [bp+PADAUTOPLAY],0
@@ -375,12 +190,19 @@ wait_event:
  call stop_preview
  jmp play_key.start
 .normal_input56:
+ call 0x6c00:0x210
+ jc .wave_ready65
+ cmp word [bp+WAVEPENDING],0
+ je .not_loading67
+ cmp ax,0x75
+ jne .not_loading67
+ call 0x6c00:0x1e0
+ jmp redraw
+.not_loading67:
  cmp word [bp+WAVESTATUS],0
  je .wave_ready65
  cmp ax,0x75
  jne .wave_ready65
- mov word [bp+BUSY],1
- call draw
  call scan_wave
  cmp word [bp+EXITKEY],0
  jne leave_editor
@@ -714,7 +536,10 @@ cancel_delete:
  mov word [bp+PAGE],5
  jmp redraw
 delete_sound:
- call 0xf080:0x598
+ push ax
+ mov ax,[bp+SID]
+ call 0x6c00:0x70
+ pop ax
  call stop_preview
  push 1
  push 0
@@ -935,7 +760,6 @@ sound_next:
  cmp ax,[bp+NS]
  jae wait_event
 change_sound:
- call 0xf080:0x790
  mov word [bp+PADMODE],0
  push ax
  call stop_preview
@@ -2074,7 +1898,10 @@ assign_chops:
  cmp word [0xa7ae],0
  jne wait_event
  call 0xd09f:3
- call 0xf080:0x598
+ push ax
+ mov ax,[bp+SID]
+ call 0x6c00:0x70
+ pop ax
 
  cmp word [bp+NMARK],1
  jne .has_cuts
@@ -2624,23 +2451,9 @@ close_zoom:
  call scan_wave
  jmp redraw
 scan_wave:
- cmp word [bp+ZOOM],0
- jne .read
- call 0xf080:0x590
- jc .read
- mov word [bp+BUSY],0
- mov word [bp+WAVEPENDING],0
- mov word [bp+WAVEPREVIEW],0
- ret
-.read:
- call 0xf080:0x5a4
- cmp word [bp+WAVEPENDING],0
- je .done
- call 0x6c00:0x50
-.done:
- ret
 scan_wave_raw:
- call 0x6c00:0x1600
+
+ call 0x6c00:0x1f0
  ret
 
 graphics:
@@ -3959,24 +3772,6 @@ percent_coefficient:
 warm_end54:
 
 section .spare start=0x9f70
-ensure_selected_bpm:
- pusha
- cmp word [bp+PADAUTOPLAY],0
- jne .ready
- call 0xd09d:5
- test ax,ax
- jnz .ready
- mov cx,1
- mov bx,[bp+SID]
- mov ax,10
- call 0xb99a:0x9c0
- cmp dx,0x8000
- jne .ready
- mov word [bp+LCDVALID],0
-.ready:
- popa
- ret
-
 fine_wave_join:
  cmp word [bp+VIEWLEN+2],0
  jne .done

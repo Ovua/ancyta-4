@@ -263,7 +263,10 @@ global_stop:
  push es
  mov ax,0x8010
  mov ds,ax
- lcall 0xda43,2
+ call native_service_ready
+ jc 1f
+ lcall 0x6c00,0x200
+1: lcall 0xda43,2
  lcall 0xdd8a,0xe
  lcall 0xfbb0,416
  xor si,si
@@ -428,12 +431,7 @@ rom_fx_enum:
 rom_fx_deleted:
  call native_service_ready
  jc 1f
- pusha
- push es
- mov ax,ss:[bp+6]
- lcall 0x6c00,0x170
- pop es
- popa
+ lcall 0x6c00,0x1900
 1:xor ax,ax
  pop di
  pop si

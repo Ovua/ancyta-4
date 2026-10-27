@@ -223,8 +223,8 @@ lcd_gate:
 .main:
  call context_lcd
  jc .native
- cmp word [es:di+ACTIVE],0
- je .native
+ cmp word [es:di+24],0
+ jne .native
 .suppressed:
  pop es
  popa
@@ -258,7 +258,7 @@ idle_render:
  jc .done
  call 0x7800:0x40
  call context
- jc .done
+ jc .editor67
  cmp word [es:di+ACTIVE],0
  je .done
  call 0x6c00:0x12c0
@@ -269,6 +269,9 @@ idle_render:
  call help_idle
  call undo_idle
  call render
+ jmp .done
+.editor67:
+ call 0x6c00:0x1d0
 .done:
  pop es
  pop ds
@@ -385,13 +388,6 @@ render:
  pusha
  push ds
  push es
- call group_context
- jc .graphics65
- cmp byte [es:di+203],0
- je .graphics65
- call restore_text
- jmp .done
-.graphics65:
  mov ax,0x7400
  mov es,ax
  cmp word [es:0x3a5c],1

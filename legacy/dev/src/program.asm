@@ -7,7 +7,6 @@ times 2 db 0x90
 %include "program_assign.asm"
 
 times 0x800-($-$$) db 0xff
-%include "stretch.asm"
 
 %include "live.asm"
 

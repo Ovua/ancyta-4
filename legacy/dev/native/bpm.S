@@ -32,8 +32,6 @@ _start:
  je load_metadata
  cmp ax,14
  je commit_stretch_number
- cmp ax,11
- je wave_animation
  cmp ax,15
  je physical_pad_sound
  cmp ax,9
@@ -661,11 +659,35 @@ harmonic_peak:
 editor_poll:
  cmp word ptr ss:[bp-5342],0
  jne editor_unchanged
+ mov bx,ss:[bp-4]
+ cmp bx,128
+ jae editor_unchanged
+ cmp byte ptr [0xd0ac],0
+ jne editor_poll_cached
  cmp word ptr ss:[bp-10],9
  je editor_poll_cached
  cmp word ptr ss:[bp-10],10
  je editor_poll_cached
+
+ cmp word ptr es:[di+PHASE],0
+ je 2f
+ cmp es:[di+JOB],bx
+ je 2f
+ push bx
+ mov bx,es:[di+JOB]
+ call meta
+ cmp byte ptr es:[bx+8],2
+ jne 1f
+ mov byte ptr es:[bx+8],1
+1:mov word ptr es:[di+PHASE],0
+ pop bx
+2:push word ptr es:[di+MONITOR]
+ mov es:[di+MONITOR],bx
+ inc bx
+ mov es:[di+FORCEJOB],bx
  call work
+ mov word ptr es:[di+FORCEJOB],0
+ pop word ptr es:[di+MONITOR]
 editor_poll_cached:
  mov bx,ss:[bp-4]
  cmp bx,128
@@ -1371,22 +1393,6 @@ commit_source_number:
  jne 3f
  mov ss:[bp-5300],ax
 3:mov word ptr ss:[bp-5462],1
- retf
-
-wave_animation:
- cmp word ptr ss:[bp-110],0
- je wave_animation_done
- cmp word ptr ss:[bp-3302],0
- jne wave_animation_done
- mov ax,[0xd69f]
- mov dx,ax
- sub ax,es:[di+WAVE_TICK]
- cmp ax,10
- jb wave_animation_done
- mov es:[di+WAVE_TICK],dx
- add word ptr ss:[bp-6830],8
- lcall 0xf100,0x3c
-wave_animation_done:
  retf
 
 physical_pad_sound:

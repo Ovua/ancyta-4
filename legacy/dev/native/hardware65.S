@@ -212,11 +212,6 @@ wd_success:
  clc
  retf
 
-.org 0x14c0
-
-wave_poll65:
- jmp wave_poll_body65
-
 .org 0x1500
 wave_failed65:
  push es
@@ -240,7 +235,9 @@ wave_failed65:
 
 .org 0x1540
 wave_status65:
- cmp word ptr ss:[bp-110],0
+ lcall 0x6c00,0x210
+ jc 2f
+ cmp word ptr ss:[bp+UI_WAVEPENDING],0
  jne wave_busy_keys65
  cmp word ptr ss:[bp-8178],0
  je 2f
@@ -261,8 +258,9 @@ wave_status65:
 2:retf
 wave_busy_keys65:
  pusha
- mov bx,182
- mov dx,56
+ call wave_clear_key67
+ mov bx,184
+ mov dx,57
  mov si,offset wave_cancel_key65
  call chop_text55
  popa
@@ -270,46 +268,91 @@ wave_busy_keys65:
 wave_read_error65:.asciz "WAVE READ FAILED"
 wave_cancel65:.asciz "WAVE CANCELLED"
 wave_retry65:.asciz "F4 RETRY / MAIN EXIT"
-wave_cancel_key65:.asciz "F4 CANCEL"
+wave_cancel_key65:.asciz "CANCEL"
 
 .org 0x1600
-.include "wave65.S"
+.include "wave_step67.S"
 
 .org 0x1900
-wave_poll_body65:
+
  pusha
- xor ax,ax
- cmp word ptr [0x12be],0
- jne wave_key_ready65
- cmp byte ptr [0xd6ab],0
- je wave_poll_done65
-wave_key_ready65:
- push ds
- push 0xd69a
- lcall 0xd6e0,0x1b
- add sp,4
- cmp al,0x23
- je wave_stop65
- cmp al,0x58
- je wave_stop65
- cmp al,0x75
- je 1f
- cmp al,'M'
- jne wave_poll_done65
- mov ss:[bp-68],ax
-1:popa
- stc
- retf
-wave_poll_done65:
+ push es
+ mov ax,ss:[bp+6]
+ lcall 0x6c00,0x170
+ pop es
  popa
- clc
  retf
 
-wave_stop65:
- push ax
- lcall 0xde5c,0xe
- add sp,2
+.org 0x1920
+
+wave_bounds67:
+ cmp word ptr ss:[bp+UI_SID],128
+ jae wb_bad67
+ cmp word ptr ss:[bp+UI_STEREO],1
+ ja wb_bad67
+ mov ax,ss:[bp+UI_VIEWSTART]
+ mov dx,ss:[bp+UI_VIEWSTART+2]
+ add ax,ss:[bp+UI_VIEWLEN]
+ adc dx,ss:[bp+UI_VIEWLEN+2]
+ jc wb_bad67
+ cmp dx,ss:[bp+UI_LEN+2]
+ ja wb_bad67
+ jb 1f
+ cmp ax,ss:[bp+UI_LEN]
+ ja wb_bad67
+1:mov ax,ss:[bp+UI_LEN]
+ mov dx,ss:[bp+UI_LEN+2]
+ cmp word ptr ss:[bp+UI_STEREO],0
+ je 2f
+ shl ax,1
+ rcl dx,1
+ jc wb_bad67
+2:add ax,ss:[bp+UI_BASE]
+ adc dx,ss:[bp+UI_BASE+2]
+ jc wb_bad67
+
+ cmp dx,0x200
+ ja wb_bad67
+ jb 3f
+ test ax,ax
+ jnz wb_bad67
+3:clc
+ ret
+wb_bad67:
+ stc
+ ret
+
+.org 0x19a0
+
+wave_invalidate_all67:
+ pusha
+ mov bx,W_CACHE
+ mov cx,64
+1:mov word ptr cs:[bx],0
+ add bx,W_SLOT
+ loop 1b
  popa
+ retf
+
+.org 0x19c0
+
+wave_page67:
+ push ax
+ push cx
+ mov cx,ss:[bp+UI_PAGE]
+ cmp cx,16
+ ja 2f
+ je 1f
+ mov ax,1
+ shl ax,cl
+ test ax,0xe917
+ jz 2f
+1:pop cx
+ pop ax
+ clc
+ retf
+2:pop cx
+ pop ax
  stc
  retf
 
@@ -330,6 +373,13 @@ wave_error_panel65:
  pop cx
  add di,30
  loop 1b
+ call wave_clear_key67
+ mov bx,184
+ mov dx,57
+ mov si,offset wave_retry_key65
+ call chop_text55
+ ret
+wave_clear_key67:
  lea di,[bp-3260+56*30+22]
  mov cx,7
 3:and byte ptr ss:[di],0x1f
@@ -344,10 +394,6 @@ wave_error_panel65:
  pop cx
  add di,30
  loop 3b
- mov bx,184
- mov dx,57
- mov si,offset wave_retry_key65
- call chop_text55
  ret
 wave_retry_key65:.asciz "RETRY"
 
@@ -381,36 +427,5 @@ displayed_off65:
  pop ax
  ret
 
-.org 0x1c60
-
-main_display_setting65:
- pusha
- push es
- mov si,offset main_graphic65
- cmp byte ptr es:[bp+203],0
- je 1f
- mov si,offset main_native65
-1:push si
- push 1
- push 5
- lcall 0xb1b1,0x26
- add sp,4
- pop si
- push cs
- push si
- lcall 0xb1b1,0x5b
- add sp,4
- pop es
- popa
- retf
-main_graphic65:.asciz "Main LCD:            GRAPHIC"
-main_native65:.asciz "Main LCD:            NATIVE"
-
-.org 0x1d00
-
-wave_cache_save66:
- pusha
- push es
- mov word ptr ss:[bp-6820],0
- cmp word ptr ss:[bp-3302],0
- ljmp 0xf080,0x60d
+.org 0x1c80
+.space 0x80,0

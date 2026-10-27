@@ -79,7 +79,6 @@ saturation_pointer66:
  push cx
  push dx
  push si
- call 0xf080:0x598
  call 0xfbb0:0x220
  add di,2688
  pop si

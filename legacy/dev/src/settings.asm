@@ -138,7 +138,6 @@ settings_menu:
 .live_value:
  mov bx,0x0416
  call settings_text
- call 0x6c00:0x1c60
  mov bx,0x0601
  mov si,msg_session
  call settings_text
@@ -152,8 +151,6 @@ settings_menu:
  je .help_toggle
  cmp ax,0x79
  je .live_toggle
- cmp ax,0x7a
- je .display_toggle65
  cmp ax,0x75
  je .back
  cmp ax,0x4d
@@ -168,9 +165,6 @@ settings_menu:
  jmp .draw
 .live_toggle:
  xor byte [es:bp+16],1
- jmp .draw
-.display_toggle65:
- xor byte [es:bp+203],1
  jmp .draw
 .back:
  xor ax,ax
@@ -220,4 +214,4 @@ msg_live_option: db 'Live Overdub:',0
 msg_on: db 'ON',0
 msg_off: db 'OFF',0
 msg_session: db 'Session settings / reset on power-off',0
-msg_settings_footer: db 'UNDO      LIVE OD   DISPLAY   BACK',0
+msg_settings_footer: db 'UNDO      LIVE OD             BACK',0

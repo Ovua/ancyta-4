@@ -1,5 +1,8 @@
 process_replace:
- call 0xf080:0x598
+ push ax
+ mov ax,[bp+SID]
+ call 0x6c00:0x70
+ pop ax
  call stop_preview
  mov ax,[bp+POUT]
  cmp ax,128

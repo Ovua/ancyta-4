@@ -1,30 +1,6 @@
 process_wait:
  call 0x6c00:0x90
- mov ax,6
- call 0xb99a:0x9c0
- or ax,ax
- jz .bpm_same
- call draw
-.bpm_same:
- call 0xf080:0x760
- jnc .input
- xor ax,ax
- ret
-.input:
- cmp word [bp+LSTATE],2
- je .stream
- push -1
- call 0xbde3:0x000e
- add sp,2
- ret
-.stream:
- call 0xb99a:0x1000
- cmp word [bp+LSTATE],0
- jne .done
- push ax
- call draw
- pop ax
-.done:
+ call 0x6c00:0x1c0
  ret
 
 process_live_toggle:

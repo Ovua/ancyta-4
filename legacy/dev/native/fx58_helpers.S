@@ -99,7 +99,10 @@ fx_swap58:
  mov ax,1
  lcall 0xb99a,0x9c0
  mov ss:[bp+FBPM],ax
- lcall 0xf080,0x598
+ push ax
+ mov ax,ss:[bp+UI_SID]
+ lcall 0x6c00,0x70
+ pop ax
  lcall 0xf100,UI_PROCESS_SWAP_FAR
  mov ax,ss:[bp-5304]
  lcall 0x6c00,0x120
