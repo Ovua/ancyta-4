@@ -32,6 +32,12 @@ org 0
 %define MAXY -84
 %define NUMBER -96
 %define DRAFT -104
+%define CACHE_NEXT -106
+%define PENDING -108
+%define CACHE_SLOT -110
+%define CACHE_START 0x1000
+%define CACHE_SLOTS 28
+%define CACHE_BYTES 512
 %define INDEX -256
 %define POINTERS -800
 %define PEAKS -1280
@@ -110,21 +116,28 @@ entry:
 .selection:
  mov [bp+SELECT],bx
  mov word [bp+FIELD],1
+ call cache_clear
  call load_sound
  call graphics
  call redraw
  cmp word [bp+LCDERR],0
  jne main_exit
- cmp word [bp+COUNT],0
- je input_wait
- call scan_wave
- cmp word [bp+SCANKEY],0
- jne scan_exit
- call redraw
-
 input_wait:
  cmp word [bp+LCDERR],0
  jne main_exit
+ cmp word [bp+PENDING],0
+ je read_key
+
+ call try_wave
+ cmp word [bp+SCANKEY],0
+ jne scan_exit
+ cmp word [0x12be],0
+ jne read_key
+ cmp byte [0xd6ab],0
+ jne read_key
+ cmp word [bp+PENDING],0
+ jne input_wait
+read_key:
 
  push ds
  mov ax,0xd69a
@@ -230,10 +243,6 @@ adjust:
  mov [bp+SELECT],ax
  mov [0xe40a],ax
  call load_sound
- call redraw
- call scan_wave
- cmp word [bp+SCANKEY],0
- jne scan_exit
  call redraw
  jmp input_wait
 .trim:
@@ -425,14 +434,12 @@ pad_select:
  mov [0xe40a],ax
  call load_sound
  call redraw
- call scan_wave
- cmp word [bp+SCANKEY],0
- jne scan_exit
- call redraw
  jmp input_wait
 
 leave_wave:
  call commit_number
+
+ call cache_clear
  mov al,[bp+SAVEMODE]
  mov [0x7664],al
  mov al,[bp+SAVEPAGE]
@@ -449,6 +456,7 @@ leave_wave:
  jnz .return
  mov byte [0x7664],1
  mov byte [0xd7ca],6
+ call load_sound
  call graphics
  call redraw
  jmp input_wait
@@ -467,6 +475,7 @@ leave_wave:
 load_sound:
  SAVE
  mov word [bp+STATUS],1
+ mov word [bp+PENDING],0
  mov word [bp+SCANKEY],0
  mov ax,ss
  mov es,ax
@@ -541,6 +550,178 @@ load_sound:
  jb .done
 .ok:
  mov word [bp+STATUS],0
+ call cache_fetch
+.done:
+ RESTORE
+ ret
+
+cache_clear:
+ SAVE
+ mov ax,0xa2ae
+ mov es,ax
+ mov di,CACHE_START
+ mov cx,CACHE_SLOTS
+.entry:
+ mov word [es:di],0xffff
+ add di,CACHE_BYTES
+ loop .entry
+ mov word [bp+CACHE_NEXT],0
+ RESTORE
+ ret
+
+cache_fetch:
+ SAVE
+ mov word [bp+PENDING],1
+ mov ax,0xa2ae
+ mov es,ax
+ mov di,CACHE_START
+ mov cx,CACHE_SLOTS
+.entry:
+ mov ax,[bp+DESC]
+ cmp [es:di],ax
+ jne .next
+ mov si,[bp+DESC]
+ push cx
+ push di
+ add di,2
+ mov cx,8
+.name:
+ mov ax,[es:si]
+ cmp [es:di],ax
+ jne .different
+ add si,2
+ add di,2
+ loop .name
+ mov ax,[bp+LENGTH]
+ cmp [es:di],ax
+ jne .different
+ mov ax,[bp+LENGTH+2]
+ cmp [es:di+2],ax
+ jne .different
+ mov ax,[bp+BASE]
+ cmp [es:di+4],ax
+ jne .different
+ mov ax,[bp+BASE+2]
+ cmp [es:di+6],ax
+ jne .different
+ mov ax,[bp+STEREO]
+ cmp [es:di+8],ax
+ jne .different
+ pop di
+ pop cx
+ add di,32
+ lea si,[bp+PEAKS]
+ mov cx,240
+.copy:
+ mov ax,[es:di]
+ mov [ss:si],ax
+ add di,2
+ add si,2
+ loop .copy
+ mov word [bp+PENDING],0
+ jmp .done
+.different:
+ pop di
+ pop cx
+.next:
+ add di,CACHE_BYTES
+ loop .entry
+.done:
+ RESTORE
+ ret
+
+cache_store:
+ SAVE
+ mov ax,[bp+CACHE_NEXT]
+ mov cx,CACHE_BYTES
+ mul cx
+ add ax,CACHE_START
+ mov di,ax
+ mov [bp+CACHE_SLOT],ax
+ mov ax,0xa2ae
+ mov es,ax
+ mov word [es:di],0xffff
+ add di,2
+ mov si,[bp+DESC]
+ mov cx,8
+.name:
+ mov ax,[es:si]
+ stosw
+ add si,2
+ loop .name
+ mov ax,[bp+LENGTH]
+ stosw
+ mov ax,[bp+LENGTH+2]
+ stosw
+ mov ax,[bp+BASE]
+ stosw
+ mov ax,[bp+BASE+2]
+ stosw
+ mov ax,[bp+STEREO]
+ stosw
+ add di,4
+ lea si,[bp+PEAKS]
+ mov cx,240
+.copy:
+ mov ax,[ss:si]
+ stosw
+ add si,2
+ loop .copy
+ mov di,[bp+CACHE_SLOT]
+ mov ax,[bp+DESC]
+ mov [es:di],ax
+ inc word [bp+CACHE_NEXT]
+ cmp word [bp+CACHE_NEXT],CACHE_SLOTS
+ jb .done
+ mov word [bp+CACHE_NEXT],0
+.done:
+ RESTORE
+ ret
+
+try_wave:
+ SAVE
+ cmp byte [0x9757],0
+ jne .done
+ cmp byte [0xa7ae],0
+ jne .done
+ test byte [0xa7af],0x3f
+ jnz .done
+ call 0xcfc6:0x0d75
+ or ax,ax
+ jnz .done
+
+ call 0xcfc6:0x0d93
+ call 0xd1f7:0x0126
+ or ax,ax
+ jnz .done
+
+ call 0xcfc6:0x0d75
+ or ax,ax
+ jnz .unlock
+ cmp byte [0x9757],0
+ jne .unlock
+ cmp byte [0xa7ae],0
+ jne .unlock
+ test byte [0xa7af],0x3f
+ jnz .unlock
+ inc byte [0x9757]
+ call scan_wave
+
+ call 0xd1f7:0x00e3
+ dec byte [0x9757]
+ call 0xd1f7:0x012f
+ cmp word [bp+SCANKEY],0
+ jne .done
+ cmp word [bp+LCDERR],0
+ jne .done
+ cmp word [bp+COLUMN],240
+ jne .done
+ call cache_store
+ mov word [bp+PENDING],0
+ call redraw
+ jmp .done
+.unlock:
+ call 0xd1f7:0x012f
 .done:
  RESTORE
  ret
@@ -597,8 +778,6 @@ scan_wave:
  mov [bp+BLOCK],ax
  mov word [bp+CHANNEL],0
 .channel:
-
- inc byte [0x9757]
  mov ax,1
  push ax
  xor ax,ax
@@ -621,7 +800,6 @@ scan_wave:
  push ax
  call 0xcf92:0x000c
  add sp,14
- dec byte [0x9757]
  mov ax,0xa2ae
  mov es,ax
  xor si,si
@@ -939,6 +1117,10 @@ redraw:
 .name_done:
  mov bx,180
  mov si,title-$$
+ cmp word [bp+PENDING],0
+ je .title
+ mov si,waiting-$$
+.title:
  call text
  xor bx,bx
 .column:
@@ -1098,7 +1280,8 @@ invert:
  RESTORE
  ret
 
-title: db 'WAVE R01',0
+title: db 'WAVE R02',0
+waiting: db 'WAVE WAIT',0
 no_sound: db 'NO SOUND - LOAD A SAMPLE',0
 start_label: db 'START',0
 end_label: db 'END',0
