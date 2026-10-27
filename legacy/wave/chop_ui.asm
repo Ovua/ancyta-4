@@ -1,10 +1,11 @@
 chop_open:
  call commit_number
- cmp word [bp+STATUS],0
- jne input_wait
- cmp word [bp+COUNT],0
- je input_wait
  mov word [bp+PAGE],1
+ mov word [bp+C_VIEW],1
+ mov word [bp+C_EDGE],0
+ mov word [bp+C_SENSE],4
+ mov word [bp+C_PROGRESS_MODE],0
+ mov word [bp+C_TUNE],0
  mov word [bp+C_MODE],0
  mov word [bp+C_FIELD],0
  mov word [bp+C_PARTS],16
@@ -25,6 +26,17 @@ chop_open:
  mov dx,[bp+LENGTH+2]
  mov [bp+VIEW_LENGTH],ax
  mov [bp+VIEW_LENGTH+2],dx
+ cmp word [bp+COUNT],0
+ je chop_refresh
+ cmp word [bp+STATUS],0
+ jne chop_refresh
+ mov ax,0xa2ae
+ mov es,ax
+ mov bx,[bp+DESC]
+ mov al,[es:bx+0x12]
+ cbw
+ mov [bp+C_TUNE],ax
+ call pad_gate_on
  call view_changed
  call chop_partition
  or ax,ax
@@ -34,12 +46,21 @@ chop_open:
  jmp chop_refresh
 
 chop_key:
+ cmp al,'h'
+ je input_wait
+ cmp word [bp+C_CONFIRM],0
+ jne .common
+ cmp word [bp+C_VIEW],1
+ je chop_type_key
+ cmp word [bp+C_VIEW],2
+ je chop_edge_key
+.common:
  cmp al,'M'
  je chop_main
  cmp al,'P'
  je input_wait
  cmp al,'D'
- je input_wait
+ je chop_pad
  cmp al,'N'
  je input_wait
  cmp word [bp+C_CONFIRM],0
@@ -47,11 +68,11 @@ chop_key:
  cmp al,0x75
  je chop_back
  cmp al,0x78
- je chop_play
+ je chop_types
  cmp al,0x79
- je chop_second
+ je chop_edit
  cmp al,0x7a
- je chop_third
+ je chop_assign
  cmp al,'>'
  je .next
  cmp al,'!'
@@ -60,6 +81,10 @@ chop_key:
  je .previous
  cmp al,'^'
  je .previous
+ cmp al,0x1c
+ je .plus
+ cmp al,0x1d
+ je .minus
  cmp al,'+'
  je .plus
  cmp al,0xf1
@@ -74,7 +99,7 @@ chop_key:
  jbe chop_digit
 .other:
  cmp al,13
- je chop_refresh
+ je chop_enter
  cmp al,'H'
  je input_wait
  mov [bp+EXITKEY],ax
@@ -109,6 +134,14 @@ chop_key:
  or ax,ax
  jnz chop_refresh
 
+ xor ax,ax
+ mov al,[bp+C_IDS]
+ mov cx,36
+ mul cx
+ add ax,0x4800
+ mov [bp+DESC],ax
+ call pad_gate_off
+
  mov word [bp+PAGE],0
  call rebuild_list
  call load_sound
@@ -118,11 +151,15 @@ chop_key:
  jmp chop_refresh
 
 chop_main:
+ call pad_gate_off
  call chop_stop
  mov word [bp+PAGE],0
  mov word [bp+DIGITS],0
  jmp main_exit
 chop_back:
+ cmp word [bp+C_VIEW],3
+ je chop_review
+ call pad_gate_off
  call chop_stop
  mov word [bp+PAGE],0
  mov word [bp+DIGITS],0
@@ -136,15 +173,31 @@ chop_field:
  mov ax,[bp+C_FIELD]
 .move:
  add ax,si
- cmp ax,6
+ cmp ax,7
  jb .valid
- xor ax,ax
+ mov ax,1
  cmp si,0
  jg .valid
- mov ax,5
+ mov ax,6
 .valid:
+ cmp ax,0
+ je .move
+ cmp word [bp+C_VIEW],3
+ jne .review_fields
+ cmp ax,3
+ jb .move
+ cmp ax,4
+ ja .move
+ jmp .store
+.review_fields:
+ cmp ax,3
+ je .move
+ cmp ax,4
+ je .move
+ cmp word [bp+C_MODE],4
+ je .not_lazy
  cmp word [bp+C_MODE],2
- jne .not_lazy
+ jb .not_lazy
  cmp ax,1
  je .move
 .not_lazy:
@@ -173,7 +226,12 @@ chop_digit:
  je input_wait
  cmp word [bp+C_FIELD],2
  je input_wait
- cmp word [bp+DIGITS],2
+ mov cx,2
+ cmp word [bp+C_FIELD],6
+ jne .digit_limit
+ inc cx
+.digit_limit:
+ cmp [bp+DIGITS],cx
  jae input_wait
  xor ax,ax
  cmp word [bp+DIGITS],0
@@ -186,6 +244,8 @@ chop_digit:
  mov [bp+DRAFT],ax
  inc word [bp+DIGITS]
 
+ cmp word [bp+C_FIELD],6
+ je .value
  cmp word [bp+C_FIELD],4
  jb .value
  dec ax
@@ -196,6 +256,9 @@ chop_field_pointer:
  lea bx,[bp+C_MODE]
  cmp word [bp+C_FIELD],0
  je .done
+ lea bx,[bp+C_SENSE]
+ cmp word [bp+C_MODE],4
+ je .parts
  lea bx,[bp+C_PARTS]
  cmp word [bp+C_MODE],1
  jne .parts
@@ -213,6 +276,9 @@ chop_field_pointer:
  cmp word [bp+C_FIELD],4
  je .done
  lea bx,[bp+C_SELECTED]
+ cmp word [bp+C_FIELD],5
+ je .done
+ lea bx,[bp+C_TUNE]
 .done:
  ret
 chop_value:
@@ -223,13 +289,16 @@ chop_value:
  xor di,di
  cmp word [bp+C_FIELD],0
  jne .parts
- mov cx,2
+ mov cx,4
  jmp .clamp
 .parts:
  cmp word [bp+C_FIELD],1
  jne .division
  inc di
  inc cx
+ cmp word [bp+C_MODE],4
+ jne .clamp
+ mov cx,30
  jmp .clamp
 .division:
  cmp word [bp+C_FIELD],2
@@ -247,6 +316,12 @@ chop_value:
  mov cx,15
  jmp .clamp
 .region:
+ cmp word [bp+C_FIELD],6
+ jne .slice
+ mov cx,120
+ mov di,-120
+ jmp .clamp
+.slice:
  mov cx,[bp+C_PARTS]
  dec cx
 .clamp:
@@ -274,6 +349,11 @@ chop_value:
  cmp word [bp+C_FIELD],2
  ja chop_refresh
 .build:
+ cmp word [bp+C_MODE],4
+ jne .regular_build
+ call chop_detect
+ jmp chop_refresh
+.regular_build:
  push bx
  push dx
  cmp word [bp+C_MODE],1
@@ -308,44 +388,11 @@ chop_value:
  call chop_partition
  jmp chop_refresh
 
-chop_second:
- cmp word [bp+C_MODE],2
- je .lazy
- inc word [bp+C_SELECTED]
- mov ax,[bp+C_SELECTED]
- cmp ax,[bp+C_PARTS]
- jb chop_refresh
- mov word [bp+C_SELECTED],0
- jmp chop_refresh
-.lazy:
- cmp word [bp+C_RUN],0
- je chop_undo
- call chop_mark
- jmp chop_refresh
 chop_third:
- cmp word [bp+C_RUN],0
- jne chop_undo
  call chop_stop
  mov word [bp+C_MESSAGE],0
  mov word [bp+C_CONFIRM],1
  jmp chop_refresh
-chop_undo:
- cmp word [bp+C_PARTS],1
- jbe chop_refresh
- dec word [bp+C_PARTS]
- mov si,[bp+C_PARTS]
- shl si,1
- shl si,1
- add si,bp
- mov ax,[bp+END]
- mov dx,[bp+END+2]
- mov [ss:si+C_BOUND],ax
- mov [ss:si+C_BOUND+2],dx
- mov ax,[bp+C_PARTS]
- dec ax
- mov [bp+C_SELECTED],ax
- jmp chop_refresh
-
 chop_play:
  cmp word [bp+C_PREVIEW],0
  je .start
@@ -365,12 +412,17 @@ chop_play:
  jne .busy
  test byte [0xa7af],0x3f
  jnz .busy
- cmp word [bp+C_MODE],2
+ cmp word [bp+C_VIEW],4
  je .lazy
 
  mov ax,0xa2ae
  mov es,ax
  mov bx,[bp+DESC]
+ xor ax,ax
+ mov al,[es:bx+0x12]
+ push ax
+ mov ax,[bp+C_TUNE]
+ mov [es:bx+0x12],al
  push word [es:bx+0x14]
  push word [es:bx+0x16]
  push word [es:bx+0x18]
@@ -408,6 +460,8 @@ chop_play:
  mov [es:bx+0x14],ax
  mov [es:bx+0x16],dx
  popf
+ pop ax
+ mov [es:bx+0x12],al
  jmp .started
 .lazy:
 
@@ -578,6 +632,8 @@ rebuild_list:
  ret
 
 chop_redraw:
+ cmp word [bp+C_VIEW],1
+ je chop_type_draw
  SAVE
  push word [bp+START]
  push word [bp+START+2]
@@ -633,146 +689,8 @@ chop_redraw:
 .next_boundary:
  inc si
  jmp .boundary
-.controls:
- mov ax,ss
- mov es,ax
- lea di,[bp+FRAME]
- xor ax,ax
- mov cx,135
- rep stosw
- lea di,[bp+FRAME+1320]
- mov cx,300
- rep stosw
- mov dx,1
- mov bx,2
- mov si,[bp+C_MODE]
- shl si,1
- mov si,[cs:si+chop_modes-$$]
- call text
- mov bx,60
- mov si,chop_n-$$
- mov ax,[bp+C_PARTS]
- cmp word [bp+C_MODE],1
- jne .parts
- mov si,chop_bt-$$
- mov ax,[bp+C_BEATS]
-.parts:
- call text
- mov bx,78
- call chop_small_number
- cmp word [bp+C_MODE],1
- jne .destination
- mov bx,102
- mov si,[bp+C_DIV]
- shl si,1
- mov si,[cs:si+chop_div_labels-$$]
- call text
-.destination:
- mov bx,150
- mov si,chop_to-$$
- call text
- mov ax,[bp+C_BANK]
- add al,'A'
- call character
- mov bx,180
- mov ax,[bp+C_PAD]
- inc ax
- call chop_small_number
- mov dx,46
- xor bx,bx
- mov si,chop_region_label-$$
- call text
- mov ax,[bp+C_SELECTED]
- inc ax
- call chop_small_number
- add bx,2
- mov al,'/'
- call character
- add bx,6
- mov ax,[bp+C_PARTS]
- call chop_small_number
- mov bx,108
- mov si,chop_status-$$
- cmp word [bp+C_RUN],0
- je .status
- mov si,chop_recording-$$
-.status:
- call text
- mov dx,56
- xor bx,bx
- mov si,chop_keys-$$
- cmp word [bp+C_PREVIEW],0
- je .not_preview
- mov si,chop_playing_keys-$$
-.not_preview:
- cmp word [bp+C_MODE],2
- jne .keys
- mov si,chop_lazy_keys-$$
- cmp word [bp+C_RUN],0
- je .keys
- mov si,chop_run_keys-$$
-.keys:
- call text
- cmp word [bp+C_CONFIRM],0
- jne .confirmation
- cmp word [bp+C_MESSAGE],0
- jne .message
-
- mov dx,0
- mov di,9
- mov bx,0
- mov cx,54
- cmp word [bp+C_FIELD],0
- je .outline
- mov bx,77
- mov cx,14
- cmp word [bp+C_FIELD],1
- je .outline
- mov bx,101
- mov cx,38
- cmp word [bp+C_FIELD],2
- je .outline
- mov bx,167
- mov cx,8
- cmp word [bp+C_FIELD],3
- je .outline
- mov bx,179
- mov cx,14
- cmp word [bp+C_FIELD],4
- je .outline
- mov bx,41
- mov dx,44
- mov di,11
-.outline:
- call outline
- jmp .flush
-.confirmation:
- call chop_clear_bottom
- xor bx,bx
- mov dx,46
- mov si,chop_confirm_text-$$
- call text
- mov ax,[bp+C_PARTS]
- call chop_small_number
- mov si,chop_confirm_pads-$$
- call text
- xor bx,bx
- mov dx,56
- mov si,chop_confirm_keys-$$
- call text
- jmp .flush
-.message:
- mov ax,ss
- mov es,ax
- lea di,[bp+FRAME+1320]
- xor ax,ax
- mov cx,165
- rep stosw
- xor bx,bx
- mov dx,46
- mov si,[bp+C_MESSAGE]
- call text
-.flush:
+ .controls:
+ call chop_controls
  call flush
  RESTORE
  ret
@@ -808,23 +726,10 @@ chop_small_number:
  pop ax
  ret
 
-chop_modes: dw chop_regions-$$,chop_bpm-$$,chop_lazy-$$
 chop_regions: db 'REGIONS',0
 chop_bpm: db 'BPM',0
 chop_lazy: db 'LAZY',0
-chop_n: db 'N:',0
-chop_bt: db 'BT:',0
-chop_to: db 'TO:',0
-chop_region_label: db 'REGION:',0
-chop_status: db 'FULL TRIM',0
-chop_recording: db 'MARK: F2',0
-chop_keys: db ' PLAY      NEXT      ADD       BACK',0
-chop_playing_keys: db ' STOP      NEXT      ADD       BACK',0
-chop_lazy_keys: db ' PLAY      UNDO      ADD       BACK',0
-chop_run_keys: db ' STOP      MARK      UNDO      BACK',0
 chop_confirm_text: db 'CREATE ',0
-chop_confirm_pads: db ' CHOPS / REPLACE TARGET PADS?',0
-chop_confirm_keys: db ' YES                           NO',0
 chop_limit: db 'MAX 64 REGIONS / CHECK LENGTH',0
 chop_stop_lazy: db 'STOP SEQUENCE FOR AUDITION',0
 chop_copying: db 'COPYING... MAIN / F4 CANCEL',0

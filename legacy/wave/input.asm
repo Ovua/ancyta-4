@@ -14,7 +14,7 @@ wheel_hook:
  mov es,ax
  cmp word [es:0],0x5756
  jne .done
- cmp word [es:2],0x3034
+ cmp word [es:2],0x3035
  jne .done
  cmp byte [es:6],1
  jne .done
@@ -50,7 +50,7 @@ wheel_disable:
  SAVE
  mov ax,CACHE_SEG
  mov es,ax
- mov byte [es:6],0
+ mov word [es:6],0
 
  mov cx,[0x12bc]
  cmp cx,8
@@ -71,4 +71,45 @@ wheel_disable:
 .done:
  RESTORE
  popf
+ ret
+
+pad_gate_hook:
+ cmp word [bp+12],1
+ jne .native
+ push ax
+ push es
+ mov ax,CACHE_SEG
+ mov es,ax
+ cmp word [es:0],0x5756
+ jne .pass
+ cmp word [es:2],0x3035
+ jne .pass
+ cmp word [es:6],0x0101
+ jne .pass
+ pop es
+ pop ax
+ jmp 0xdc2d:0x0026
+.pass:
+ pop es
+ pop ax
+.native:
+ cmp byte [0xa7b4],0
+ jmp 0xdc2d:0x0012
+pad_gate_on:
+ push ax
+ push es
+ mov ax,CACHE_SEG
+ mov es,ax
+ mov byte [es:7],1
+ pop es
+ pop ax
+ ret
+pad_gate_off:
+ push ax
+ push es
+ mov ax,CACHE_SEG
+ mov es,ax
+ mov byte [es:7],0
+ pop es
+ pop ax
  ret

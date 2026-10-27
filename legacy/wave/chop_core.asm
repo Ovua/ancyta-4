@@ -292,6 +292,8 @@ chop_create:
  cmp ax,[bp+C_TOTAL]
  jb .memory
 .part:
+ mov word [bp+C_PROGRESS_MODE],1
+ call loading_draw
  call chop_cancel_check
  cmp word [bp+C_ABORT],0
  jne .cancelled
@@ -449,6 +451,8 @@ chop_create:
  mov ax,[es:bx+0x11]
  mov bx,[bp+C_DEST]
  mov [es:bx+0x11],ax
+ mov ax,[bp+C_TUNE]
+ mov [es:bx+0x12],al
  mov word [es:bx+0x14],0
  mov word [es:bx+0x16],0
  mov ax,[bp+C_LEN]
@@ -460,6 +464,11 @@ chop_create:
  jb .part
  call chop_cancel_check
  cmp word [bp+C_ABORT],0
+ jne .cancelled
+ call chop_warm_all
+ cmp word [bp+C_ABORT],0
+ jne .cancelled
+ cmp word [bp+LCDERR],0
  jne .cancelled
 
  mov ax,[0xe5f9]
@@ -546,6 +555,12 @@ chop_create:
  mov [bp+BASE],ax
  mov [bp+BASE+2],dx
 .return:
+ mov word [bp+C_PROGRESS_MODE],0
+
+ cmp word [bp+C_MESSAGE],0
+ je .clean
+ call view_changed
+.clean:
  RESTORE
  mov ax,[bp+C_MESSAGE]
  ret

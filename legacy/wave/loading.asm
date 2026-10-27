@@ -1,0 +1,206 @@
+chop_warm_all:
+ SAVE
+ mov word [bp+C_PROGRESS_MODE],2
+ mov word [bp+C_WARM],0
+
+ mov si,-50
+.save:
+ push word [ss:bp+si]
+ add si,2
+ cmp si,-20
+ jb .save
+ push word [bp+ZOOM]
+ push word [bp+VIEW_START]
+ push word [bp+VIEW_START+2]
+ push word [bp+VIEW_LENGTH]
+ push word [bp+VIEW_LENGTH+2]
+ mov word [bp+ZOOM],0
+ mov word [bp+VIEW_START],0
+ mov word [bp+VIEW_START+2],0
+.sound:
+ mov ax,0xa2ae
+ mov es,ax
+ mov si,[bp+C_WARM]
+ xor ax,ax
+ mov al,[ss:bp+si+C_IDS]
+ mov cx,36
+ mul cx
+ add ax,0x4800
+ mov [bp+DESC],ax
+ mov bx,ax
+ mov ax,[es:bx+0x1c]
+ mov dx,[es:bx+0x1e]
+ mov [bp+LENGTH],ax
+ mov [bp+LENGTH+2],dx
+ mov [bp+VIEW_LENGTH],ax
+ mov [bp+VIEW_LENGTH+2],dx
+ mov [bp+END],ax
+ mov [bp+END+2],dx
+ mov word [bp+START],0
+ mov word [bp+START+2],0
+ mov ax,[es:bx+0x20]
+ mov dx,[es:bx+0x22]
+ mov [bp+BASE],ax
+ mov [bp+BASE+2],dx
+ xor ax,ax
+ mov al,[es:bx+0x13]
+ mov [bp+STEREO],ax
+ mov word [bp+STATUS],0
+ mov word [bp+SCANKEY],0
+ mov word [bp+C_LAST_PROGRESS],0xffff
+ call loading_draw
+ call scan_wave
+ cmp word [bp+SCANKEY],0
+ jne .cancel
+ cmp word [bp+LCDERR],0
+ jne .cancel
+ cmp word [bp+COLUMN],PLOT_COLS
+ jne .cancel
+ call cache_store
+ inc word [bp+C_WARM]
+ mov ax,[bp+C_WARM]
+ cmp ax,[bp+C_PARTS]
+ jb .sound
+ jmp .restore
+.cancel:
+ mov word [bp+C_ABORT],1
+.restore:
+ pop word [bp+VIEW_LENGTH+2]
+ pop word [bp+VIEW_LENGTH]
+ pop word [bp+VIEW_START+2]
+ pop word [bp+VIEW_START]
+ pop word [bp+ZOOM]
+ mov si,-22
+.pop:
+ pop word [ss:bp+si]
+ sub si,2
+ cmp si,-50
+ jge .pop
+ mov word [bp+SCANKEY],0
+ RESTORE
+ ret
+
+loading_draw:
+ SAVE
+ mov ax,ss
+ mov es,ax
+ lea di,[bp+FRAME]
+ xor ax,ax
+ mov cx,960
+ rep stosw
+ mov bx,72
+ mov dx,4
+ mov si,loading_copy-$$
+ cmp word [bp+C_PROGRESS_MODE],2
+ jne .title
+ mov si,loading_waves-$$
+.title:
+ call text
+ xor si,si
+.pad:
+ mov ax,si
+ and ax,3
+ mov cx,10
+ mul cx
+ mov bx,ax
+ add bx,101
+ mov ax,si
+ mov cl,2
+ shr ax,cl
+ mov cx,7
+ mul cx
+ add ax,17
+ mov dx,ax
+ mov cx,7
+ mov di,5
+ call outline
+ inc si
+ cmp si,16
+ jb .pad
+ mov bx,84
+ mov dx,47
+ mov si,loading_count-$$
+ call text
+ mov ax,[bp+C_MADE]
+ cmp word [bp+C_PROGRESS_MODE],2
+ jne .index
+ mov ax,[bp+C_WARM]
+.index:
+ inc ax
+ call chop_small_number
+ mov al,'/'
+ call character
+ add bx,6
+ mov ax,[bp+C_PARTS]
+ call chop_small_number
+ xor bx,bx
+ mov dx,57
+ mov si,loading_cancel-$$
+ call text
+ call flush
+ RESTORE
+ ret
+
+loading_tick:
+ SAVE
+ mov ax,[bp+COLUMN]
+ xor dx,dx
+ mov cx,15
+ div cx
+ cmp ax,15
+ jbe .bounded
+ mov ax,15
+.bounded:
+ cmp ax,[bp+C_LAST_PROGRESS]
+ je .done
+ mov [bp+C_LAST_PROGRESS],ax
+ mov si,ax
+ and ax,3
+ mov cx,10
+ mul cx
+ mov bx,ax
+ add bx,102
+ mov ax,si
+ mov cl,2
+ shr ax,cl
+ mov cx,7
+ mul cx
+ add ax,18
+ mov dx,ax
+ mov cx,5
+ mov di,3
+ call invert_rect
+
+ mov si,510
+ mov di,28
+.row:
+ mov bx,si
+ add bx,12
+ mov ax,bx
+ mov ah,10
+ call lcd
+ mov ax,bx
+ mov al,ah
+ mov ah,11
+ call lcd
+ mov cx,6
+.byte:
+ push si
+ mov si,bx
+ add si,bp
+ mov al,[ss:si+FRAME]
+ pop si
+ mov ah,12
+ call lcd
+ inc bx
+ loop .byte
+ add si,30
+ dec di
+ jnz .row
+.done:
+ RESTORE
+ ret
+loading_copy: db 'COPYING SAMPLES',0
+loading_waves: db 'PREPARING WAVES',0
+loading_count: db 'PAD ',0
+loading_cancel: db 'MAIN / F4: CANCEL',0

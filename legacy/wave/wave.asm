@@ -58,10 +58,10 @@ org 0
 %define PLOT_COLS 236
 %define PLOT_X 2
 %define PLOT_ZERO 26
-%define CACHE_SEG 0x7c00
+%define CACHE_SEG 0x7800
 %define CACHE_START 0x40
-%define CACHE_SLOTS 28
-%define CACHE_BYTES 512
+%define CACHE_SLOTS 64
+%define CACHE_BYTES 508
 %define INDEX -256
 %define POINTERS -800
 %define PEAKS -1280
@@ -96,7 +96,7 @@ entry:
  push ds
  mov ax,0x8010
  mov ds,ax
- cmp word [0x8e2a],0xbffe
+ cmp word [0x8e2a],0x7ffe
  jne .unreserved
  cmp word [0x8e2c],0x7000
  jne .unreserved
@@ -170,8 +170,8 @@ entry:
  jne main_exit
 input_wait:
  call cursor_poll
- cmp word [bp+PAGE],0
- je .not_chop
+ cmp word [bp+PAGE],1
+ jne .not_chop
  call chop_poll
 .not_chop:
  cmp word [bp+LCDERR],0
@@ -202,6 +202,8 @@ read_key:
  jne .input
  mov word [bp+PLAY_VOICE],0xffff
 .input:
+ cmp word [bp+PAGE],2
+ je groups_key
  cmp word [bp+PAGE],0
  jne chop_key
  cmp ax,0x78
@@ -214,6 +216,8 @@ read_key:
  je chop_open
  cmp ax,'M'
  je main_exit
+ cmp ax,'h'
+ je input_wait
  cmp ax,'H'
  je zoom_toggle
  cmp ax,'P'
@@ -232,6 +236,10 @@ read_key:
  je group_previous
  cmp ax,'>'
  je group_next
+ cmp ax,0x1c
+ je keypad_plus
+ cmp ax,0x1d
+ je keypad_minus
  cmp ax,'+'
  je keypad_plus
  cmp ax,'-'
@@ -826,9 +834,12 @@ pad_select:
  jmp input_wait
 
 leave_wave:
+ cmp word [bp+PAGE],1
+ jne .modal
+ call chop_stop
+.modal:
  cmp word [bp+PAGE],0
  je .wave
- call chop_stop
  mov word [bp+PAGE],0
  mov word [bp+DIGITS],0
 .wave:
@@ -869,6 +880,7 @@ leave_wave:
 
 load_sound:
  SAVE
+ mov word [bp+C_PROGRESS_MODE],0
  mov word [bp+PLAY_VOICE],0xffff
  mov word [bp+ZOOM],0
  mov word [bp+VIEW_START],0
@@ -967,9 +979,13 @@ cache_clear:
  add di,CACHE_BYTES
  loop .entry
  mov word [es:0],0x5756
- mov word [es:2],0x3034
+ mov word [es:2],0x3035
  mov word [es:4],0
- mov byte [es:6],0
+ mov word [es:6],0
+ mov di,0x7f40
+ xor ax,ax
+ mov cx,80
+ rep stosw
  RESTORE
  ret
 
@@ -1539,6 +1555,10 @@ short_y:
 
 scan_keyboard:
  SAVE
+ cmp word [bp+C_PROGRESS_MODE],2
+ jne .keyboard
+ call loading_tick
+.keyboard:
  cmp word [0x12be],0
  je .done
  push ds
@@ -1810,6 +1830,8 @@ number:
  ret
 
 redraw:
+ cmp word [bp+PAGE],2
+ je groups_draw
  cmp word [bp+PAGE],0
  jne chop_redraw
  call draw_frame
@@ -2247,8 +2269,11 @@ invert_rect:
 %include 'cursor.asm'
 %include 'chop_core.asm'
 %include 'chop_ui.asm'
+%include 'loading.asm'
+%include 'groups.asm'
+%include 'chop_extra.asm'
 
-title: db 'WAVE R04',0
+title: db 'WAVE R05',0
 zoom_label: db 'x',0
 zoom_mode_label: db 'ZOOM +/-',0
 overview_label: db 'OVERVIEW',0

@@ -39,3 +39,12 @@
 %define C_REMAIN -310
 %define C_COPY_SIZE -306
 %define C_POS -304
+
+%define C_TUNE -300
+%define C_VIEW -298
+%define C_EDGE -296
+%define C_SENSE -294
+%define C_WARM -292
+%define C_PROGRESS_MODE -290
+%define C_LAST_PROGRESS -288
+%define C_CUT -286
