@@ -256,6 +256,7 @@ idle_render:
  push es
  call group_context
  jc .done
+ call 0x6c00:0x2410
  call 0x7800:0x40
  call context
  jc .editor67

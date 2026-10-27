@@ -62,6 +62,10 @@ times 0xa0-($-$$) db 0
 call div32
 retf
 entry:
+ test si,si
+ jnz .no_watch70
+ call 0x6c00:0x2400
+.no_watch70:
  push bp
  mov bp,sp
  sub sp,STACKSIZE
@@ -2498,6 +2502,7 @@ leave_editor:
  call 0xd6d4:0x003f
  add sp,2
  call 0xf000:DIAG_REMOVE68
+ call 0x6c00:0x2408
  pop es
  popa
  mov ax,[bp+EXITKEY]

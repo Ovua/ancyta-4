@@ -10,7 +10,9 @@ diag_reset68:
  push ax
  mov word ptr cs:[D_MODE68],0
  mov word ptr cs:[D_STAGE68],0
- mov word ptr cs:[D_COUNT68],0
+
+ mov ax,cs:[0x2600]
+ mov cs:[D_COUNT68],ax
  mov word ptr cs:[D_FIRST68],0
  mov word ptr cs:[D_TRAP_STAGE68],0
  mov ax,[0xd69f]
@@ -322,7 +324,7 @@ diag_hex68:
  loop 1b
  pop si
  ret
-diag_title68:.asciz "D69 "
+diag_title68:.asciz "D70 "
 diag_key_read68:.asciz "READ 1"
 diag_key_wave68:.asciz "WAVE"
 diag_key_bpm68:.asciz "BPM"

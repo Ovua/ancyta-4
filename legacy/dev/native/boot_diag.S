@@ -144,20 +144,20 @@ messages:
  .word msg1,msg1,msg2,msg3,msg4,msg5,msg6,msg7,msg8
  .word err1,err2,err3,err4,err5,err6
 .section .diag_text1,"ax",@progbits
-msg1: .asciz "D69 D1: SCSI SCAN <F4 CANCEL>"
-msg2: .asciz "D69 D2: SCSI RETURN / AUTOLOAD"
-msg3: .asciz "D69 D3: APP ENTRY"
+msg1: .asciz "D70 D1: SCSI SCAN <F4 CANCEL>"
+msg2: .asciz "D70 D2: SCSI RETURN / AUTOLOAD"
+msg3: .asciz "D70 D3: APP ENTRY"
 .section .diag_text2,"ax",@progbits
-msg4: .asciz "D69 D4: COPY/CHECK RAM"
-msg5: .asciz "D69 D5: RAM CHECK OK"
-msg6: .asciz "D69 D6: DISPATCHER"
-msg7: .asciz "D69 D7: MAIN ENTRY"
+msg4: .asciz "D70 D4: COPY/CHECK RAM"
+msg5: .asciz "D70 D5: RAM CHECK OK"
+msg6: .asciz "D70 D6: DISPATCHER"
+msg7: .asciz "D70 D7: MAIN ENTRY"
 .section .diag_errors1,"ax",@progbits
-err1: .asciz "D69 E1: CORE CRC"
-err2: .asciz "D69 E2: FX CRC"
-err3: .asciz "D69 E3: WORKFLOW CRC"
-msg8: .asciz "D69 D8: COPY DONE / CRC"
+err1: .asciz "D70 E1: CORE CRC"
+err2: .asciz "D70 E2: FX CRC"
+err3: .asciz "D70 E3: WORKFLOW CRC"
+msg8: .asciz "D70 D8: COPY DONE / CRC"
 .section .diag_errors2,"ax",@progbits
-err4: .asciz "D69 E4: SAMPLE CRC"
-err5: .asciz "D69 E5: DISPLAY CRC"
-err6: .asciz "D69 E6: EDIT CRC"
+err4: .asciz "D70 E4: SAMPLE CRC"
+err5: .asciz "D70 E5: DISPLAY CRC"
+err6: .asciz "D70 E6: EDIT CRC"

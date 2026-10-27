@@ -434,4 +434,5 @@ chop_lineage55:
  jmp diag_key_return69
 .org 0x1d80
 .include "diagnostic68.S"
+.include "../src/watch70.S"
 .org 0x4000
