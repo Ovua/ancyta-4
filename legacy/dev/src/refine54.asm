@@ -2,6 +2,7 @@ bits 16
 cpu 186
 org 0
 %include "editor_state.inc"
+%include "shared_font.inc"
 jmp fir_prepare54
 times 0x10-($-$$) db 0
 jmp render_text54
@@ -161,23 +162,29 @@ footer54:
 editor_char54:
  pusha
  push es
- mov cx,5
- mov di,570
+ mov cx,7
+ xor di,di
  jmp glyph54
 
 glyph54:
+ cmp bx,240
+ jae .done
+ cmp dx,64
+ jae .done
  cmp al,32
  jb .done
  cmp al,126
  ja .done
  xor ah,ah
  sub ax,32
- imul ax,ax,6
+ imul ax,ax,7
  add di,ax
  mov si,di
  mov di,cx
+ mov ax,0xf100
+ mov es,ax
 .row:
- mov al,[cs:si+font54]
+ mov al,[es:si+ORIGINAL_FONT_OFFSET]
  inc si
  push bx
  mov cx,5
@@ -241,10 +248,9 @@ render_text54:
  xor bx,bx
  mov dx,di
  shl dx,3
- inc dx
  cmp di,7
  jne .body
- mov dx,57
+ mov dx,56
  mov bx,4
 .body:
  mov cx,40
@@ -253,7 +259,7 @@ render_text54:
  push di
  cmp di,7
  jne .normal
- mov di,570
+ xor di,di
  jmp .draw
 .normal:
  xor di,di
@@ -350,16 +356,18 @@ lcd54:
  ret
 display_char54:
  pusha
+ push es
  cmp al,32
  jb .done
  cmp al,126
  ja .done
- cmp bx,240
+ cmp bx,235
+ jae .done
+ cmp dx,58
  jae .done
  xor ah,ah
  sub ax,32
- imul ax,ax,6
- add ax,di
+ imul ax,ax,7
  mov si,ax
  mov cx,bx
  and cx,7
@@ -367,12 +375,11 @@ display_char54:
  imul ax,dx,30
  add bx,ax
  add bx,RFB
- mov di,6
- cmp dx,57
- jne .row
- dec di
+ mov di,7
+ mov ax,0xf100
+ mov es,ax
 .row:
- mov al,[cs:si+font54]
+ mov al,[es:si+ORIGINAL_FONT_OFFSET]
  inc si
  push bx
  xor ah,ah
@@ -381,11 +388,15 @@ display_char54:
  pop bx
  shl ax,cl
  or [cs:bx],al
+ test ah,ah
+ jz .one_byte
  or [cs:bx+1],ah
+.one_byte:
  add bx,30
  dec di
  jnz .row
 .done:
+ pop es
  popa
  ret
 reverse5:
@@ -707,8 +718,7 @@ pad_range54:
  popa
  retf
 msg_pad_limit54 db 'PAD LIMIT',0
-font54:
- incbin 'mainfont.bin'
+
 kernel54:
 dw 29491,29453,29338,29147,28880,28540,28128,27645,27093,26477,25797,25058
 dw 24263,23415,22518,21577,20596,19579,18530,17455,16358,15244,14118,12984

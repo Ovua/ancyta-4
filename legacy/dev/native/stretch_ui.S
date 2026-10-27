@@ -184,13 +184,13 @@ footer_allowed58:
  jne footer_done
  pusha
  mov bx,127
- mov dx,57
+ mov dx,56
  mov si,offset reset_label58
  call footer_text54
  cmp word ptr ss:[bp-5298],2
  jne footer_pop58
  mov bx,64
- mov dx,57
+ mov dx,56
  mov si,offset sync_label
  call footer_text54
 footer_pop58:

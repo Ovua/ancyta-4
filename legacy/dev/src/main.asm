@@ -1,6 +1,7 @@
 bits 16
 cpu 186
 org 0
+%include "shared_font.inc"
 %define MODSEG 0xfbb0
 %define ACTIVE 8
 %define VALID 10
@@ -472,17 +473,17 @@ render:
  mov cx,960
  rep stosw
  mov bx,0
- mov dx,0
+ mov dx,7
  mov cx,240
- mov si,24
+ mov si,17
  call rectangle
  mov bx,0
- mov dx,25
+ mov dx,31
  mov cx,240
- mov si,29
+ mov si,25
  call rectangle
  mov bx,3
- mov dx,2
+ mov dx,0
  mov si,msg_title
  mov ah,5
  call text
@@ -522,7 +523,7 @@ render:
  call text
 .track_heading:
  mov bx,3
- mov dx,27
+ mov dx,24
  mov si,msg_track
  mov ah,5
  call text
@@ -563,7 +564,7 @@ render:
  mov bx,180
  call rectangle
  mov bx,3
- mov dx,57
+ mov dx,56
  mov si,msg_track_on
  mov ah,5
  call text
@@ -654,8 +655,7 @@ field_cell:
  sub ah,[bp+FOCUS+1]
  cmp ah,[bp+FOCUS+3]
  jae .done
- dec dx
- mov si,8
+ mov si,7
 .row:
  push bx
  mov cx,6
@@ -716,31 +716,27 @@ text:
  ret
 character:
  pusha
- cmp al,'a'
- jb .case_ok
- cmp al,'z'
- ja .case_ok
- sub al,32
-.case_ok:
+ push es
+ cmp bx,240
+ jae .done
+ cmp dx,64
+ jae .done
  cmp al,32
  jb .done
  cmp al,126
  ja .done
- mov cl,ah
  xor ah,ah
  sub ax,32
- mov si,6
+ mov si,7
  push dx
  mul si
  pop dx
  mov si,ax
- mov di,6
- cmp cl,5
- jne .row
- add si,570
- dec di
+ mov ax,0xf100
+ mov es,ax
+ mov di,7
 .row:
- mov al,[cs:si+font]
+ mov al,[es:si+ORIGINAL_FONT_OFFSET]
  inc si
  push bx
  mov cx,5
@@ -757,6 +753,7 @@ character:
  dec di
  jnz .row
 .done:
+ pop es
  popa
  ret
 pixel:
@@ -834,13 +831,13 @@ runs:
  dw 104
  db 15,147,16,6
  dw 145
- db 15,150,27,5
+ db 15,150,24,7
  dw 160
- db 23,3,33,6
+ db 23,3,32,7
  dw 184
- db 9,141,33,6
+ db 9,141,32,7
  dw 194
- db 6,201,33,6
+ db 6,201,32,7
  dw 200
  db 23,3,40,6
  dw 224
@@ -848,11 +845,10 @@ runs:
  dw 233
  db 7,195,40,6
  dw 246
- db 13,3,47,5
+ db 13,3,48,7
  dw 261
- db 11,165,47,5
+ db 11,165,48,7
  dw 0xffff
-font: incbin 'mainfont.bin'
 
 %include 'journal_hooks.asm'
 %include 'journal.asm'

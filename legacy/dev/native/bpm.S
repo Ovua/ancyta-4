@@ -844,6 +844,11 @@ header_return:
  xor ax,ax
  retf
 text:
+
+ cmp bx,234
+ ja text_done
+ cmp dx,57
+ ja text_done
  mov al,cs:[si]
  inc si
  test al,al
@@ -879,53 +884,13 @@ num_tens:
  add bx,6
  ret
 glyph:
- pusha
- push es
- mov si,0xf100
- mov es,si
- and ax,255
- sub ax,32
- imul si,ax,7
- add si,UI_FONT
- mov cx,7
-row:
- push cx
- mov al,es:[si]
- inc si
- mov cx,5
- push bx
-bitloop:
- test al,16
- jz no_pixel
- push ax
- push si
- push cx
- mov si,bx
- and si,7
- mov cx,si
- mov ah,1
- shl ah,cl
- mov si,bx
- shr si,3
- push ax
- imul ax,dx,30
- add si,ax
- pop ax
- add si,bp
- or ss:[si-3260],ah
- pop cx
- pop si
- pop ax
-no_pixel:
- shl al,1
- inc bx
- loop bitloop
- pop bx
- inc dx
- pop cx
- loop row
- pop es
- popa
+
+ cmp bx,239
+ ja glyph_return72
+ cmp dx,63
+ ja glyph_return72
+ lcall 0xf100,0x98
+glyph_return72:
  ret
 label_bpm:.asciz "BPM:"
 unavailable:.asciz "--"

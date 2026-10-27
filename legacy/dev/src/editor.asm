@@ -2549,6 +2549,10 @@ text:
  ret
 character:
  pusha
+ cmp bx,240
+ jae .done
+ cmp dx,64
+ jae .done
  and ax,255
  cmp ax,32
  jb .done

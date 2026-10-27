@@ -63,7 +63,7 @@ mov si,9
 lcall 0xfbb0,0x28a0
 push bx
 add bx,3
-mov dx,57
+mov dx,56
 mov cx,9
 native_page56.caption:
 mov al,es:[di]

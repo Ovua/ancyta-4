@@ -280,7 +280,7 @@ diag_overlay68:
  dec dx
  jnz 3b
  mov bx,4
- mov dx,57
+ mov dx,56
  mov si,offset diag_key_read68
  call chop_text55
  mov bx,64
@@ -324,7 +324,7 @@ diag_hex68:
  loop 1b
  pop si
  ret
-diag_title68:.asciz "D71 "
+diag_title68:.asciz "D72 "
 diag_key_read68:.asciz "READ 1"
 diag_key_wave68:.asciz "WAVE"
 diag_key_bpm68:.asciz "BPM"

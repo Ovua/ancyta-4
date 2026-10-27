@@ -687,7 +687,7 @@ grid_cell_next:
  jb grid_row_loop
  lcall 0x7800,0x58
  mov bx,3
- mov dx,57
+ mov dx,56
  mov si,offset grid_footer
  call grid_text
  cmp word ptr ss:[bp+GVALID],0

@@ -260,7 +260,7 @@ wave_busy_keys65:
  pusha
  call wave_clear_key67
  mov bx,184
- mov dx,57
+ mov dx,56
  mov si,offset wave_cancel_key65
  call chop_text55
  popa
@@ -376,7 +376,7 @@ wave_error_panel65:
  loop 1b
  call wave_clear_key67
  mov bx,184
- mov dx,57
+ mov dx,56
  mov si,offset wave_retry_key65
  call chop_text55
  ret

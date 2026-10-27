@@ -25,7 +25,7 @@ softkeys:
  cmp bx,240
  jb .frame
  mov bx,4
- mov dx,57
+ mov dx,56
  mov di,4
 .slot:
  mov cx,10

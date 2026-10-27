@@ -149,7 +149,7 @@ diag_lcd_pair68:
  ret
 diag_lcd_init68:
  .word 0x003c,0x0175,0x0227,0x033f,0x0407,0x0800,0x0900,0x0a00,0x0b00
-diag_msg_fault68:.asciz "D71 FAULT "
+diag_msg_fault68:.asciz "D72 FAULT "
 diag_msg_pc68:.asciz " CS:IP "
 diag_msg_stage68:.asciz "STG "
 diag_msg_stack68:.asciz " SS:SP "
