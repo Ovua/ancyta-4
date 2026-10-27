@@ -2273,7 +2273,7 @@ invert_rect:
 %include 'groups.asm'
 %include 'chop_extra.asm'
 
-title: db 'WAVE R05',0
+title: db 'WAVE R05A',0
 zoom_label: db 'x',0
 zoom_mode_label: db 'ZOOM +/-',0
 overview_label: db 'OVERVIEW',0
