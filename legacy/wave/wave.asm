@@ -32,10 +32,28 @@ org 0
 %define MAXY -84
 %define NUMBER -96
 %define DRAFT -104
-%define CACHE_NEXT -106
 %define PENDING -108
 %define CACHE_SLOT -110
-%define CACHE_START 0x1000
+%define GROUP -112
+%define PREV_TOP -114
+%define PREV_BOTTOM -116
+%define SHORT_INDEX -118
+%define SHORT_FRAC -120
+%define SHORT_STEP -122
+%define SHORT_FIRST -124
+%define SHORT_SECOND -126
+%define VIEW_START -260
+%define VIEW_LENGTH -264
+%define ZOOM -266
+%define MARK_START -268
+%define MARK_END -270
+%define DISPLAY_SCALE -272
+%define DISPLAY_DIGITS -274
+%define PLOT_COLS 236
+%define PLOT_X 2
+%define PLOT_ZERO 26
+%define CACHE_SEG 0x7c00
+%define CACHE_START 0x40
 %define CACHE_SLOTS 28
 %define CACHE_BYTES 512
 %define INDEX -256
@@ -63,6 +81,23 @@ org 0
 %endmacro
 
 entry:
+
+ push ax
+ push ds
+ mov ax,0x8010
+ mov ds,ax
+ cmp word [0x8e2a],0xbffe
+ jne .unreserved
+ cmp word [0x8e2c],0x7000
+ jne .unreserved
+ pop ds
+ pop ax
+ jmp .reserved
+.unreserved:
+ pop ds
+ pop ax
+ jmp 0xb99a:0x0002
+.reserved:
 
  cmp sp,4300
  jae .space
@@ -116,7 +151,7 @@ entry:
 .selection:
  mov [bp+SELECT],bx
  mov word [bp+FIELD],1
- call cache_clear
+ mov word [bp+GROUP],2
  call load_sound
  call graphics
  call redraw
@@ -157,14 +192,16 @@ read_key:
  je main_exit
  cmp ax,'M'
  je main_exit
+ cmp ax,'H'
+ je zoom_next
  cmp ax,'^'
  je field_previous
  cmp ax,'!'
  je field_next
  cmp ax,'<'
- je field_previous
+ je group_previous
  cmp ax,'>'
- je field_next
+ je group_next
  cmp ax,'+'
  je increment
  cmp ax,'-'
@@ -213,8 +250,48 @@ field_next:
  cmp word [bp+FIELD],3
  jb field_changed
  mov word [bp+FIELD],0
+ jmp field_changed
+group_previous:
+ call commit_number
+ cmp word [bp+FIELD],0
+ je .last
+ call first_group
+ cmp [bp+GROUP],ax
+ je .previous_field
+ dec word [bp+GROUP]
+ jmp field_changed
+.previous_field:
+ dec word [bp+FIELD]
+ mov word [bp+GROUP],2
+ jmp field_changed
+.last:
+ mov word [bp+FIELD],2
+ mov word [bp+GROUP],2
+ jmp field_changed
+group_next:
+ call commit_number
+ cmp word [bp+FIELD],0
+ je .first
+ cmp word [bp+GROUP],2
+ je .next_field
+ inc word [bp+GROUP]
+ jmp field_changed
+.next_field:
+ inc word [bp+FIELD]
+ cmp word [bp+FIELD],3
+ jb .first_group
+ mov word [bp+FIELD],0
+.first_group:
+ call first_group
+ mov [bp+GROUP],ax
+ jmp field_changed
+.first:
+ mov word [bp+FIELD],1
+ call first_group
+ mov [bp+GROUP],ax
 field_changed:
  mov word [bp+DIGITS],0
+ call follow_cursor
  call redraw
  jmp input_wait
 
@@ -248,9 +325,6 @@ adjust:
 .trim:
  cmp word [bp+STATUS],0
  jne input_wait
- call selected_pointer
- mov ax,[ss:bx]
- mov dx,[ss:bx+2]
  mov cx,[0xd69a]
  or cx,cx
  jnz .repeat
@@ -260,21 +334,56 @@ adjust:
  jbe .bounded
  mov cx,1024
 .bounded:
+ mov ax,cx
+ call wheel_delta
+ mov cx,ax
+ mov di,dx
+ call selected_pointer
+ mov ax,[ss:bx]
+ mov dx,[ss:bx+2]
  cmp si,0
  jl .subtract
  add ax,cx
- adc dx,0
+ adc dx,di
  jmp .apply
 .subtract:
  sub ax,cx
- sbb dx,0
+ sbb dx,di
  jnc .apply
  xor ax,ax
  xor dx,dx
 .apply:
  call clamp_store
+ call follow_cursor
  call redraw
  jmp input_wait
+
+wheel_delta:
+ push bx
+ push cx
+ push di
+ xor dx,dx
+ cmp word [bp+GROUP],2
+ je .done
+ mov cx,1000
+ mul cx
+ cmp word [bp+GROUP],1
+ je .done
+ mov di,dx
+ mul cx
+ mov bx,dx
+ push ax
+ mov ax,di
+ mul cx
+ add bx,ax
+ pop ax
+ mov dx,bx
+.done:
+ call scale_value
+ pop di
+ pop cx
+ pop bx
+ ret
 
 digit:
  cmp word [bp+STATUS],0
@@ -293,7 +402,8 @@ digit:
  xor ax,ax
  xor dx,dx
 .append:
- cmp word [bp+DIGITS],8
+ mov cx,[bp+DISPLAY_DIGITS]
+ cmp [bp+DIGITS],cx
  jae input_wait
  inc word [bp+DIGITS]
 
@@ -315,6 +425,7 @@ digit:
  jmp input_wait
 end_number:
  call commit_number
+ call follow_cursor
  call redraw
  jmp input_wait
 
@@ -323,9 +434,76 @@ commit_number:
  je .done
  mov ax,[bp+DRAFT]
  mov dx,[bp+DRAFT+2]
+ call scale_value
  call clamp_store
  mov word [bp+DIGITS],0
 .done:
+ ret
+
+update_format:
+ SAVE
+ mov word [bp+DISPLAY_SCALE],1
+ mov word [bp+DISPLAY_DIGITS],6
+ cmp word [bp+LENGTH+2],15
+ ja .long
+ jb .group
+ cmp word [bp+LENGTH],16959
+ jbe .group
+.long:
+ cmp word [bp+ZOOM],0
+ jne .zoom
+ mov word [bp+DISPLAY_SCALE],10
+ cmp word [bp+LENGTH+2],152
+ jb .group
+ ja .hundred
+ cmp word [bp+LENGTH],38527
+ jbe .group
+.hundred:
+ mov word [bp+DISPLAY_SCALE],100
+ jmp .group
+.zoom:
+ mov word [bp+DISPLAY_DIGITS],7
+ cmp word [bp+LENGTH+2],152
+ jb .group
+ ja .eight
+ cmp word [bp+LENGTH],38527
+ jbe .group
+.eight:
+ mov word [bp+DISPLAY_DIGITS],8
+.group:
+ call first_group
+ cmp [bp+GROUP],ax
+ jae .done
+ mov [bp+GROUP],ax
+.done:
+ RESTORE
+ ret
+
+first_group:
+ mov ax,1
+ cmp word [bp+DISPLAY_DIGITS],6
+ je .done
+ xor ax,ax
+.done:
+ ret
+
+scale_value:
+ push bx
+ push cx
+ push di
+ mov cx,[bp+DISPLAY_SCALE]
+ mov di,dx
+ mul cx
+ mov bx,dx
+ push ax
+ mov ax,di
+ mul cx
+ add bx,ax
+ pop ax
+ mov dx,bx
+ pop di
+ pop cx
+ pop bx
  ret
 
 selected_pointer:
@@ -334,6 +512,104 @@ selected_pointer:
  jne .done
  lea bx,[bp+END]
 .done:
+ ret
+
+zoom_next:
+ call commit_number
+ cmp word [bp+STATUS],0
+ jne input_wait
+ cmp word [bp+COUNT],0
+ je input_wait
+ inc word [bp+ZOOM]
+ cmp word [bp+ZOOM],9
+ jb .length
+ mov word [bp+ZOOM],0
+.length:
+ mov ax,[bp+LENGTH]
+ mov dx,[bp+LENGTH+2]
+ mov cx,[bp+ZOOM]
+ jcxz .set
+.halve:
+ add ax,1
+ adc dx,0
+ shr dx,1
+ rcr ax,1
+ loop .halve
+.set:
+ mov [bp+VIEW_LENGTH],ax
+ mov [bp+VIEW_LENGTH+2],dx
+ call center_view
+ call view_changed
+ call redraw
+ jmp input_wait
+
+follow_cursor:
+ SAVE
+ cmp word [bp+ZOOM],0
+ je .done
+ cmp word [bp+FIELD],0
+ je .done
+ call selected_pointer
+ mov ax,[ss:bx]
+ mov dx,[ss:bx+2]
+ sub ax,[bp+VIEW_START]
+ sbb dx,[bp+VIEW_START+2]
+ jc .move
+ cmp dx,[bp+VIEW_LENGTH+2]
+ ja .move
+ jb .done
+ cmp ax,[bp+VIEW_LENGTH]
+ jbe .done
+.move:
+ call center_view
+ call view_changed
+.done:
+ RESTORE
+ ret
+
+center_view:
+ SAVE
+ call selected_pointer
+ mov ax,[ss:bx]
+ mov dx,[ss:bx+2]
+ mov si,[bp+VIEW_LENGTH]
+ mov di,[bp+VIEW_LENGTH+2]
+ shr di,1
+ rcr si,1
+ sub ax,si
+ sbb dx,di
+ jnc .upper
+ xor ax,ax
+ xor dx,dx
+.upper:
+ mov si,[bp+LENGTH]
+ mov di,[bp+LENGTH+2]
+ sub si,[bp+VIEW_LENGTH]
+ sbb di,[bp+VIEW_LENGTH+2]
+ cmp dx,di
+ jb .store
+ ja .clamp
+ cmp ax,si
+ jbe .store
+.clamp:
+ mov ax,si
+ mov dx,di
+.store:
+ mov [bp+VIEW_START],ax
+ mov [bp+VIEW_START+2],dx
+ RESTORE
+ ret
+
+view_changed:
+ SAVE
+ mov ax,ss
+ mov es,ax
+ lea di,[bp+PEAKS]
+ mov ax,0x1a1a
+ mov cx,240
+ rep stosw
+ call cache_fetch
+ RESTORE
  ret
 
 clamp_store:
@@ -438,8 +714,6 @@ pad_select:
 
 leave_wave:
  call commit_number
-
- call cache_clear
  mov al,[bp+SAVEMODE]
  mov [0x7664],al
  mov al,[bp+SAVEPAGE]
@@ -474,6 +748,9 @@ leave_wave:
 
 load_sound:
  SAVE
+ mov word [bp+ZOOM],0
+ mov word [bp+VIEW_START],0
+ mov word [bp+VIEW_START+2],0
  mov word [bp+STATUS],1
  mov word [bp+PENDING],0
  mov word [bp+SCANKEY],0
@@ -499,6 +776,8 @@ load_sound:
  mov dx,[es:bx+0x1e]
  mov [bp+LENGTH],ax
  mov [bp+LENGTH+2],dx
+ mov [bp+VIEW_LENGTH],ax
+ mov [bp+VIEW_LENGTH+2],dx
  mov cx,ax
  or cx,dx
  jz .done
@@ -557,7 +836,7 @@ load_sound:
 
 cache_clear:
  SAVE
- mov ax,0xa2ae
+ mov ax,CACHE_SEG
  mov es,ax
  mov di,CACHE_START
  mov cx,CACHE_SLOTS
@@ -565,14 +844,16 @@ cache_clear:
  mov word [es:di],0xffff
  add di,CACHE_BYTES
  loop .entry
- mov word [bp+CACHE_NEXT],0
+ mov word [es:0],0x5756
+ mov word [es:2],0x3033
+ mov word [es:4],0
  RESTORE
  ret
 
 cache_fetch:
  SAVE
  mov word [bp+PENDING],1
- mov ax,0xa2ae
+ mov ax,CACHE_SEG
  mov es,ax
  mov di,CACHE_START
  mov cx,CACHE_SLOTS
@@ -583,10 +864,13 @@ cache_fetch:
  mov si,[bp+DESC]
  push cx
  push di
+ push ds
+ mov ax,0xa2ae
+ mov ds,ax
  add di,2
  mov cx,8
 .name:
- mov ax,[es:si]
+ mov ax,[si]
  cmp [es:di],ax
  jne .different
  add si,2
@@ -607,11 +891,24 @@ cache_fetch:
  mov ax,[bp+STEREO]
  cmp [es:di+8],ax
  jne .different
+ mov ax,[bp+VIEW_START]
+ cmp [es:di+10],ax
+ jne .different
+ mov ax,[bp+VIEW_START+2]
+ cmp [es:di+12],ax
+ jne .different
+ mov ax,[bp+VIEW_LENGTH]
+ cmp [es:di+14],ax
+ jne .different
+ mov ax,[bp+VIEW_LENGTH+2]
+ cmp [es:di+16],ax
+ jne .different
+ pop ds
  pop di
  pop cx
- add di,32
+ add di,36
  lea si,[bp+PEAKS]
- mov cx,240
+ mov cx,PLOT_COLS
 .copy:
  mov ax,[es:di]
  mov [ss:si],ax
@@ -621,34 +918,44 @@ cache_fetch:
  mov word [bp+PENDING],0
  jmp .done
 .different:
+ pop ds
  pop di
  pop cx
 .next:
  add di,CACHE_BYTES
- loop .entry
+ dec cx
+ jnz .entry
 .done:
  RESTORE
  ret
 
 cache_store:
  SAVE
- mov ax,[bp+CACHE_NEXT]
+ mov ax,CACHE_SEG
+ mov es,ax
+ mov ax,[es:4]
+ cmp ax,CACHE_SLOTS
+ jb .index
+ xor ax,ax
+.index:
  mov cx,CACHE_BYTES
  mul cx
  add ax,CACHE_START
  mov di,ax
  mov [bp+CACHE_SLOT],ax
- mov ax,0xa2ae
- mov es,ax
  mov word [es:di],0xffff
  add di,2
  mov si,[bp+DESC]
+ push ds
+ mov ax,0xa2ae
+ mov ds,ax
  mov cx,8
 .name:
- mov ax,[es:si]
+ mov ax,[si]
  stosw
  add si,2
  loop .name
+ pop ds
  mov ax,[bp+LENGTH]
  stosw
  mov ax,[bp+LENGTH+2]
@@ -659,9 +966,16 @@ cache_store:
  stosw
  mov ax,[bp+STEREO]
  stosw
- add di,4
+ mov ax,[bp+VIEW_START]
+ stosw
+ mov ax,[bp+VIEW_START+2]
+ stosw
+ mov ax,[bp+VIEW_LENGTH]
+ stosw
+ mov ax,[bp+VIEW_LENGTH+2]
+ stosw
  lea si,[bp+PEAKS]
- mov cx,240
+ mov cx,PLOT_COLS
 .copy:
  mov ax,[ss:si]
  stosw
@@ -670,10 +984,10 @@ cache_store:
  mov di,[bp+CACHE_SLOT]
  mov ax,[bp+DESC]
  mov [es:di],ax
- inc word [bp+CACHE_NEXT]
- cmp word [bp+CACHE_NEXT],CACHE_SLOTS
+ inc word [es:4]
+ cmp word [es:4],CACHE_SLOTS
  jb .done
- mov word [bp+CACHE_NEXT],0
+ mov word [es:4],0
 .done:
  RESTORE
  ret
@@ -707,6 +1021,16 @@ try_wave:
  inc byte [0x9757]
  call scan_wave
 
+ cmp word [bp+SCANKEY],0
+ jne .restore_play
+ cmp word [bp+LCDERR],0
+ jne .restore_play
+ cmp word [bp+COLUMN],PLOT_COLS
+ jne .restore_play
+ call cache_store
+ mov word [bp+PENDING],0
+.restore_play:
+
  call 0xd1f7:0x00e3
  dec byte [0x9757]
  call 0xd1f7:0x012f
@@ -714,10 +1038,8 @@ try_wave:
  jne .done
  cmp word [bp+LCDERR],0
  jne .done
- cmp word [bp+COLUMN],240
+ cmp word [bp+COLUMN],PLOT_COLS
  jne .done
- call cache_store
- mov word [bp+PENDING],0
  call redraw
  jmp .done
 .unlock:
@@ -730,6 +1052,13 @@ scan_wave:
  SAVE
  cmp word [bp+STATUS],0
  jne .done
+ cmp word [bp+VIEW_LENGTH+2],0
+ jne .long
+ cmp word [bp+VIEW_LENGTH],PLOT_COLS
+ ja .long
+ call scan_short
+ jmp .done
+.long:
 
  mov word [bp+COLUMN],0
  mov word [bp+POSITION],0
@@ -737,27 +1066,27 @@ scan_wave:
  mov word [bp+BOUNDARY],0
  mov word [bp+BOUNDARY+2],0
  mov word [bp+ERRORACC],0
- mov ax,[bp+LENGTH+2]
+ mov ax,[bp+VIEW_LENGTH+2]
  xor dx,dx
- mov cx,240
+ mov cx,PLOT_COLS
  div cx
  mov [bp+QUOTIENT+2],ax
- mov ax,[bp+LENGTH]
+ mov ax,[bp+VIEW_LENGTH]
  div cx
  mov [bp+QUOTIENT],ax
  mov [bp+REMAINDER],dx
 .column:
- mov word [bp+MINIMUM],0
- mov word [bp+MAXIMUM],0
+ mov word [bp+MINIMUM],32767
+ mov word [bp+MAXIMUM],-32768
  mov ax,[bp+QUOTIENT]
  mov dx,[bp+QUOTIENT+2]
  add [bp+BOUNDARY],ax
  adc [bp+BOUNDARY+2],dx
  mov ax,[bp+REMAINDER]
  add [bp+ERRORACC],ax
- cmp word [bp+ERRORACC],240
+ cmp word [bp+ERRORACC],PLOT_COLS
  jb .block
- sub word [bp+ERRORACC],240
+ sub word [bp+ERRORACC],PLOT_COLS
  add word [bp+BOUNDARY],1
  adc word [bp+BOUNDARY+2],0
 .block:
@@ -787,6 +1116,8 @@ scan_wave:
  mov dx,[bp+BASE+2]
  add ax,[bp+POSITION]
  adc dx,[bp+POSITION+2]
+ add ax,[bp+VIEW_START]
+ adc dx,[bp+VIEW_START+2]
  cmp word [bp+CHANNEL],0
  je .address
  add ax,[bp+LENGTH]
@@ -832,30 +1163,180 @@ scan_wave:
  jmp .block
 .draw_column:
  mov ax,[bp+MAXIMUM]
- mov cl,11
- sar ax,cl
- mov dx,26
- sub dx,ax
+ call sample_to_y
  mov si,[bp+COLUMN]
  shl si,1
- mov [ss:bp+si+PEAKS],dl
+ mov [ss:bp+si+PEAKS],al
  mov ax,[bp+MINIMUM]
- mov cl,11
- sar ax,cl
- mov dx,26
- sub dx,ax
- mov [ss:bp+si+PEAKS+1],dl
+ call sample_to_y
+ mov [ss:bp+si+PEAKS+1],al
  inc word [bp+COLUMN]
- test word [bp+COLUMN],31
- jnz .continue
- call redraw
- cmp word [bp+LCDERR],0
- jne .done
-.continue:
- cmp word [bp+COLUMN],240
+ cmp word [bp+COLUMN],PLOT_COLS
  jb .column
 .done:
  RESTORE
+ ret
+
+sample_to_y:
+ push cx
+ push dx
+ push si
+ xor si,si
+ test ax,0x8000
+ jz .positive
+ inc si
+ neg ax
+.positive:
+ mov cx,15
+ mul cx
+ add ax,16384
+ adc dx,0
+ mov cx,32768
+ div cx
+ or si,si
+ jnz .negative
+ neg ax
+.negative:
+ add ax,PLOT_ZERO
+ pop si
+ pop dx
+ pop cx
+ ret
+
+sample_to_fixed:
+ push cx
+ push dx
+ mov cx,15
+ imul cx
+ mov cx,128
+ idiv cx
+ neg ax
+ add ax,PLOT_ZERO*256
+ pop dx
+ pop cx
+ ret
+
+scan_short:
+ SAVE
+ mov word [bp+COLUMN],0
+ mov word [bp+CHANNEL],0
+.channel:
+ mov ax,1
+ push ax
+ xor ax,ax
+ push ax
+ push word [bp+VIEW_LENGTH]
+ mov ax,[bp+BASE]
+ mov dx,[bp+BASE+2]
+ add ax,[bp+VIEW_START]
+ adc dx,[bp+VIEW_START+2]
+ cmp word [bp+CHANNEL],0
+ je .address
+ add ax,[bp+LENGTH]
+ adc dx,[bp+LENGTH+2]
+.address:
+ push dx
+ push ax
+ mov ax,0xa2ae
+ push ax
+ xor ax,ax
+ cmp word [bp+CHANNEL],0
+ je .destination
+ mov ax,[bp+VIEW_LENGTH]
+ shl ax,1
+.destination:
+ push ax
+ call 0xcf92:0x000c
+ add sp,14
+ call scan_keyboard
+ cmp word [bp+SCANKEY],0
+ jne .done
+ mov ax,[bp+CHANNEL]
+ cmp ax,[bp+STEREO]
+ jae .interpolate
+ inc word [bp+CHANNEL]
+ jmp .channel
+.interpolate:
+ mov ax,0xa2ae
+ mov es,ax
+ mov ax,[bp+VIEW_LENGTH]
+ dec ax
+ mov [bp+SHORT_STEP],ax
+ mov word [bp+SHORT_INDEX],0
+ mov word [bp+SHORT_FRAC],0
+.column:
+ xor di,di
+ call short_y
+ mov [bp+SHORT_FIRST],ax
+ mov [bp+SHORT_SECOND],ax
+ cmp word [bp+STEREO],0
+ je .store
+ mov di,[bp+VIEW_LENGTH]
+ shl di,1
+ call short_y
+ cmp ax,[bp+SHORT_FIRST]
+ jae .lower
+ mov [bp+SHORT_FIRST],ax
+.lower:
+ cmp ax,[bp+SHORT_SECOND]
+ jbe .store
+ mov [bp+SHORT_SECOND],ax
+.store:
+ mov si,[bp+COLUMN]
+ shl si,1
+ mov ax,[bp+SHORT_FIRST]
+ mov [ss:bp+si+PEAKS],al
+ mov ax,[bp+SHORT_SECOND]
+ mov [ss:bp+si+PEAKS+1],al
+ inc word [bp+COLUMN]
+ cmp word [bp+COLUMN],PLOT_COLS
+ jae .done
+ mov ax,[bp+SHORT_STEP]
+ add [bp+SHORT_FRAC],ax
+ cmp word [bp+SHORT_FRAC],PLOT_COLS-1
+ jb .poll
+ sub word [bp+SHORT_FRAC],PLOT_COLS-1
+ inc word [bp+SHORT_INDEX]
+.poll:
+ test word [bp+COLUMN],31
+ jnz .column
+ call scan_keyboard
+ cmp word [bp+SCANKEY],0
+ je .column
+.done:
+ RESTORE
+ ret
+
+short_y:
+ push bx
+ push cx
+ push dx
+ push si
+ mov bx,[bp+SHORT_INDEX]
+ shl bx,1
+ add bx,di
+ mov ax,[es:bx]
+ call sample_to_fixed
+ mov si,ax
+ cmp word [bp+SHORT_FRAC],0
+ je .round
+ mov ax,[es:bx+2]
+ call sample_to_fixed
+ sub ax,si
+ mov cx,[bp+SHORT_FRAC]
+ imul cx
+ mov cx,PLOT_COLS-1
+ idiv cx
+ add si,ax
+.round:
+ mov ax,si
+ add ax,128
+ mov cl,8
+ shr ax,cl
+ pop si
+ pop dx
+ pop cx
+ pop bx
  ret
 
 scan_keyboard:
@@ -996,6 +1477,32 @@ pixel:
  pop ax
  ret
 
+clear_pixel:
+ SAVE
+ cmp bx,240
+ jae .done
+ cmp dx,64
+ jae .done
+ mov si,bx
+ mov cx,bx
+ and cx,7
+ mov al,1
+ shl al,cl
+ not al
+ push ax
+ mov ax,dx
+ mov cx,30
+ mul cx
+ mov cl,3
+ shr si,cl
+ add si,ax
+ add si,bp
+ pop ax
+ and [ss:si+FRAME],al
+.done:
+ RESTORE
+ ret
+
 character:
  SAVE
  cmp al,32
@@ -1056,8 +1563,18 @@ text:
 number:
 
  SAVE
- lea di,[bp+NUMBER+7]
- mov cx,8
+ mov cx,[bp+DISPLAY_SCALE]
+ push ax
+ mov ax,dx
+ xor dx,dx
+ div cx
+ mov si,ax
+ pop ax
+ div cx
+ mov dx,si
+ lea di,[bp+NUMBER-1]
+ mov cx,[bp+DISPLAY_DIGITS]
+ add di,cx
 .digit:
  push cx
  push ax
@@ -1075,25 +1592,36 @@ number:
  pop cx
  loop .digit
  lea si,[bp+NUMBER]
- mov cx,8
+ mov cx,[bp+DISPLAY_DIGITS]
  mov dx,46
 .draw:
  mov al,[ss:si]
  call character
  add bx,6
  inc si
+ cmp cx,7
+ je .separator
+ cmp cx,4
+ jne .next
+.separator:
+ mov al,'.'
+ call character
+ add bx,6
+.next:
  loop .draw
  RESTORE
  ret
 
 redraw:
  SAVE
+ call update_format
  mov ax,ss
  mov es,ax
  lea di,[bp+FRAME]
  xor ax,ax
  mov cx,960
  rep stosw
+ call wave_frame
  xor bx,bx
  xor dx,dx
  cmp word [bp+COUNT],0
@@ -1115,6 +1643,14 @@ redraw:
  inc si
  loop .name_char
 .name_done:
+ mov bx,120
+ mov si,zoom_label-$$
+ call text
+ mov si,[bp+ZOOM]
+ shl si,1
+ shl si,1
+ add si,zoom_values-$$
+ call text
  mov bx,180
  mov si,title-$$
  cmp word [bp+PENDING],0
@@ -1122,23 +1658,57 @@ redraw:
  mov si,waiting-$$
 .title:
  call text
- xor bx,bx
+ mov dx,0
+ mov bx,144
+ mov si,sample_units-$$
+ cmp word [bp+DISPLAY_SCALE],1
+ je .units
+ mov si,units_ten-$$
+ cmp word [bp+DISPLAY_SCALE],10
+ je .units
+ mov si,units_hundred-$$
+.units:
+ call text
+ mov bx,PLOT_X
 .column:
  mov si,bx
+ sub si,PLOT_X
  shl si,1
  mov dl,[ss:bp+si+PEAKS]
  xor dh,dh
- mov al,[ss:bp+si+PEAKS+1]
- xor ah,ah
-.vertical:
- call pixel
- inc dx
- cmp dx,ax
- jbe .vertical
+ mov ax,[bp+PREV_TOP]
+ call connect_curve
+ mov [bp+PREV_TOP],dx
+ mov dl,[ss:bp+si+PEAKS+1]
+ xor dh,dh
+ mov ax,[bp+PREV_BOTTOM]
+ call connect_curve
+ mov [bp+PREV_BOTTOM],dx
+ mov ax,[bp+PREV_TOP]
+ call vertical_segment
  inc bx
- cmp bx,240
+ cmp bx,PLOT_X+PLOT_COLS
  jb .column
 
+ mov ax,[bp+START]
+ mov dx,[bp+START+2]
+ call coordinate
+ mov [bp+MARK_START],bx
+ mov ax,[bp+END]
+ mov dx,[bp+END+2]
+ call coordinate
+ mov [bp+MARK_END],bx
+ mov cx,[bp+MARK_START]
+ dec cx
+ mov bx,1
+ mov dx,10
+ mov di,33
+ call invert_rect
+ mov bx,[bp+MARK_END]
+ inc bx
+ mov cx,239
+ sub cx,bx
+ call invert_rect
  mov ax,[bp+START]
  mov dx,[bp+START+2]
  call marker
@@ -1159,6 +1729,7 @@ redraw:
  jne .start_number
  mov ax,[bp+DRAFT]
  mov dx,[bp+DRAFT+2]
+ call scale_value
 .start_number:
  call number
  mov bx,120
@@ -1174,6 +1745,7 @@ redraw:
  jne .end_number
  mov ax,[bp+DRAFT]
  mov dx,[bp+DRAFT+2]
+ call scale_value
 .end_number:
  call number
  xor bx,bx
@@ -1181,62 +1753,218 @@ redraw:
  mov si,keys-$$
  call text
 
- mov dx,46
  mov bx,36
- mov cx,48
  cmp word [bp+FIELD],1
- je .highlight
+ je .value_highlight
  mov bx,144
  cmp word [bp+FIELD],2
- je .highlight
+ je .value_highlight
  xor bx,bx
  xor dx,dx
  mov cx,96
+ jmp .highlight
+.value_highlight:
+ mov cx,[bp+DISPLAY_DIGITS]
+ inc cx
+ cmp word [bp+DISPLAY_DIGITS],6
+ je .width
+ inc cx
+.width:
+ mov ax,6
+ mul cx
+ mov cx,ax
+ cmp word [bp+DIGITS],0
+ jne .value_y
+ mov cx,18
+ mov ax,[bp+DISPLAY_DIGITS]
+ sub ax,6
+ jz .ordinary_group
+ mov cx,6
+ mul cx
+ cmp word [bp+GROUP],0
+ jne .prefix
+ mov cx,ax
+ jmp .value_y
+.prefix:
+ add bx,ax
+ add bx,6
+.ordinary_group:
+ mov ax,[bp+GROUP]
+ dec ax
+ mov cx,24
+ mul cx
+ add bx,ax
+ mov cx,18
+.value_y:
+ mov dx,46
 .highlight:
  call invert
  call flush
  RESTORE
  ret
 
-marker:
- SAVE
- mov cx,[bp+LENGTH]
- or cx,[bp+LENGTH+2]
+coordinate:
+ push ax
+ push cx
+ push dx
+ push si
+ push di
+ mov bx,PLOT_X
+ mov cx,[bp+VIEW_LENGTH]
+ or cx,[bp+VIEW_LENGTH+2]
  jz .done
+ sub ax,[bp+VIEW_START]
+ sbb dx,[bp+VIEW_START+2]
+ jc .done
+ cmp dx,[bp+VIEW_LENGTH+2]
+ ja .right
+ jb .ratio
+ cmp ax,[bp+VIEW_LENGTH]
+ jb .ratio
+.right:
+ mov bx,PLOT_X+PLOT_COLS-1
+ jmp .done
+.ratio:
 
  mov [bp+MINY],ax
  mov [bp+MAXY],dx
  xor si,si
  xor di,di
  xor bx,bx
- mov cx,239
+ mov cx,PLOT_COLS-1
 .scale:
  add si,[bp+MINY]
  adc di,[bp+MAXY]
- cmp di,[bp+LENGTH+2]
+ cmp di,[bp+VIEW_LENGTH+2]
  jb .next
  ja .subtract
- cmp si,[bp+LENGTH]
+ cmp si,[bp+VIEW_LENGTH]
  jb .next
 .subtract:
- sub si,[bp+LENGTH]
- sbb di,[bp+LENGTH+2]
+ sub si,[bp+VIEW_LENGTH]
+ sbb di,[bp+VIEW_LENGTH+2]
  inc bx
 .next:
  loop .scale
- mov dx,9
+ add bx,PLOT_X
+.done:
+ pop di
+ pop si
+ pop dx
+ pop cx
+ pop ax
+ ret
+
+marker:
+ SAVE
+ sub ax,[bp+VIEW_START]
+ sbb dx,[bp+VIEW_START+2]
+ jc .done
+ cmp dx,[bp+VIEW_LENGTH+2]
+ ja .done
+ jb .visible
+ cmp ax,[bp+VIEW_LENGTH]
+ ja .done
+.visible:
+ add ax,[bp+VIEW_START]
+ adc dx,[bp+VIEW_START+2]
+ call coordinate
+ mov dx,10
 .line:
+ dec bx
+ call clear_pixel
+ add bx,2
+ call clear_pixel
+ dec bx
  call pixel
  inc dx
- cmp dx,44
+ cmp dx,43
  jb .line
 .done:
  RESTORE
  ret
 
-invert:
+wave_frame:
  SAVE
+ xor bx,bx
+.horizontal:
+ mov dx,9
+ call pixel
+ mov dx,43
+ call pixel
+ inc bx
+ cmp bx,240
+ jb .horizontal
+ mov dx,10
+.vertical:
+ xor bx,bx
+ call pixel
+ mov bx,239
+ call pixel
+ inc dx
+ cmp dx,43
+ jb .vertical
+ mov bx,1
+ mov dx,PLOT_ZERO
+.zero:
+ call pixel
+ inc bx
+ cmp bx,239
+ jb .zero
+ RESTORE
+ ret
+
+connect_curve:
+ SAVE
+ cmp bx,PLOT_X
+ je .first
+ mov di,dx
+ mov si,ax
+ add ax,dx
+ shr ax,1
+ mov cx,ax
+ dec bx
+ mov dx,si
+ call vertical_segment
+ inc bx
+ mov dx,cx
+ mov ax,di
+ call vertical_segment
+ jmp .done
+.first:
+ call pixel
+.done:
+ RESTORE
+ ret
+
+vertical_segment:
+ push ax
+ push dx
+ cmp dx,ax
+ jbe .draw
+ xchg ax,dx
+.draw:
+ call pixel
+ inc dx
+ cmp dx,ax
+ jbe .draw
+ pop dx
+ pop ax
+ ret
+
+invert:
+ push di
  mov di,8
+ call invert_rect
+ pop di
+ ret
+
+invert_rect:
+ SAVE
+ or cx,cx
+ jz .done
+ or di,di
+ jz .done
 .row:
  push bx
  push cx
@@ -1277,10 +2005,18 @@ invert:
  inc dx
  dec di
  jnz .row
+.done:
  RESTORE
  ret
 
-title: db 'WAVE R02',0
+%include 'persistent.asm'
+
+title: db 'WAVE R03',0
+zoom_label: db 'x',0
+sample_units: db 'SMP',0
+units_ten: db 'x10',0
+units_hundred: db 'x100',0
+zoom_values: db '1',0,0,0,'2',0,0,0,'4',0,0,0,'8',0,0,0,'16',0,0,'32',0,0,'64',0,0,'128',0,'256',0
 waiting: db 'WAVE WAIT',0
 no_sound: db 'NO SOUND - LOAD A SAMPLE',0
 start_label: db 'START',0
