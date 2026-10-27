@@ -44,6 +44,7 @@ diag_key68:
 dk_native68:
  mov ax,4
 dk_prepare68:
+ mov word ptr cs:[D_TRACE_EN69],0
  push ax
  lcall 0x6c00,0x1f0
  pop ax
@@ -245,7 +246,7 @@ diag_overlay68:
  mov si,offset diag_title68
  call chop_text55
  mov ax,cs:[D_STAGE68]
- cmp ax,18
+ cmp ax,23
  jbe 2f
  xor ax,ax
 2:shl ax,1
@@ -321,13 +322,14 @@ diag_hex68:
  loop 1b
  pop si
  ret
-diag_title68:.asciz "D68 "
+diag_title68:.asciz "D69 "
 diag_key_read68:.asciz "READ 1"
 diag_key_wave68:.asciz "WAVE"
 diag_key_bpm68:.asciz "BPM"
 diag_key_native68:.asciz "NATIVE"
 diag_labels68:
  .word dl0,dl1,dl2,dl3,dl4,dl5,dl6,dl7,dl8,dl9,dl10,dl11,dl12,dl13,dl14,dl15,dl16,dl17,dl18
+ .word dl19,dl20,dl21,dl22,dl23
 dl0:.asciz "U0 INPUT"
 dl1:.asciz "R0 READY"
 dl2:.asciz "R1 DMA"
@@ -347,3 +349,9 @@ dl15:.asciz "E1 READ"
 dl16:.asciz "H0 STOP"
 dl17:.asciz "U1 EMPTY"
 dl18:.asciz "R3 OK"
+dl19:.asciz "I0 DRAWN"
+dl20:.asciz "I1 WAIT"
+dl21:.asciz "I2 IDLE"
+dl22:.asciz "I3 KEY"
+dl23:.asciz "I4 TICK"
+.include "input_trace69.S"

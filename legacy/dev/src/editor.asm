@@ -77,6 +77,7 @@ entry:
  rep stosw
  mov [bp+FXMODE],si
  call 0x6c00:0x250
+ call 0x6c00:0x1d50
  call 0xf000:DIAG_INSTALL68
  mov word [bp+POUT],-1
  xor ax,ax
@@ -2450,6 +2451,8 @@ graphics:
  ret
 graphics_setup:
 
+ mov ax,1
+ call 0xfbb0:496
  mov ax,0x0032
  call lcd_write
  mov ax,0x0107
@@ -2465,6 +2468,8 @@ graphics_setup:
  ret
 text_mode:
 
+ xor ax,ax
+ call 0xfbb0:496
  xor ax,ax
  int 0x43
  ret

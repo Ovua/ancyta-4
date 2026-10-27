@@ -71,9 +71,11 @@ editor_wait67:
  jc 1f
  mov es:[di+204],bp
  mov es:[di+206],ss
-1:push -1
+1:lcall 0x6c00,0x1d60
+ push -1
  lcall 0xbde3,0xe
  add sp,2
+ lcall 0x6c00,0x1d70
  push ax
  lcall 0xfbb0,0x220
  jc 2f
@@ -108,6 +110,7 @@ editor_idle67:
  cmp word ptr ss:[bp+UI_WAVEGUARD],0
  jne wi_done67
  mov word ptr ss:[bp+UI_WAVEGUARD],1
+ call diag_idle_input69
 
  cmp word ptr ss:[bp+UI_REC],0
  je wi_unlock67
