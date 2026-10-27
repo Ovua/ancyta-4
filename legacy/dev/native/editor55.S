@@ -435,4 +435,5 @@ chop_lineage55:
 .org 0x1d80
 .include "diagnostic68.S"
 .include "../src/watch70.S"
+.include "watch_report71.S"
 .org 0x4000

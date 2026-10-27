@@ -324,7 +324,7 @@ diag_hex68:
  loop 1b
  pop si
  ret
-diag_title68:.asciz "D70 "
+diag_title68:.asciz "D71 "
 diag_key_read68:.asciz "READ 1"
 diag_key_wave68:.asciz "WAVE"
 diag_key_bpm68:.asciz "BPM"

@@ -51,6 +51,7 @@ watch_install_body70:
  mov [W_OLD6+2],ax
  mov [W_OWNER],ss
  mov word [W_AGE],0
+ mov word [cs:0x2610],0
  mov word [W_MAGIC],0x7070
  mov word [es:0x18],watch_ud6_70
  mov [es:0x1a],cs
@@ -122,6 +123,15 @@ watch_irq70:
  pop ds
  pop ax
  popf
+
+ mov [cs:0x2612],ax
+ mov [cs:0x2614],bx
+ mov [cs:0x2616],cx
+ mov [cs:0x2618],dx
+ mov [cs:0x261a],si
+ mov [cs:0x261c],di
+ mov [cs:0x261e],es
+ mov word [cs:0x2610],0x7171
 
  mov ax,0xfe
  jmp 0xf000:0x3ecb

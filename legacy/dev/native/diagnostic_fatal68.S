@@ -58,15 +58,21 @@ diag_report_from_record68:
  call diag_puts68
  mov ax,es:[D_DS]
  call diag_hex_word68
+
+ lcall 0x6c00,0x2700
  jmp diag_fatal_stop68
 
 diag_row68:
+ push bx
+ mov bx,ax
  mov ah,0x0a
  call diag_lcd_pair68
  jc diag_fatal_stop68
- mov ax,0x0b00
+ mov al,bh
+ mov ah,0x0b
  call diag_lcd_pair68
  jc diag_fatal_stop68
+ pop bx
  ret
 diag_puts68:
  mov al,cs:[si]
@@ -107,6 +113,17 @@ diag_hex_loop68:
  pop bx
  ret
 
+.global diag_far_row71,diag_far_hex71,diag_far_putc71
+diag_far_row71:
+ call diag_row68
+ retf
+diag_far_hex71:
+ call diag_hex_word68
+ retf
+diag_far_putc71:
+ call diag_putc68
+ retf
+
 .section .aux,"ax"
 
 diag_lcd_pair68:
@@ -132,7 +149,7 @@ diag_lcd_pair68:
  ret
 diag_lcd_init68:
  .word 0x003c,0x0175,0x0227,0x033f,0x0407,0x0800,0x0900,0x0a00,0x0b00
-diag_msg_fault68:.asciz "D70 FAULT "
+diag_msg_fault68:.asciz "D71 FAULT "
 diag_msg_pc68:.asciz " CS:IP "
 diag_msg_stage68:.asciz "STG "
 diag_msg_stack68:.asciz " SS:SP "
