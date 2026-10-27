@@ -2,6 +2,8 @@ bits 16
 cpu 8086
 org 0
 
+%include 'chop.inc'
+
 %define EXITKEY -16
 %define SELECT -18
 %define COUNT -20
@@ -49,6 +51,10 @@ org 0
 %define MARK_END -270
 %define DISPLAY_SCALE -272
 %define DISPLAY_DIGITS -274
+%define ZOOM_MODE -276
+%define APPROX -278
+%define PAGE -280
+%define OVERVIEW_SLOT -282
 %define PLOT_COLS 236
 %define PLOT_X 2
 %define PLOT_ZERO 26
@@ -60,6 +66,10 @@ org 0
 %define POINTERS -800
 %define PEAKS -1280
 %define FRAME -3200
+%define PLAY_X -808
+%define PLAY_TICK -806
+%define PLAY_NEXT -804
+%define PLAY_VOICE -802
 
 %macro SAVE 0
  push ax
@@ -152,26 +162,32 @@ entry:
  mov [bp+SELECT],bx
  mov word [bp+FIELD],1
  mov word [bp+GROUP],2
+ call wheel_enable
  call load_sound
  call graphics
  call redraw
  cmp word [bp+LCDERR],0
  jne main_exit
 input_wait:
+ call cursor_poll
+ cmp word [bp+PAGE],0
+ je .not_chop
+ call chop_poll
+.not_chop:
  cmp word [bp+LCDERR],0
  jne main_exit
  cmp word [bp+PENDING],0
- je read_key
+ je key_poll
 
  call try_wave
  cmp word [bp+SCANKEY],0
  jne scan_exit
+key_poll:
  cmp word [0x12be],0
  jne read_key
  cmp byte [0xd6ab],0
  jne read_key
- cmp word [bp+PENDING],0
- jne input_wait
+ jmp input_wait
 read_key:
 
  push ds
@@ -182,6 +198,12 @@ read_key:
  and ax,255
  or ax,ax
  jz input_wait
+ cmp ax,'D'
+ jne .input
+ mov word [bp+PLAY_VOICE],0xffff
+.input:
+ cmp word [bp+PAGE],0
+ jne chop_key
  cmp ax,0x78
  je select_start
  cmp ax,0x79
@@ -189,11 +211,19 @@ read_key:
  cmp ax,0x7a
  je play_sound
  cmp ax,0x75
- je main_exit
+ je chop_open
  cmp ax,'M'
  je main_exit
  cmp ax,'H'
- je zoom_next
+ je zoom_toggle
+ cmp ax,'P'
+ je input_wait
+ cmp ax,'N'
+ je input_wait
+ cmp ax,0xf1
+ je increment
+ cmp ax,0xf2
+ je decrement
  cmp ax,'^'
  je field_previous
  cmp ax,'!'
@@ -203,9 +233,9 @@ read_key:
  cmp ax,'>'
  je group_next
  cmp ax,'+'
- je increment
+ je keypad_plus
  cmp ax,'-'
- je decrement
+ je keypad_minus
  cmp ax,'0'
  jb .not_digit
  cmp ax,'9'
@@ -214,8 +244,6 @@ read_key:
  cmp ax,13
  je end_number
  cmp ax,'D'
- je pad_select
- cmp ax,'N'
  je pad_select
 
  mov [bp+EXITKEY],ax
@@ -295,6 +323,16 @@ field_changed:
  call redraw
  jmp input_wait
 
+keypad_plus:
+ cmp word [bp+ZOOM_MODE],0
+ je increment
+ mov si,1
+ jmp zoom_change
+keypad_minus:
+ cmp word [bp+ZOOM_MODE],0
+ je decrement
+ mov si,-1
+ jmp zoom_change
 increment:
  mov si,1
  jmp adjust
@@ -394,33 +432,25 @@ digit:
  je input_wait
  sub ax,'0'
  mov si,ax
- call selected_pointer
- mov ax,[bp+DRAFT]
- mov dx,[bp+DRAFT+2]
- cmp word [bp+DIGITS],0
- jne .append
- xor ax,ax
- xor dx,dx
-.append:
+ mov cx,3
+ cmp word [bp+GROUP],0
+ jne .limit
  mov cx,[bp+DISPLAY_DIGITS]
+ sub cx,6
+.limit:
  cmp [bp+DIGITS],cx
  jae input_wait
- inc word [bp+DIGITS]
-
- mov di,dx
+ xor ax,ax
+ cmp word [bp+DIGITS],0
+ je .append
+ mov ax,[bp+DRAFT]
+.append:
  mov cx,10
  mul cx
- push ax
- push dx
- mov ax,di
- mul cx
- pop dx
- add dx,ax
- pop ax
  add ax,si
- adc dx,0
  mov [bp+DRAFT],ax
- mov [bp+DRAFT+2],dx
+ mov word [bp+DRAFT+2],0
+ inc word [bp+DIGITS]
  call redraw
  jmp input_wait
 end_number:
@@ -429,12 +459,80 @@ end_number:
  call redraw
  jmp input_wait
 
+compose_number:
+ push bx
+ push cx
+ push si
+ push di
+ push es
+ call selected_pointer
+ mov ax,[ss:bx]
+ mov dx,[ss:bx+2]
+ mov cx,[bp+DISPLAY_SCALE]
+ call divide32
+ push dx
+ mov dx,di
+ mov cx,1000
+ call divide32
+
+ mov bx,dx
+ cmp word [bp+GROUP],2
+ jne .thousands
+ mov bx,[bp+DRAFT]
+ jmp .join
+.thousands:
+ mov dx,di
+ call divide32
+
+ cmp word [bp+GROUP],0
+ jne .replace_thousands
+ mov ax,[bp+DRAFT]
+ jmp .middle
+.replace_thousands:
+ mov dx,[bp+DRAFT]
+.middle:
+ mov si,dx
+ mul cx
+ add ax,si
+ adc dx,0
+ mov di,dx
+.join:
+ mov si,ax
+ mov ax,di
+ mul cx
+ mov di,ax
+ mov ax,si
+ mul cx
+ add dx,di
+ add ax,bx
+ adc dx,0
+ call scale_value
+ pop cx
+ add ax,cx
+ adc dx,0
+ pop es
+ pop di
+ pop si
+ pop cx
+ pop bx
+ ret
+
+divide32:
+ push bx
+ mov bx,ax
+ mov ax,dx
+ xor dx,dx
+ div cx
+ mov di,ax
+ mov ax,bx
+ div cx
+ pop bx
+ ret
+
 commit_number:
  cmp word [bp+DIGITS],0
  je .done
- mov ax,[bp+DRAFT]
- mov dx,[bp+DRAFT+2]
- call scale_value
+ call compose_number
  call clamp_store
  mov word [bp+DIGITS],0
 .done:
@@ -514,17 +612,22 @@ selected_pointer:
 .done:
  ret
 
-zoom_next:
+zoom_toggle:
+ call commit_number
+ xor word [bp+ZOOM_MODE],1
+ call redraw
+ jmp input_wait
+zoom_change:
  call commit_number
  cmp word [bp+STATUS],0
  jne input_wait
  cmp word [bp+COUNT],0
  je input_wait
- inc word [bp+ZOOM]
- cmp word [bp+ZOOM],9
- jb .length
- mov word [bp+ZOOM],0
-.length:
+ mov ax,[bp+ZOOM]
+ add ax,si
+ cmp ax,8
+ ja input_wait
+ mov [bp+ZOOM],ax
  mov ax,[bp+LENGTH]
  mov dx,[bp+LENGTH+2]
  mov cx,[bp+ZOOM]
@@ -606,7 +709,7 @@ view_changed:
  mov es,ax
  lea di,[bp+PEAKS]
  mov ax,0x1a1a
- mov cx,240
+ mov cx,PLOT_COLS
  rep stosw
  call cache_fetch
  RESTORE
@@ -671,12 +774,17 @@ play_sound:
  je input_wait
  cmp word [bp+STATUS],0
  jne input_wait
+ cmp byte [0xa7ae],0
+ jne .start
+ test byte [0xa7af],0x3f
+ jnz .start
  call 0xcfc6:0x0d75
  or ax,ax
  jz .start
  call 0xcfc6:0x0d93
  jmp input_wait
 .start:
+ mov word [bp+PLAY_VOICE],0xffff
  mov si,[bp+SELECT]
  xor ax,ax
  mov al,[ss:bp+si+INDEX]
@@ -686,6 +794,11 @@ play_sound:
  jmp input_wait
 
 pad_select:
+
+ cmp byte [0xa7ae],0
+ jne input_wait
+ test byte [0xa7af],0x3f
+ jnz input_wait
  call commit_number
  cmp word [bp+COUNT],0
  je input_wait
@@ -713,7 +826,14 @@ pad_select:
  jmp input_wait
 
 leave_wave:
+ cmp word [bp+PAGE],0
+ je .wave
+ call chop_stop
+ mov word [bp+PAGE],0
+ mov word [bp+DIGITS],0
+.wave:
  call commit_number
+ call wheel_disable
  mov al,[bp+SAVEMODE]
  mov [0x7664],al
  mov al,[bp+SAVEPAGE]
@@ -730,6 +850,7 @@ leave_wave:
  jnz .return
  mov byte [0x7664],1
  mov byte [0xd7ca],6
+ call wheel_enable
  call load_sound
  call graphics
  call redraw
@@ -748,6 +869,7 @@ leave_wave:
 
 load_sound:
  SAVE
+ mov word [bp+PLAY_VOICE],0xffff
  mov word [bp+ZOOM],0
  mov word [bp+VIEW_START],0
  mov word [bp+VIEW_START+2],0
@@ -758,7 +880,7 @@ load_sound:
  mov es,ax
  lea di,[bp+PEAKS]
  mov ax,0x1a1a
- mov cx,240
+ mov cx,PLOT_COLS
  rep stosw
  cmp word [bp+COUNT],0
  je .done
@@ -845,14 +967,17 @@ cache_clear:
  add di,CACHE_BYTES
  loop .entry
  mov word [es:0],0x5756
- mov word [es:2],0x3033
+ mov word [es:2],0x3034
  mov word [es:4],0
+ mov byte [es:6],0
  RESTORE
  ret
 
 cache_fetch:
  SAVE
  mov word [bp+PENDING],1
+ mov word [bp+APPROX],0
+ mov word [bp+OVERVIEW_SLOT],0xffff
  mov ax,CACHE_SEG
  mov es,ax
  mov di,CACHE_START
@@ -891,6 +1016,19 @@ cache_fetch:
  mov ax,[bp+STEREO]
  cmp [es:di+8],ax
  jne .different
+
+ cmp word [es:di+10],0
+ jne .view
+ cmp word [es:di+12],0
+ jne .view
+ mov ax,[bp+LENGTH]
+ cmp [es:di+14],ax
+ jne .view
+ mov ax,[bp+LENGTH+2]
+ cmp [es:di+16],ax
+ jne .view
+ mov [bp+OVERVIEW_SLOT],di
+.view:
  mov ax,[bp+VIEW_START]
  cmp [es:di+10],ax
  jne .different
@@ -925,7 +1063,66 @@ cache_fetch:
  add di,CACHE_BYTES
  dec cx
  jnz .entry
+ cmp word [bp+OVERVIEW_SLOT],0xffff
+ je .done
+ call cache_overview
 .done:
+ RESTORE
+ ret
+
+cache_overview:
+ SAVE
+
+ push word [bp+VIEW_START]
+ push word [bp+VIEW_START+2]
+ push word [bp+VIEW_LENGTH]
+ push word [bp+VIEW_LENGTH+2]
+ mov ax,[bp+VIEW_START]
+ mov dx,[bp+VIEW_START+2]
+ mov si,[bp+VIEW_LENGTH]
+ mov di,[bp+VIEW_LENGTH+2]
+ mov word [bp+VIEW_START],0
+ mov word [bp+VIEW_START+2],0
+ push ax
+ mov ax,[bp+LENGTH]
+ mov [bp+VIEW_LENGTH],ax
+ mov ax,[bp+LENGTH+2]
+ mov [bp+VIEW_LENGTH+2],ax
+ pop ax
+ call coordinate
+ sub bx,PLOT_X
+ push bx
+ add ax,si
+ adc dx,di
+ call coordinate
+ sub bx,PLOT_X
+ pop si
+ sub bx,si
+ mov di,bx
+ xor cx,cx
+.column:
+ mov ax,cx
+ mul di
+ mov bx,PLOT_COLS-1
+ div bx
+ add ax,si
+ shl ax,1
+ mov bx,[bp+OVERVIEW_SLOT]
+ add bx,18
+ add bx,ax
+ mov ax,[es:bx]
+ mov bx,cx
+ shl bx,1
+ add bx,bp
+ mov [ss:bx+PEAKS],ax
+ inc cx
+ cmp cx,PLOT_COLS
+ jb .column
+ pop word [bp+VIEW_LENGTH+2]
+ pop word [bp+VIEW_LENGTH]
+ pop word [bp+VIEW_START+2]
+ pop word [bp+VIEW_START]
+ mov word [bp+APPROX],1
  RESTORE
  ret
 
@@ -1029,6 +1226,7 @@ try_wave:
  jne .restore_play
  call cache_store
  mov word [bp+PENDING],0
+ mov word [bp+APPROX],0
 .restore_play:
 
  call 0xd1f7:0x00e3
@@ -1355,8 +1553,6 @@ scan_keyboard:
 
  cmp al,'L'
  je .exit
- cmp al,'P'
- je .exit
  cmp al,'S'
  jne .done
 .main:
@@ -1424,6 +1620,7 @@ lcd:
 
 flush:
  SAVE
+ mov word [bp+PLAY_X],0xffff
  cmp word [bp+LCDERR],0
  jne .done
  mov ax,0x0a00
@@ -1613,6 +1810,12 @@ number:
  ret
 
 redraw:
+ cmp word [bp+PAGE],0
+ jne chop_redraw
+ call draw_frame
+ call flush
+ ret
+draw_frame:
  SAVE
  call update_format
  mov ax,ss
@@ -1653,9 +1856,16 @@ redraw:
  call text
  mov bx,180
  mov si,title-$$
+ cmp word [bp+ZOOM_MODE],0
+ je .not_zoom_mode
+ mov si,zoom_mode_label-$$
+.not_zoom_mode:
  cmp word [bp+PENDING],0
  je .title
  mov si,waiting-$$
+ cmp word [bp+APPROX],0
+ je .title
+ mov si,overview_label-$$
 .title:
  call text
  mov dx,0
@@ -1727,9 +1937,7 @@ redraw:
  je .start_number
  cmp word [bp+FIELD],1
  jne .start_number
- mov ax,[bp+DRAFT]
- mov dx,[bp+DRAFT+2]
- call scale_value
+ call compose_number
 .start_number:
  call number
  mov bx,120
@@ -1743,9 +1951,7 @@ redraw:
  je .end_number
  cmp word [bp+FIELD],2
  jne .end_number
- mov ax,[bp+DRAFT]
- mov dx,[bp+DRAFT+2]
- call scale_value
+ call compose_number
 .end_number:
  call number
  xor bx,bx
@@ -1762,19 +1968,9 @@ redraw:
  xor bx,bx
  xor dx,dx
  mov cx,96
- jmp .highlight
+ call invert
+ jmp .flush
 .value_highlight:
- mov cx,[bp+DISPLAY_DIGITS]
- inc cx
- cmp word [bp+DISPLAY_DIGITS],6
- je .width
- inc cx
-.width:
- mov ax,6
- mul cx
- mov cx,ax
- cmp word [bp+DIGITS],0
- jne .value_y
  mov cx,18
  mov ax,[bp+DISPLAY_DIGITS]
  sub ax,6
@@ -1796,10 +1992,47 @@ redraw:
  add bx,ax
  mov cx,18
 .value_y:
- mov dx,46
-.highlight:
- call invert
- call flush
+ dec bx
+ add cx,2
+ mov dx,44
+ mov di,11
+ call outline
+.flush:
+ RESTORE
+ ret
+
+outline:
+ SAVE
+ push dx
+ push di
+ dec cx
+ add cx,bx
+.top_bottom:
+ call pixel
+ add dx,di
+ dec dx
+ call pixel
+ sub dx,di
+ inc dx
+ inc bx
+ cmp bx,cx
+ jbe .top_bottom
+ pop di
+ pop dx
+ RESTORE
+ SAVE
+ dec di
+ add di,dx
+.sides:
+ call pixel
+ add bx,cx
+ dec bx
+ call pixel
+ sub bx,cx
+ inc bx
+ inc dx
+ cmp dx,di
+ jbe .sides
  RESTORE
  ret
 
@@ -2010,9 +2243,15 @@ invert_rect:
  ret
 
 %include 'persistent.asm'
+%include 'input.asm'
+%include 'cursor.asm'
+%include 'chop_core.asm'
+%include 'chop_ui.asm'
 
-title: db 'WAVE R03',0
+title: db 'WAVE R04',0
 zoom_label: db 'x',0
+zoom_mode_label: db 'ZOOM +/-',0
+overview_label: db 'OVERVIEW',0
 sample_units: db 'SMP',0
 units_ten: db 'x10',0
 units_hundred: db 'x100',0
@@ -2021,6 +2260,6 @@ waiting: db 'WAVE WAIT',0
 no_sound: db 'NO SOUND - LOAD A SAMPLE',0
 start_label: db 'START',0
 end_label: db 'END',0
-keys: db ' START      END       PLAY      EXIT',0
+keys: db ' START      END       PLAY      CHOP',0
 font: incbin 'font.bin'
 module_end:

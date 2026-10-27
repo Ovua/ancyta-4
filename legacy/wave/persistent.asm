@@ -21,7 +21,7 @@ cache_dma_hook:
  mov es,ax
  cmp word [es:0],0x5756
  jne .done
- cmp word [es:2],0x3033
+ cmp word [es:2],0x3034
  jne .done
  mov di,CACHE_START
  mov cx,CACHE_SLOTS
@@ -78,7 +78,7 @@ cache_alloc_hook:
  mov es,ax
  cmp word [es:0],0x5756
  jne .done
- cmp word [es:2],0x3033
+ cmp word [es:2],0x3034
  jne .done
  mov di,CACHE_START
  mov cx,CACHE_SLOTS
