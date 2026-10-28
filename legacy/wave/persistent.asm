@@ -80,6 +80,8 @@ cache_alloc_hook:
  jne .done
  cmp word [es:2],0x3035
  jne .done
+ mov ax,[bp-2]
+ call defaults_forget
  mov di,CACHE_START
  mov cx,CACHE_SLOTS
 .entry:

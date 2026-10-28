@@ -32,12 +32,16 @@ actions_draw:
  mov si,actions_title-$$
  call text
  mov bx,3
- mov dx,18
+ mov dx,16
  mov si,actions_trim-$$
  call text
  mov bx,3
- mov dx,30
+ mov dx,28
  mov si,actions_sounds-$$
+ call text
+ mov bx,3
+ mov dx,40
+ mov si,actions_chop-$$
  call text
  mov si,actions_footer-$$
  call softkeys
@@ -508,6 +512,12 @@ pitch_adjust:
  add ax,si
  jmp pitch_store_ui
 pitch_pointer:
+ cmp word [bp+COUNT],0
+ jne .sound
+ mov word [bp+C_TUNE],0
+ lea bx,[bp+C_TUNE]
+ ret
+.sound:
  lea bx,[bp+C_TUNE]
  cmp word [bp+PAGE],1
  je .done
@@ -554,8 +564,8 @@ pitch_store:
  ret
 draw_pitch:
  SAVE
- mov bx,198
- mov dx,1
+ mov bx,184
+ mov dx,46
  mov si,bpm_pitch_label-$$
  call text
  call pitch_pointer
@@ -570,8 +580,8 @@ draw_pitch:
  mov ax,120
 .draft_ok:
 .value:
- mov dx,1
- mov bx,210
+ mov dx,46
+ mov bx,216
  call pitch_display
  RESTORE
  ret
@@ -597,8 +607,9 @@ edge_field:
  jmp chop_refresh
 
 actions_title: db 'EDIT SOUND / ACTIONS',0
-actions_trim: db 'F1 TRIM / START / END / ZOOM',0
-actions_sounds: db 'F2 SOUNDS / F3 CHOP',0
+actions_trim: db 'F1  TRIM',0
+actions_sounds: db 'F2  SOUNDS',0
+actions_chop: db 'F3  CHOP',0
 actions_footer: db 'TRIM',0,'SOUNDS',0,'CHOP',0,'BACK',0
 sounds_title: db 'SOUND LIBRARY',0
 sounds_footer: db 'EDIT',0,'DELETE',0,'RENAME',0,'BACK',0
@@ -805,6 +816,6 @@ pitch_display:
  ret
 wave_footer: db 'START',0,'END',0,'PLAY/STP',0,'MENU',0
 
-bpm_pitch_label: db 'P:',0
+bpm_pitch_label: db 'PITCH',0
 
 delete_enter_hint: db 'ENTER: SELECT / DESELECT',0

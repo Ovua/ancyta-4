@@ -133,8 +133,6 @@ cursor_voice:
  in ax,0x64
  mov dx,ax
  in ax,0x66
- test ax,0x100
- jz .inactive
  and ax,255
  mov bx,ax
  in ax,0x62
@@ -178,9 +176,6 @@ cursor_voice:
 .present:
  clc
  jmp .return
-.inactive:
- popf
- jmp .absent
 .retry:
  pop ax
  popf

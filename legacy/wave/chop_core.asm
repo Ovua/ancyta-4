@@ -480,6 +480,12 @@ chop_create:
  mov dx,[bp+C_LEN+2]
  mov [es:bx+0x18],ax
  mov [es:bx+0x1a],dx
+ mov ax,[bp+C_DEST]
+ sub ax,0x4800
+ xor dx,dx
+ mov cx,36
+ div cx
+ call defaults_mark
  mov ax,[bp+C_MADE]
  cmp ax,[bp+C_PARTS]
  jb .part

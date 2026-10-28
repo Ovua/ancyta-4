@@ -55,21 +55,21 @@ pitch_fast_draw:
  call ui_flush_rows
  jmp .done
 .header:
- mov bx,197
- xor dx,dx
- mov cx,43
- mov di,9
+ mov bx,185
+ mov dx,44
+ mov cx,55
+ mov di,11
  call ui_clear_rect
  call draw_pitch
- mov bx,209
+ mov bx,215
  mov ax,[bp+C_TUNE]
  call pitch_box_width
- xor dx,dx
- mov di,9
+ mov dx,44
+ mov di,11
  call outline
- mov si,24
- mov bx,6
- mov di,9
+ mov si,1343
+ mov bx,7
+ mov di,11
  call ui_flush_rows
 .done:
  RESTORE

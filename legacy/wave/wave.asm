@@ -358,23 +358,25 @@ field_previous:
  call commit_number
  cmp word [bp+FIELD],0
  jne .dec
- mov word [bp+FIELD],4
+ mov word [bp+FIELD],5
 .dec:
  dec word [bp+FIELD]
  jmp field_changed
 field_next:
  call commit_number
  inc word [bp+FIELD]
- cmp word [bp+FIELD],4
+ cmp word [bp+FIELD],5
  jb field_changed
  mov word [bp+FIELD],0
  jmp field_changed
 group_previous:
  call commit_number
- cmp word [bp+FIELD],3
+ cmp word [bp+FIELD],4
  je header_name
+ cmp word [bp+FIELD],3
+ je .last
  cmp word [bp+FIELD],0
- je header_pitch
+ je header_volume
  call first_group
  cmp [bp+GROUP],ax
  je .previous_field
@@ -390,10 +392,12 @@ group_previous:
  jmp field_changed
 group_next:
  call commit_number
- cmp word [bp+FIELD],3
+ cmp word [bp+FIELD],4
  je header_name
+ cmp word [bp+FIELD],3
+ je .first
  cmp word [bp+FIELD],0
- je header_pitch
+ je header_volume
  cmp word [bp+GROUP],2
  je .next_field
  inc word [bp+GROUP]
@@ -411,8 +415,12 @@ group_next:
  mov word [bp+FIELD],1
  call first_group
  mov [bp+GROUP],ax
+ jmp field_changed
 header_name:
  mov word [bp+FIELD],0
+ jmp field_changed
+header_volume:
+ mov word [bp+FIELD],4
  jmp field_changed
 header_pitch:
  mov word [bp+FIELD],3
@@ -461,6 +469,8 @@ adjust:
  call redraw
  jmp input_wait
 .trim:
+ cmp word [bp+FIELD],4
+ je volume_adjust
  cmp word [bp+FIELD],3
  je pitch_adjust
  cmp word [bp+STATUS],0
@@ -535,6 +545,8 @@ digit:
  sub ax,'0'
  mov si,ax
  mov cx,3
+ cmp word [bp+FIELD],3
+ jae .limit
  cmp word [bp+GROUP],0
  jne .limit
  mov cx,[bp+DISPLAY_DIGITS]
@@ -632,6 +644,8 @@ divide32:
  ret
 
 commit_number:
+ cmp word [bp+FIELD],4
+ je volume_commit
  cmp word [bp+FIELD],3
  je pitch_commit
  cmp word [bp+DIGITS],0
@@ -761,7 +775,7 @@ follow_cursor:
  cmp word [bp+FIELD],0
  je .done
  cmp word [bp+FIELD],3
- je .done
+ jae .done
  call selected_pointer
  mov ax,[ss:bx]
  mov dx,[ss:bx+2]
@@ -1075,6 +1089,13 @@ load_sound:
  or ax,ax
  jnz .done
 .valid:
+ mov ax,[bp+DESC]
+ sub ax,0x4800
+ xor dx,dx
+ mov cx,36
+ div cx
+ call ensure_sound_defaults
+ mov bx,[bp+DESC]
  mov ax,[es:bx+0x14]
  mov dx,[es:bx+0x16]
  mov [bp+START],ax
@@ -1120,6 +1141,9 @@ cache_clear:
  mov di,0x7f40
  xor ax,ax
  mov cx,80
+ rep stosw
+ mov di,0x7fec
+ mov cx,8
  rep stosw
  RESTORE
  ret
@@ -2098,12 +2122,19 @@ draw_frame:
  loop .name_char
 .name_done:
  call bpm_draw
- mov bx,138
+ mov bx,192
  mov dx,1
  mov si,help_zoom_label-$$
+ cmp word [bp+APPROX],0
+ je .help_exact
+ mov si,approx_help_label-$$
+.help_exact:
  cmp word [bp+ZOOM_MODE],0
  je .zoom_hint
  mov si,active_zoom_label-$$
+ cmp word [bp+APPROX],0
+ je .zoom_hint
+ mov si,approx_zoom_label-$$
 .zoom_hint:
  call text
  cmp word [bp+ZOOM_MODE],0
@@ -2114,23 +2145,19 @@ draw_frame:
  add si,zoom_values-$$
  call text
 .no_scale_header:
- cmp word [bp+APPROX],0
- je .zoom_state
- mov bx,192
- mov al,'~'
- call character
 .zoom_state:
  cmp word [bp+ZOOM_MODE],0
  je .pitch_header
- mov bx,137
+ mov bx,191
  xor dx,dx
- mov cx,50
+ mov cx,49
  mov di,9
  call invert_rect
 .pitch_header:
  cmp word [bp+COUNT],0
  je .labels
- call draw_pitch
+ call draw_volume
+ call draw_scale
  cmp word [bp+PENDING],0
  je .wave
  cmp word [bp+APPROX],0
@@ -2198,7 +2225,7 @@ draw_frame:
  mov dx,46
  mov si,start_label-$$
  call text
- mov bx,36
+ mov bx,31
  mov ax,[bp+START]
  mov dx,[bp+START+2]
  cmp word [bp+DIGITS],0
@@ -2208,22 +2235,12 @@ draw_frame:
  call compose_number
 .start_number:
  call number
- cmp word [bp+DISPLAY_SCALE],1
- je .end_label
- mov bx,84
- mov dx,46
- mov si,units_ten-$$
- cmp word [bp+DISPLAY_SCALE],10
- je .scale_text
- mov si,units_hundred-$$
-.scale_text:
- call text
 .end_label:
- mov bx,120
+ mov bx,96
  mov dx,46
  mov si,end_label-$$
  call text
- mov bx,144
+ mov bx,120
  mov ax,[bp+END]
  mov dx,[bp+END+2]
  cmp word [bp+DIGITS],0
@@ -2233,29 +2250,35 @@ draw_frame:
  call compose_number
 .end_number:
  call number
+ call draw_pitch
  xor bx,bx
  mov dx,56
  mov si,wave_footer-$$
  call softkeys
  cmp word [bp+FIELD],3
  jne .not_pitch_box
- mov bx,209
- xor dx,dx
+ mov bx,215
+ mov dx,44
  mov ax,[bp+C_TUNE]
  cmp word [bp+DIGITS],0
  je .pitch_width
  mov ax,[bp+DRAFT]
 .pitch_width:
  call pitch_box_width
- mov di,9
+ mov di,11
  call outline
  jmp .flush
 .not_pitch_box:
+ cmp word [bp+FIELD],4
+ jne .trim_box
+ call volume_box
+ jmp .flush
+.trim_box:
 
- mov bx,36
+ mov bx,31
  cmp word [bp+FIELD],1
  je .value_highlight
- mov bx,144
+ mov bx,120
  cmp word [bp+FIELD],2
  je .value_highlight
  xor bx,bx
@@ -2536,6 +2559,7 @@ invert_rect:
  ret
 
 %include 'ui10.asm'
+%include 'ui11.asm'
 rom_bank_end:
 times 0xb210-($-$$) db 0xff
 %include 'persistent.asm'
@@ -2550,7 +2574,7 @@ times 0xb210-($-$$) db 0xff
 %include 'sounds.asm'
 %include 'bpm.asm'
 
-title: db 'WAVE R10',0
+title: db 'WAVE R11',0
 zoom_label: db 'x',0
 zoom_mode_label: db 'ZOOM +/-',0
 overview_label: db 'OVERVIEW',0
@@ -2570,3 +2594,6 @@ help_zoom_label: db 'HLP:ZOOM',0
 active_zoom_label: db '+/- x',0
 
 empty_header: db 'NO SOUND',0
+
+approx_help_label: db 'HLP~ZOOM',0
+approx_zoom_label: db '+/-~x',0
