@@ -451,7 +451,7 @@ chop_create:
  mov ax,[es:bx+0x11]
  mov bx,[bp+C_DEST]
  mov [es:bx+0x11],ax
- mov ax,[bp+C_TUNE]
+ call chop_effective_tune
  mov [es:bx+0x12],al
  mov word [es:bx+0x14],0
  mov word [es:bx+0x16],0

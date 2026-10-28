@@ -48,7 +48,7 @@ chop_type_key:
  cmp al,0x75
  je chop_back
  cmp al,0x7a
- je groups_open
+ je input_wait
  cmp al,'1'
  jb .keys
  cmp al,'5'
@@ -229,7 +229,7 @@ chop_assign:
  cmp word [bp+C_VIEW],3
  je chop_third
  mov word [bp+C_VIEW],3
- mov word [bp+C_FIELD],3
+ mov word [bp+C_FIELD],4
  jmp chop_refresh
 chop_pad:
  cmp word [bp+C_VIEW],4
@@ -684,7 +684,7 @@ chop_controls:
  mov ax,0xa2ae
  mov es,ax
  mov si,[bp+DESC]
- mov cx,16
+ mov cx,12
 .name:
  mov al,[es:si]
  or al,al
@@ -694,7 +694,7 @@ chop_controls:
  add bx,6
  loop .name
 .name_done:
- mov bx,126
+ mov bx,84
  mov si,chop_slice-$$
  call text
  mov ax,[bp+C_SELECTED]
@@ -705,6 +705,7 @@ chop_controls:
  add bx,6
  mov ax,[bp+C_PARTS]
  call chop_small_number
+ call chop_duration
  mov bx,2
  mov dx,46
  mov si,chop_slices-$$
@@ -753,7 +754,7 @@ chop_controls:
  mov cx,38
  cmp word [bp+C_FIELD],2
  je .box
- mov bx,161
+ mov bx,119
  mov dx,0
  mov cx,14
  mov di,9
@@ -784,11 +785,7 @@ chop_controls:
  call chop_small_number
  mov si,assign_footer-$$
  call softkeys
- mov bx,59
- mov cx,8
- cmp word [bp+C_FIELD],3
- je .assign_box
- mov bx,67
+ mov bx,57
  mov cx,14
 .assign_box:
  mov dx,44
@@ -838,6 +835,12 @@ chop_controls:
  RESTORE
  ret
 chop_pitch_number:
+ or ax,ax
+ jnz .nonzero
+ mov al,'0'
+ call character
+ ret
+.nonzero:
  push ax
  mov al,'+'
  cmp word [bp+C_TUNE],0
@@ -874,7 +877,7 @@ type_auto: db '2 TRANSIENT',0
 type_lazy: db '3 LAZY CHOP',0
 type_bpm: db '4 BPM / MUSICAL DIVISION',0
 type_regions: db '5 REGIONS / EQUAL PARTS',0
-type_footer: db 'SELECT',0,'',0,'GROUPS',0,'BACK',0
+type_footer: db 'SELECT',0,'',0,'',0,'BACK',0
 review_footer: db 'TYPE',0,'EDIT',0,'ASSIGN',0,'BACK',0
 lazy_footer: db 'TYPE',0,'PLAY/MARK',0,'REVIEW',0,'BACK',0
 edge_footer: db 'START',0,'END',0,'SPLIT',0,'BACK',0

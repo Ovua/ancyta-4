@@ -163,12 +163,20 @@ entry:
  mov word [bp+FIELD],1
  mov word [bp+GROUP],2
  call wheel_enable
+ mov ax,CACHE_SEG
+ mov es,ax
+ cmp byte [es:8],1
+ jne .wave_entry
+ call graphics
+ jmp groups_open
+.wave_entry:
  call load_sound
  call graphics
  call redraw
  cmp word [bp+LCDERR],0
  jne main_exit
 input_wait:
+ call bank_poll
  call cursor_poll
  cmp word [bp+PAGE],1
  jne .not_chop
@@ -202,6 +210,12 @@ read_key:
  jne .input
  mov word [bp+PLAY_VOICE],0xffff
 .input:
+ cmp al,0x64
+ je editor_bank
+ cmp al,0x23
+ je editor_stop
+ cmp al,0x58
+ je editor_stop
  cmp word [bp+PAGE],2
  je groups_key
  cmp word [bp+PAGE],0
@@ -853,6 +867,12 @@ leave_wave:
  xor ax,ax
  int 0x43
  mov ax,[bp+EXITKEY]
+ push ax
+ mov ax,CACHE_SEG
+ mov es,ax
+ cmp byte [es:8],1
+ pop ax
+ je .return
 
  push ax
  call 0xde5c:0x000e
@@ -982,6 +1002,7 @@ cache_clear:
  mov word [es:2],0x3035
  mov word [es:4],0
  mov word [es:6],0
+ mov byte [es:8],0
  mov di,0x7f40
  xor ax,ax
  mov cx,80
@@ -2272,8 +2293,9 @@ invert_rect:
 %include 'loading.asm'
 %include 'groups.asm'
 %include 'chop_extra.asm'
+%include 'integration.asm'
 
-title: db 'WAVE R05A',0
+title: db 'WAVE R06',0
 zoom_label: db 'x',0
 zoom_mode_label: db 'ZOOM +/-',0
 overview_label: db 'OVERVIEW',0

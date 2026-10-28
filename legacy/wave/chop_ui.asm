@@ -33,9 +33,7 @@ chop_open:
  mov ax,0xa2ae
  mov es,ax
  mov bx,[bp+DESC]
- mov al,[es:bx+0x12]
- cbw
- mov [bp+C_TUNE],ax
+
  call pad_gate_on
  call view_changed
  call chop_partition
@@ -184,10 +182,8 @@ chop_field:
  je .move
  cmp word [bp+C_VIEW],3
  jne .review_fields
- cmp ax,3
- jb .move
  cmp ax,4
- ja .move
+ jne .move
  jmp .store
 .review_fields:
  cmp ax,3
@@ -421,7 +417,7 @@ chop_play:
  xor ax,ax
  mov al,[es:bx+0x12]
  push ax
- mov ax,[bp+C_TUNE]
+ call chop_effective_tune
  mov [es:bx+0x12],al
  push word [es:bx+0x14]
  push word [es:bx+0x16]

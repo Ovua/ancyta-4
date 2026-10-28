@@ -244,7 +244,7 @@ groups_key:
  mov word [bp+DIGITS],0
  cmp word [bp+G_FOCUS],2
  je .move
- xor word [bp+G_FOCUS],1
+ mov word [bp+G_FOCUS],0
  jmp chop_refresh
 .up:
  mov word [bp+DIGITS],0
@@ -429,6 +429,13 @@ groups_back:
  mov word [bp+G_CONFIRM],0
  jmp chop_refresh
 .leave:
+ mov ax,CACHE_SEG
+ mov es,ax
+ cmp byte [es:8],1
+ jne .wave
+ mov word [bp+EXITKEY],0x75
+ jmp leave_wave
+.wave:
  mov word [bp+PAGE],0
  mov word [bp+DIGITS],0
  jmp chop_refresh
