@@ -2040,6 +2040,21 @@ draw_frame:
  cmp word [bp+COUNT],0
  je .labels
  call draw_pitch
+ cmp word [bp+PENDING],0
+ je .wave
+ cmp word [bp+APPROX],0
+ jne .wave
+
+ mov bx,1
+ mov dx,PLOT_ZERO
+ mov cx,238
+.clear_zero:
+ call clear_pixel
+ inc bx
+ loop .clear_zero
+ call waiting_draw
+ jmp .labels
+.wave:
  mov bx,PLOT_X
 .column:
  mov si,bx
@@ -2060,14 +2075,6 @@ draw_frame:
  inc bx
  cmp bx,PLOT_X+PLOT_COLS
  jb .column
- cmp word [bp+PENDING],0
- je .markers
- cmp word [bp+APPROX],0
- jne .markers
- mov bx,90
- mov dx,13
- mov si,waiting-$$
- call text
 .markers:
 
  mov ax,[bp+START]
@@ -2452,7 +2459,7 @@ times 0xb210-($-$$) db 0xff
 %include 'integration.asm'
 %include 'sounds.asm'
 
-title: db 'WAVE R08',0
+title: db 'WAVE R08A',0
 zoom_label: db 'x',0
 zoom_mode_label: db 'ZOOM +/-',0
 overview_label: db 'OVERVIEW',0
@@ -2460,7 +2467,7 @@ sample_units: db 'SMP',0
 units_ten: db 'x10',0
 units_hundred: db 'x100',0
 zoom_values: db '1',0,0,0,'2',0,0,0,'4',0,0,0,'8',0,0,0,'16',0,0,'32',0,0,'64',0,0,'128',0,'256',0
-waiting: db 'WAVE WAIT',0
+waiting: db 'PROCESSING',0
 no_sound: db 'NO SOUND - LOAD A SAMPLE',0
 start_label: db 'START',0
 end_label: db 'END',0

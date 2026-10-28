@@ -204,3 +204,111 @@ loading_copy: db 'COPYING SAMPLES',0
 loading_waves: db 'PREPARING WAVES',0
 loading_count: db 'PAD ',0
 loading_cancel: db 'MAIN / F4: CANCEL',0
+
+waiting_draw:
+ SAVE
+ xor si,si
+.pad:
+ mov ax,si
+ and ax,3
+ mov cx,7
+ mul cx
+ mov bx,ax
+ add bx,107
+ mov ax,si
+ mov cl,2
+ shr ax,cl
+ mov cx,6
+ mul cx
+ add ax,11
+ mov dx,ax
+ mov cx,5
+ mov di,5
+ call outline
+ inc bx
+ inc dx
+ mov cx,3
+ mov di,3
+ push bx
+ mov ax,[0xd69f]
+ mov cl,4
+ shr ax,cl
+ and ax,15
+ pop bx
+ cmp ax,si
+ jne .clear
+ mov cx,3
+ call invert_rect
+ jmp .next
+.clear:
+ mov di,3
+.row:
+ mov cx,3
+.col:
+ call clear_pixel
+ inc bx
+ loop .col
+ sub bx,3
+ inc dx
+ dec di
+ jnz .row
+.next:
+ inc si
+ cmp si,16
+ jb .pad
+ mov bx,90
+ mov dx,35
+ mov si,waiting-$$
+ call text
+ RESTORE
+ ret
+waiting_poll:
+ SAVE
+ mov ax,[0xd69f]
+ sub ax,[bp+PLAY_TICK]
+ cmp ax,16
+ jb .done
+ mov ax,[0xd69f]
+ mov [bp+PLAY_TICK],ax
+
+ mov dx,11
+.clear_row:
+ mov bx,107
+.clear_col:
+ call clear_pixel
+ inc bx
+ cmp bx,133
+ jb .clear_col
+ inc dx
+ cmp dx,34
+ jb .clear_row
+ call waiting_draw
+
+ mov si,343
+ mov di,23
+.row:
+ mov ax,si
+ mov ah,10
+ call lcd
+ mov ax,si
+ mov al,ah
+ mov ah,11
+ call lcd
+ mov cx,4
+ mov bx,si
+.byte:
+ push si
+ mov si,bx
+ add si,bp
+ mov al,[ss:si+FRAME]
+ pop si
+ mov ah,12
+ call lcd
+ inc bx
+ loop .byte
+ add si,30
+ dec di
+ jnz .row
+.done:
+ RESTORE
+ ret

@@ -2,6 +2,13 @@ cursor_poll:
  SAVE
  cmp word [bp+PAGE],0
  jne .done
+ cmp word [bp+PENDING],0
+ je .cursor
+ cmp word [bp+APPROX],0
+ jne .cursor
+ call waiting_poll
+ jmp .done
+.cursor:
  mov ax,[0xd69f]
  sub ax,[bp+PLAY_TICK]
  cmp ax,4
