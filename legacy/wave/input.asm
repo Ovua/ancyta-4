@@ -58,6 +58,10 @@ wheel_disable:
  mov bx,0x12c4
 .token:
  jcxz .done
+ cmp byte [bx],0xf3
+ jne .wheel_token
+ mov byte [bx],'D'
+.wheel_token:
  cmp byte [bx],0xf1
  jne .minus
  mov byte [bx],'+'
@@ -113,3 +117,33 @@ pad_gate_off:
  pop es
  pop ax
  ret
+
+pad_notification_hook:
+ mov cl,'D'
+ pushf
+ push ax
+ push es
+ push si
+ cmp word [bp+4],0xdc2d
+ jne .queue
+ mov si,[bp]
+ cmp word [ss:si+12],1
+ jne .queue
+ mov ax,CACHE_SEG
+ mov es,ax
+ cmp word [es:0],0x5756
+ jne .queue
+ cmp word [es:2],0x3035
+ jne .queue
+ cmp byte [es:6],1
+ jne .queue
+ mov al,[0xd6ad]
+ mov [es:10],al
+ mov cl,0xf3
+.queue:
+ pop si
+ pop es
+ pop ax
+ popf
+ call 0xda09:0x0000
+ jmp 0xd6d4:0x003c

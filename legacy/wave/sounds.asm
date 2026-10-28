@@ -1,5 +1,9 @@
 %define S_CONFIRM -392
 %define S_PARENT -128
+%define S_MARKS -800
+%define S_TOTAL -388
+%define S_DONE -386
+%define S_ID -384
 
 actions_open:
  call commit_number
@@ -27,6 +31,7 @@ actions_draw:
  mov dx,2
  mov si,actions_title-$$
  call text
+ mov bx,3
  mov dx,18
  mov si,actions_trim-$$
  call text
@@ -58,8 +63,22 @@ sounds_key:
  je input_wait
  cmp al,'h'
  je input_wait
- cmp word [bp+S_CONFIRM],0
- jne .confirm
+ cmp word [bp+S_CONFIRM],2
+ jae .confirm
+ cmp word [bp+S_CONFIRM],1
+ jne .normal
+ cmp al,0x75
+ je .cancel
+ cmp al,0x78
+ je .all
+ cmp al,0x79
+ je .none
+ cmp al,0x7a
+ je .ask
+ cmp al,13
+ je .toggle
+ jmp .browse
+.normal:
  cmp al,0x75
  je .back
  cmp word [bp+COUNT],0
@@ -72,6 +91,7 @@ sounds_key:
  je .delete
  cmp al,0x7a
  je .rename
+.browse:
  cmp al,'.'
  je play_sound
  cmp al,'^'
@@ -110,23 +130,60 @@ sounds_key:
  call load_sound
  jmp chop_refresh
 .delete:
+ call sounds_unmark
+ call sounds_toggle
  mov word [bp+S_CONFIRM],1
+ jmp chop_refresh
+.toggle:
+ call sounds_toggle
+ jmp chop_refresh
+.all:
+ call sounds_unmark
+ xor si,si
+.mark:
+ cmp si,[bp+COUNT]
+ jae chop_refresh
+ xor bx,bx
+ mov bl,[ss:bp+si+INDEX]
+ add bx,bp
+ mov byte [ss:bx+S_MARKS],1
+ inc si
+ jmp .mark
+.none:
+ call sounds_unmark
+ jmp chop_refresh
+.ask:
+ call sounds_count
+ or ax,ax
+ jz input_wait
+ mov [bp+S_TOTAL],ax
+ mov word [bp+S_CONFIRM],2
  jmp chop_refresh
 .confirm:
  cmp al,0x75
- je .cancel
+ je .selection
  cmp al,0x78
  jne input_wait
- cmp word [bp+S_CONFIRM],2
- je input_wait
+ cmp word [bp+S_CONFIRM],4
+ je .cancel
  call sounds_delete_checked
- or ax,ax
- jnz .blocked
+ cmp ax,1
+ je .blocked
+ push ax
  call rebuild_list
  call load_sound
- jmp .cancel
+ pop ax
+ or ax,ax
+ jz .cancel
+ mov word [bp+S_CONFIRM],4
+ jmp chop_refresh
 .blocked:
- mov word [bp+S_CONFIRM],2
+ mov word [bp+S_CONFIRM],3
+ jmp chop_refresh
+.selection:
+ cmp word [bp+S_CONFIRM],4
+ je .cancel
+ mov word [bp+S_CONFIRM],1
  jmp chop_refresh
 .cancel:
  mov word [bp+S_CONFIRM],0
@@ -167,7 +224,19 @@ sounds_draw:
  mov bx,4
  mov dx,2
  mov si,sounds_title-$$
+ cmp word [bp+S_CONFIRM],0
+ je .title
+ mov si,sounds_select-$$
+.title:
  call text
+ cmp word [bp+S_CONFIRM],1
+ jne .selected
+ mov bx,112
+ mov si,sounds_sel-$$
+ call text
+ call sounds_count
+ call ui_integer
+.selected:
  mov bx,174
  mov ax,[bp+SELECT]
  cmp word [bp+COUNT],0
@@ -195,6 +264,28 @@ sounds_draw:
  jae .footer
  mov bx,8
  mov dx,di
+ cmp word [bp+S_CONFIRM],1
+ jne .index
+ mov bx,4
+ mov al,'['
+ call character
+ add bx,6
+ push bx
+ xor bx,bx
+ mov bl,[ss:bp+si+INDEX]
+ mov al,' '
+ add bx,bp
+ cmp byte [ss:bx+S_MARKS],0
+ je .check
+ mov al,'x'
+.check:
+ pop bx
+ call character
+ add bx,6
+ mov al,']'
+ call character
+ mov bx,26
+.index:
  mov ax,si
  inc ax
  call ui_integer
@@ -208,6 +299,10 @@ sounds_draw:
  push si
  mov si,ax
  mov bx,36
+ cmp word [bp+S_CONFIRM],1
+ jne .name_position
+ mov bx,50
+.name_position:
  mov dx,di
  mov cx,16
 .name:
@@ -284,19 +379,46 @@ sounds_draw:
  inc dx
  loop .dot
  mov si,sounds_footer-$$
+ cmp word [bp+S_CONFIRM],1
+ jne .keys
+ mov si,sounds_selection_keys-$$
+.keys:
  call softkeys
- cmp word [bp+S_CONFIRM],0
- je .flush
+ cmp word [bp+S_CONFIRM],2
+ jb .flush
  call clear_frame
  mov bx,4
- mov dx,20
+ mov dx,16
+ cmp word [bp+S_CONFIRM],3
+ je .blocked
+ cmp word [bp+S_CONFIRM],4
+ je .failed
  mov si,sounds_delete-$$
- cmp word [bp+S_CONFIRM],2
+ mov ax,[bp+S_TOTAL]
+ cmp ax,[bp+COUNT]
  jne .question
- mov si,sounds_stop-$$
+ mov si,sounds_delete_all-$$
 .question:
  call text
+ call ui_integer
+ mov si,sounds_question-$$
+ call text
+ mov bx,4
+ mov dx,30
+ mov si,sounds_preserve-$$
+ call text
  mov si,sounds_yesno-$$
+ jmp .dialog_keys
+.blocked:
+ mov si,sounds_stop-$$
+ call text
+ mov si,sounds_retry-$$
+ jmp .dialog_keys
+.failed:
+ mov si,sounds_failed-$$
+ call text
+ mov si,sounds_back-$$
+.dialog_keys:
  call softkeys
 .flush:
  call flush
@@ -461,8 +583,81 @@ actions_sounds: db 'F2 SOUNDS / F3 CHOP',0
 actions_footer: db 'TRIM',0,'SOUNDS',0,'CHOP',0,'BACK',0
 sounds_title: db 'SOUND LIBRARY',0
 sounds_footer: db 'EDIT',0,'DELETE',0,'RENAME',0,'BACK',0
-sounds_delete: db 'DELETE SELECTED SOUND?',0
-sounds_yesno: db 'YES',0,'',0,'',0,'NO',0
+sounds_select: db 'SELECT SOUNDS',0
+sounds_sel: db 'SEL:',0
+sounds_selection_keys: db 'ALL',0,'NONE',0,'DELETE',0,'BACK',0
+sounds_delete: db 'DELETE ',0
+sounds_delete_all: db 'DELETE ALL ',0
+sounds_question: db ' SOUNDS?',0
+sounds_preserve: db 'UNSELECTED SOUNDS ARE KEPT',0
+sounds_yesno: db 'YES',0,'',0,'',0,'BACK',0
+sounds_retry: db 'RETRY',0,'',0,'',0,'BACK',0
+sounds_back: db '',0,'',0,'',0,'BACK',0
+sounds_failed: db 'DELETE FAILED - LIST UPDATED',0
+sounds_progress: db 'DELETING ',0
+sounds_wait: db 'PLEASE WAIT',0
+
+sounds_unmark:
+ SAVE
+ mov ax,ss
+ mov es,ax
+ lea di,[bp+S_MARKS]
+ xor ax,ax
+ mov cx,64
+ rep stosw
+ RESTORE
+ ret
+sounds_toggle:
+ SAVE
+ mov si,[bp+SELECT]
+ xor bx,bx
+ mov bl,[ss:bp+si+INDEX]
+ add bx,bp
+ xor byte [ss:bx+S_MARKS],1
+ RESTORE
+ ret
+sounds_count:
+ push si
+ push bx
+ xor ax,ax
+ xor si,si
+.next:
+ cmp si,[bp+COUNT]
+ jae .done
+ xor bx,bx
+ mov bl,[ss:bp+si+INDEX]
+ add bx,bp
+ cmp byte [ss:bx+S_MARKS],0
+ je .skip
+ inc ax
+.skip:
+ inc si
+ jmp .next
+.done:
+ pop bx
+ pop si
+ ret
+sounds_delete_progress:
+ SAVE
+ call clear_frame
+ mov bx,4
+ mov dx,16
+ mov si,sounds_progress-$$
+ call text
+ mov ax,[bp+S_DONE]
+ call ui_integer
+ mov al,'/'
+ call character
+ add bx,6
+ mov ax,[bp+S_TOTAL]
+ call ui_integer
+ mov bx,4
+ mov dx,30
+ mov si,sounds_wait-$$
+ call text
+ call flush
+ RESTORE
+ ret
 
 sounds_delete_checked:
  cmp byte [0xa7ae],0
@@ -482,23 +677,44 @@ sounds_delete_checked:
  test byte [0xa7af],0x3f
  jnz .unlock_busy
  call 0xd0c0:0x086f
- mov ax,1
- push ax
+ mov word [bp+S_ID],0
+ mov word [bp+S_DONE],0
+.next:
+ mov bx,[bp+S_ID]
+ add bx,bp
+ cmp byte [ss:bx+S_MARKS],0
+ je .skip
+ call sounds_delete_progress
+ cmp word [bp+LCDERR],0
+ jne .failed
  xor ax,ax
  push ax
- mov si,[bp+SELECT]
- mov al,[ss:bp+si+INDEX]
  push ax
+ push word [bp+S_ID]
  call 0xd0c0:0x0b19
  add sp,6
+ cmp ax,0
+ jl .failed
+ inc word [bp+S_DONE]
+.skip:
+ inc word [bp+S_ID]
+ cmp word [bp+S_ID],128
+ jb .next
+ xor ax,ax
+ jmp .unlock
+.failed:
+ mov ax,2
+.unlock:
  push ax
+
+ cmp word [bp+S_DONE],0
+ je .restore_play
+ call 0xd0c0:0x0c9c
+.restore_play:
  call 0xd1f7:0x00e3
  dec byte [0x9757]
  call 0xd1f7:0x012f
  pop ax
- cmp ax,0
- jl .busy
- xor ax,ax
  ret
 .unlock_busy:
  dec byte [0x9757]

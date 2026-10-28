@@ -192,8 +192,7 @@ input_wait:
 
  cmp word [bp+APPROX],0
  je .exact
- cmp word [bp+ZOOM_MODE],0
- jne key_poll
+
  mov ax,[0xd69f]
  sub ax,[bp+ZOOM_DUE]
  js key_poll
@@ -217,10 +216,42 @@ read_key:
  and ax,255
  or ax,ax
  jz input_wait
+ cmp ax,0xf3
+ jne .notification
+ mov word [bp+PLAY_VOICE],0xffff
+ cmp word [bp+PAGE],0
+ je physical_pad_select
+ cmp word [bp+PAGE],3
+ je physical_pad_select
+ mov ax,'D'
+ jmp .input
+.notification:
  cmp ax,'D'
  jne .input
+
+ cmp byte [0xa7ae],0
+ jne input_wait
+ test byte [0xa7af],0x3f
+ jnz input_wait
  mov word [bp+PLAY_VOICE],0xffff
 .input:
+ cmp word [bp+PAGE],0
+ je .native_keys
+ cmp al,'A'
+ jb .native_keys
+ cmp al,'O'
+ ja .native_keys
+ cmp al,'D'
+ je .native_keys
+ cmp al,'H'
+ je .native_keys
+ cmp al,'N'
+ je .native_keys
+ cmp al,'M'
+ je main_exit
+ mov [bp+EXITKEY],ax
+ jmp leave_wave
+.native_keys:
  cmp al,0x64
  je editor_bank
  cmp al,0x23
@@ -319,9 +350,9 @@ field_next:
 group_previous:
  call commit_number
  cmp word [bp+FIELD],3
- je field_previous
+ je header_name
  cmp word [bp+FIELD],0
- je .last
+ je header_pitch
  call first_group
  cmp [bp+GROUP],ax
  je .previous_field
@@ -338,9 +369,9 @@ group_previous:
 group_next:
  call commit_number
  cmp word [bp+FIELD],3
- je field_next
+ je header_name
  cmp word [bp+FIELD],0
- je .first
+ je header_pitch
  cmp word [bp+GROUP],2
  je .next_field
  inc word [bp+GROUP]
@@ -358,6 +389,12 @@ group_next:
  mov word [bp+FIELD],1
  call first_group
  mov [bp+GROUP],ax
+header_name:
+ mov word [bp+FIELD],0
+ jmp field_changed
+header_pitch:
+ mov word [bp+FIELD],3
+ jmp field_changed
 field_changed:
  mov word [bp+DIGITS],0
  call follow_cursor
@@ -660,6 +697,10 @@ selected_pointer:
 zoom_toggle:
  call commit_number
  xor word [bp+ZOOM_MODE],1
+ cmp word [bp+ZOOM_MODE],0
+ jne .draw
+ call zoom_reset
+.draw:
  call redraw
  jmp input_wait
 zoom_change:
@@ -843,22 +884,28 @@ play_sound:
  add sp,2
  jmp input_wait
 
+physical_pad_select:
+ push es
+ mov ax,CACHE_SEG
+ mov es,ax
+ xor dx,dx
+ mov dl,[es:10]
+ pop es
+ jmp pad_select_note
 pad_select:
-
- cmp byte [0xa7ae],0
- jne input_wait
- test byte [0xa7af],0x3f
- jnz input_wait
+ xor dx,dx
+ mov dl,[0xd6ad]
+pad_select_note:
+ push dx
  call commit_number
+ pop dx
  cmp word [bp+COUNT],0
  je input_wait
 
  push ss
  lea ax,[bp+INDEX]
  push ax
- xor ax,ax
- mov al,[0xd6ad]
- push ax
+ push dx
  call 0xc887:0x093b
  add sp,6
  and ax,255
@@ -1045,6 +1092,7 @@ cache_clear:
  mov word [es:4],0
  mov word [es:6],0
  mov word [es:8],0
+ mov word [es:10],0
  mov di,0x7f40
  xor ax,ax
  mov cx,80
@@ -1297,6 +1345,10 @@ cache_store:
 
 try_wave:
  SAVE
+ cmp word [bp+STATUS],0
+ jne .done
+ cmp word [bp+PENDING],0
+ je .done
  cmp byte [0x9757],0
  jne .done
  cmp byte [0xa7ae],0
@@ -1942,17 +1994,17 @@ draw_frame:
  rep stosw
  call wave_frame
  xor bx,bx
- xor dx,dx
+ mov dx,1
  cmp word [bp+COUNT],0
  jne .name
- mov si,no_sound-$$
+ mov si,empty_header-$$
  call text
- jmp .labels
+ jmp .name_done
 .name:
  mov si,[bp+DESC]
  mov ax,0xa2ae
  mov es,ax
- mov cx,16
+ mov cx,12
 .name_char:
  mov al,[es:si]
  or al,al
@@ -1962,47 +2014,32 @@ draw_frame:
  inc si
  loop .name_char
 .name_done:
- mov bx,120
- mov si,zoom_label-$$
+ mov bx,84
+ mov dx,1
+ mov si,help_zoom_label-$$
  call text
  mov si,[bp+ZOOM]
  shl si,1
  shl si,1
  add si,zoom_values-$$
  call text
- mov bx,180
- mov si,title-$$
- call draw_pitch
- jmp .units_start
- cmp word [bp+ZOOM_MODE],0
- je .not_zoom_mode
- mov si,zoom_mode_label-$$
-.not_zoom_mode:
- cmp word [bp+PENDING],0
- je .title
- mov si,waiting-$$
  cmp word [bp+APPROX],0
- je .title
- mov si,overview_label-$$
-.title:
- call text
-.units_start:
- mov dx,0
- mov bx,144
- mov si,sample_units-$$
- cmp word [bp+DISPLAY_SCALE],1
- je .units
- mov si,units_ten-$$
- cmp word [bp+DISPLAY_SCALE],10
- je .units
- mov si,units_hundred-$$
-.units:
- call text
- cmp word [bp+APPROX],0
- je .no_approx
+ je .zoom_state
+ mov bx,168
  mov al,'~'
  call character
-.no_approx:
+.zoom_state:
+ cmp word [bp+ZOOM_MODE],0
+ je .pitch_header
+ mov bx,83
+ xor dx,dx
+ mov cx,62
+ mov di,9
+ call invert_rect
+.pitch_header:
+ cmp word [bp+COUNT],0
+ je .labels
+ call draw_pitch
  mov bx,PLOT_X
 .column:
  mov si,bx
@@ -2023,6 +2060,15 @@ draw_frame:
  inc bx
  cmp bx,PLOT_X+PLOT_COLS
  jb .column
+ cmp word [bp+PENDING],0
+ je .markers
+ cmp word [bp+APPROX],0
+ jne .markers
+ mov bx,90
+ mov dx,13
+ mov si,waiting-$$
+ call text
+.markers:
 
  mov ax,[bp+START]
  mov dx,[bp+START+2]
@@ -2064,6 +2110,17 @@ draw_frame:
  call compose_number
 .start_number:
  call number
+ cmp word [bp+DISPLAY_SCALE],1
+ je .end_label
+ mov bx,84
+ mov dx,46
+ mov si,units_ten-$$
+ cmp word [bp+DISPLAY_SCALE],10
+ je .scale_text
+ mov si,units_hundred-$$
+.scale_text:
+ call text
+.end_label:
  mov bx,120
  mov dx,46
  mov si,end_label-$$
@@ -2107,7 +2164,7 @@ draw_frame:
  je .value_highlight
  xor bx,bx
  xor dx,dx
- mov cx,96
+ mov cx,72
  call invert
  jmp .flush
 .value_highlight:
@@ -2395,7 +2452,7 @@ times 0xb210-($-$$) db 0xff
 %include 'integration.asm'
 %include 'sounds.asm'
 
-title: db 'WAVE R07B',0
+title: db 'WAVE R08',0
 zoom_label: db 'x',0
 zoom_mode_label: db 'ZOOM +/-',0
 overview_label: db 'OVERVIEW',0
@@ -2410,3 +2467,7 @@ end_label: db 'END',0
 keys: db ' START      END       PLAY      MENU',0
 font: incbin 'font.bin'
 module_end:
+
+help_zoom_label: db 'HELP:ZOOM x',0
+
+empty_header: db 'NO SOUND',0

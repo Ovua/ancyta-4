@@ -73,7 +73,7 @@ chop_key:
  cmp al,0x75
  je chop_fourth
  cmp al,0x78
- je chop_types
+ je chop_first_key
  cmp al,0x79
  je chop_edit
  cmp al,0x7a

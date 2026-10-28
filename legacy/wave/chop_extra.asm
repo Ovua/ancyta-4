@@ -369,6 +369,10 @@ chop_edge_key:
  jmp chop_refresh
 .help:
  xor word [bp+ZOOM_MODE],1
+ cmp word [bp+ZOOM_MODE],0
+ jne .help_done
+ call zoom_reset
+.help_done:
  jmp chop_refresh
 .start:
  mov word [bp+C_EDGE],0
@@ -931,7 +935,7 @@ type_lazy: db '3 LAZY CHOP',0
 type_bpm: db '4 BPM / MUSICAL DIVISION',0
 type_regions: db '5 REGIONS / EQUAL PARTS',0
 type_footer: db 'SELECT',0,'',0,'',0,'BACK',0
-review_footer: db 'BACK',0,'EDIT',0,'PLAY/STP',0,'ASSIGN',0
+review_footer: db 'ASSIGN',0,'EDIT',0,'PLAY/STP',0,'BACK',0
 lazy_footer: db 'TYPE',0,'PLAY/MARK',0,'REVIEW',0,'BACK',0
 edge_footer: db 'START',0,'END',0,'PLAY/STP',0,'BACK',0
 assign_footer: db 'TYPE',0,'EDIT',0,'CREATE',0,'BACK',0
@@ -957,7 +961,9 @@ chop_enter:
 
 chop_fourth:
  cmp word [bp+C_VIEW],0
- je chop_assign
+ je chop_types
+ cmp word [bp+C_VIEW],4
+ je chop_types
  jmp chop_back
 chop_third_key:
  cmp word [bp+C_VIEW],0
@@ -965,3 +971,23 @@ chop_third_key:
  jmp chop_assign
 
 bars_label: db "BARS:",0
+
+chop_first_key:
+ cmp word [bp+C_VIEW],0
+ je chop_assign
+ jmp chop_types
+zoom_reset:
+ SAVE
+ mov word [bp+ZOOM],0
+ mov word [bp+VIEW_START],0
+ mov word [bp+VIEW_START+2],0
+ mov ax,[bp+LENGTH]
+ mov dx,[bp+LENGTH+2]
+ mov [bp+VIEW_LENGTH],ax
+ mov [bp+VIEW_LENGTH+2],dx
+ cmp word [bp+STATUS],0
+ jne .done
+ call view_changed
+.done:
+ RESTORE
+ ret
