@@ -2073,6 +2073,12 @@ draw_frame:
  mov bx,215
  xor dx,dx
  mov ax,[bp+C_TUNE]
+ cmp word [bp+DIGITS],0
+ je .pitch_width
+ mov ax,[bp+DRAFT]
+ mov cx,10
+ imul cx
+.pitch_width:
  call pitch_box_width
  mov di,9
  call outline
@@ -2375,7 +2381,7 @@ times 0xb210-($-$$) db 0xff
 %include 'integration.asm'
 %include 'sounds.asm'
 
-title: db 'WAVE R07',0
+title: db 'WAVE R07A',0
 zoom_label: db 'x',0
 zoom_mode_label: db 'ZOOM +/-',0
 overview_label: db 'OVERVIEW',0

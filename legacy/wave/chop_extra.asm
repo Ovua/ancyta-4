@@ -920,7 +920,7 @@ chop_controls:
  RESTORE
  ret
 chop_pitch_number:
- jmp ui_integer
+ jmp pitch_display
 
 type_modes: db 3,4,2,1,0
 type_labels: dw type_manual-$$,type_auto-$$,type_lazy-$$,type_bpm-$$,type_regions-$$

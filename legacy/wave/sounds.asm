@@ -347,7 +347,12 @@ pitch_adjust:
  mov word [bp+DIGITS],0
  call pitch_pointer
  mov ax,[ss:bx]
+ cwd
+ mov cx,10
+ idiv cx
  add ax,si
+ mov cx,10
+ imul cx
  jmp pitch_store_ui
 pitch_pointer:
  lea bx,[bp+C_TUNE]
@@ -366,6 +371,8 @@ pitch_commit:
  cmp word [bp+DIGITS],0
  je .done
  mov ax,[bp+DRAFT]
+ mov cx,10
+ imul cx
  call pitch_store
  mov word [bp+DIGITS],0
 .done:
@@ -406,9 +413,11 @@ draw_pitch:
  cmp word [bp+DIGITS],0
  je .value
  mov ax,[bp+DRAFT]
+ mov cx,10
+ imul cx
 .value:
  mov bx,216
- call ui_integer
+ call pitch_display
  RESTORE
  ret
 edge_previous:
@@ -514,19 +523,43 @@ rename_keys: db '<Rename>                      <Back>',0
 
 pitch_box_width:
  push ax
+ push dx
+ cwd
+ mov cx,10
+ idiv cx
  mov cx,7
  or ax,ax
- jns .positive
- neg ax
+ jz .done
  add cx,6
+ cmp ax,0
+ jge .positive
+ neg ax
 .positive:
  cmp ax,10
  jb .done
  add cx,6
- cmp ax,100
- jb .done
- add cx,6
 .done:
+ pop dx
+ pop ax
+ ret
+pitch_display:
+ push ax
+ push cx
+ push dx
+ cwd
+ mov cx,10
+ idiv cx
+ pop dx
+ pop cx
+ cmp ax,0
+ jle .number
+ push ax
+ mov al,'+'
+ call character
+ add bx,6
+ pop ax
+.number:
+ call ui_integer
  pop ax
  ret
 wave_footer: db 'START',0,'END',0,'PLAY/STP',0,'MENU',0

@@ -218,6 +218,8 @@ chop_field:
  jmp chop_refresh
 
 chop_adjust:
+ cmp word [bp+C_FIELD],6
+ je pitch_adjust
  mov word [bp+DIGITS],0
  mov word [bp+C_MESSAGE],0
  call chop_field_pointer
@@ -258,6 +260,11 @@ chop_digit:
  jb .value
  dec ax
 .value:
+ cmp word [bp+C_FIELD],6
+ jne .native_units
+ mov cx,10
+ imul cx
+.native_units:
  call chop_field_pointer
  jmp chop_value
 chop_field_pointer:
