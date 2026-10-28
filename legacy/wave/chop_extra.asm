@@ -125,6 +125,8 @@ chop_type_choose:
  mov word [bp+C_PARTS],16
  cmp word [bp+C_MODE],1
  jne .keep_params
+ mov word [bp+C_BARS],1
+ mov word [bp+C_FIELD],7
  mov word [bp+C_BEATS],4
  mov word [bp+C_DIV],2
 .keep_params:
@@ -244,7 +246,20 @@ chop_pad:
  and ax,15
  xor dx,dx
  mov dl,[0xd6a2]
+ push es
+ mov cx,CACHE_SEG
+ mov es,cx
+ sub dl,[es:9]
+ pop es
  and dx,48
+
+ mov cx,[bp+C_PARTS]
+ add cx,15
+ and cx,0xfff0
+ cmp dx,cx
+ jb .page
+ xor dx,dx
+.page:
  add ax,dx
  cmp ax,[bp+C_PARTS]
  jae input_wait
@@ -271,7 +286,7 @@ chop_edge_key:
  cmp al,'H'
  je .help
  cmp al,'D'
- je input_wait
+ je chop_pad
  cmp al,'N'
  je input_wait
  cmp al,'P'
@@ -281,13 +296,15 @@ chop_edge_key:
  cmp al,0x79
  je .end
  cmp al,0x7a
+ je chop_play
+ cmp al,'.'
  je chop_split
  cmp al,13
  je .enter
  cmp al,'^'
- je .start
+ je edge_previous
  cmp al,'!'
- je .end
+ je edge_next
  cmp al,'<'
  je .left
  cmp al,'>'
@@ -308,6 +325,8 @@ chop_edge_key:
  jb input_wait
  cmp al,'9'
  ja input_wait
+ cmp word [bp+FIELD],3
+ je digit
  cmp word [bp+DIGITS],3
  jae input_wait
  sub al,'0'
@@ -339,6 +358,13 @@ chop_edge_key:
  pop word [bp+START]
  jmp chop_edge_store
 .enter:
+ cmp word [bp+FIELD],3
+ jne .trim_enter
+ call pitch_commit
+ jmp chop_refresh
+.trim_enter:
+ cmp word [bp+DIGITS],0
+ je chop_play
  mov word [bp+DIGITS],0
  jmp chop_refresh
 .help:
@@ -383,6 +409,8 @@ chop_edge_key:
 .minus:
  mov si,-1
 .adjust:
+ cmp word [bp+FIELD],3
+ je pitch_adjust
  mov word [bp+DIGITS],0
  mov ax,[0xd69a]
  or ax,ax
@@ -706,6 +734,8 @@ chop_controls:
  mov ax,[bp+C_PARTS]
  call chop_small_number
  call chop_duration
+ cmp word [bp+C_MODE],1
+ je .bpm_fields
  mov bx,2
  mov dx,46
  mov si,chop_slices-$$
@@ -731,8 +761,32 @@ chop_controls:
  shl si,1
  mov si,[cs:si+chop_div_labels-$$]
  call text
+ jmp .pitch
+.bpm_fields:
+ mov bx,2
+ mov dx,46
+ mov si,bars_label-$$
+ call text
+ mov ax,[bp+C_BARS]
+ call chop_small_number
+ mov bx,50
+ mov si,chop_beats-$$
+ call text
+ mov ax,[bp+C_BEATS]
+ call chop_small_number
+ mov bx,108
+ mov si,chop_div-$$
+ call text
+ mov si,[bp+C_DIV]
+ shl si,1
+ mov si,[cs:si+chop_div_labels-$$]
+ call text
 .pitch:
  mov bx,150
+ cmp word [bp+C_MODE],1
+ jne .pitch_pos
+ mov bx,170
+.pitch_pos:
  mov si,chop_pitch-$$
  call text
  mov ax,[bp+C_TUNE]
@@ -744,6 +798,8 @@ chop_controls:
 .footer:
  call softkeys
 
+ cmp word [bp+C_MODE],1
+ je .bpm_boxes
  mov bx,43
  mov cx,14
  mov dx,44
@@ -761,7 +817,8 @@ chop_controls:
  cmp word [bp+C_FIELD],5
  je .box
  mov bx,185
- mov cx,50
+ mov ax,[bp+C_TUNE]
+ call pitch_box_width
  mov dx,44
  mov di,11
  cmp word [bp+C_FIELD],6
@@ -792,6 +849,34 @@ chop_controls:
  mov di,11
  call outline
  jmp .message
+.bpm_boxes:
+ mov bx,31
+ mov cx,14
+ mov dx,44
+ mov di,11
+ cmp word [bp+C_FIELD],7
+ je .bpm_box
+ mov bx,91
+ cmp word [bp+C_FIELD],1
+ je .bpm_box
+ mov bx,131
+ mov cx,26
+ cmp word [bp+C_FIELD],2
+ je .bpm_box
+ mov bx,119
+ mov cx,14
+ xor dx,dx
+ mov di,9
+ cmp word [bp+C_FIELD],5
+ je .bpm_box
+ mov bx,205
+ mov ax,[bp+C_TUNE]
+ call pitch_box_width
+ mov dx,44
+ mov di,11
+.bpm_box:
+ call outline
+ jmp .assign
 .edge:
  mov si,edge_footer-$$
  cmp word [bp+C_EDGE],0
@@ -835,39 +920,7 @@ chop_controls:
  RESTORE
  ret
 chop_pitch_number:
- or ax,ax
- jnz .nonzero
- mov al,'0'
- call character
- ret
-.nonzero:
- push ax
- mov al,'+'
- cmp word [bp+C_TUNE],0
- jge .sign
- mov al,'-'
-.sign:
- call character
- add bx,6
- pop ax
- or ax,ax
- jns .positive
- neg ax
-.positive:
- push dx
- xor dx,dx
- mov cx,10
- div cx
- mov si,dx
- pop dx
- call chop_small_number
- mov al,'.'
- call character
- add bx,6
- mov ax,si
- add al,'0'
- call character
- ret
+ jmp ui_integer
 
 type_modes: db 3,4,2,1,0
 type_labels: dw type_manual-$$,type_auto-$$,type_lazy-$$,type_bpm-$$,type_regions-$$
@@ -878,9 +931,9 @@ type_lazy: db '3 LAZY CHOP',0
 type_bpm: db '4 BPM / MUSICAL DIVISION',0
 type_regions: db '5 REGIONS / EQUAL PARTS',0
 type_footer: db 'SELECT',0,'',0,'',0,'BACK',0
-review_footer: db 'TYPE',0,'EDIT',0,'ASSIGN',0,'BACK',0
+review_footer: db 'BACK',0,'EDIT',0,'PLAY/STP',0,'ASSIGN',0
 lazy_footer: db 'TYPE',0,'PLAY/MARK',0,'REVIEW',0,'BACK',0
-edge_footer: db 'START',0,'END',0,'SPLIT',0,'BACK',0
+edge_footer: db 'START',0,'END',0,'PLAY/STP',0,'BACK',0
 assign_footer: db 'TYPE',0,'EDIT',0,'CREATE',0,'BACK',0
 confirm_footer: db 'YES',0,'',0,'',0,'NO',0
 assign_label: db 'TO PAD: ',0
@@ -893,7 +946,7 @@ chop_pitch: db 'PITCH:',0
 chop_manual: db 'MANUAL',0
 chop_transient: db 'TRANSIENT',0
 
-join_footer: db 'START',0,'END',0,'JOIN',0,'BACK',0
+join_footer: db 'START',0,'END',0,'PLAY/STP',0,'BACK',0
 chop_sense: db 'SENSE: ',0
 
 chop_enter:
@@ -901,3 +954,14 @@ chop_enter:
  je chop_play
  mov word [bp+DIGITS],0
  jmp chop_refresh
+
+chop_fourth:
+ cmp word [bp+C_VIEW],0
+ je chop_assign
+ jmp chop_back
+chop_third_key:
+ cmp word [bp+C_VIEW],0
+ je chop_play
+ jmp chop_assign
+
+bars_label: db "BARS:",0

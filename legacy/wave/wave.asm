@@ -55,6 +55,7 @@ org 0
 %define APPROX -278
 %define PAGE -280
 %define OVERVIEW_SLOT -282
+%define ZOOM_DUE -284
 %define PLOT_COLS 236
 %define PLOT_X 2
 %define PLOT_ZERO 26
@@ -184,9 +185,19 @@ input_wait:
 .not_chop:
  cmp word [bp+LCDERR],0
  jne main_exit
+ cmp word [bp+PAGE],3
+ jae key_poll
  cmp word [bp+PENDING],0
  je key_poll
 
+ cmp word [bp+APPROX],0
+ je .exact
+ cmp word [bp+ZOOM_MODE],0
+ jne key_poll
+ mov ax,[0xd69f]
+ sub ax,[bp+ZOOM_DUE]
+ js key_poll
+.exact:
  call try_wave
  cmp word [bp+SCANKEY],0
  jne scan_exit
@@ -216,6 +227,10 @@ read_key:
  je editor_stop
  cmp al,0x58
  je editor_stop
+ cmp word [bp+PAGE],3
+ je sounds_key
+ cmp word [bp+PAGE],4
+ je actions_key
  cmp word [bp+PAGE],2
  je groups_key
  cmp word [bp+PAGE],0
@@ -227,7 +242,7 @@ read_key:
  cmp ax,0x7a
  je play_sound
  cmp ax,0x75
- je chop_open
+ je actions_open
  cmp ax,'M'
  je main_exit
  cmp ax,'h'
@@ -290,19 +305,21 @@ field_previous:
  call commit_number
  cmp word [bp+FIELD],0
  jne .dec
- mov word [bp+FIELD],3
+ mov word [bp+FIELD],4
 .dec:
  dec word [bp+FIELD]
  jmp field_changed
 field_next:
  call commit_number
  inc word [bp+FIELD]
- cmp word [bp+FIELD],3
+ cmp word [bp+FIELD],4
  jb field_changed
  mov word [bp+FIELD],0
  jmp field_changed
 group_previous:
  call commit_number
+ cmp word [bp+FIELD],3
+ je field_previous
  cmp word [bp+FIELD],0
  je .last
  call first_group
@@ -320,6 +337,8 @@ group_previous:
  jmp field_changed
 group_next:
  call commit_number
+ cmp word [bp+FIELD],3
+ je field_next
  cmp word [bp+FIELD],0
  je .first
  cmp word [bp+GROUP],2
@@ -328,7 +347,7 @@ group_next:
  jmp field_changed
 .next_field:
  inc word [bp+FIELD]
- cmp word [bp+FIELD],3
+ cmp word [bp+FIELD],4
  jb .first_group
  mov word [bp+FIELD],0
 .first_group:
@@ -383,6 +402,8 @@ adjust:
  call redraw
  jmp input_wait
 .trim:
+ cmp word [bp+FIELD],3
+ je pitch_adjust
  cmp word [bp+STATUS],0
  jne input_wait
  mov cx,[0xd69a]
@@ -552,6 +573,8 @@ divide32:
  ret
 
 commit_number:
+ cmp word [bp+FIELD],3
+ je pitch_commit
  cmp word [bp+DIGITS],0
  je .done
  call compose_number
@@ -674,6 +697,8 @@ follow_cursor:
  je .done
  cmp word [bp+FIELD],0
  je .done
+ cmp word [bp+FIELD],3
+ je .done
  call selected_pointer
  mov ax,[ss:bx]
  mov dx,[ss:bx+2]
@@ -727,6 +752,9 @@ center_view:
 
 view_changed:
  SAVE
+ mov ax,[0xd69f]
+ add ax,15
+ mov [bp+ZOOM_DUE],ax
  mov ax,ss
  mov es,ax
  lea di,[bp+PEAKS]
@@ -1002,7 +1030,7 @@ cache_clear:
  mov word [es:2],0x3035
  mov word [es:4],0
  mov word [es:6],0
- mov byte [es:8],0
+ mov word [es:8],0
  mov di,0x7f40
  xor ax,ax
  mov cx,80
@@ -1176,7 +1204,34 @@ cache_store:
  mul cx
  add ax,CACHE_START
  mov di,ax
- mov [bp+CACHE_SLOT],ax
+
+ cmp word [bp+ZOOM],0
+ je .slot
+ mov ax,[bp+DESC]
+ cmp [es:di],ax
+ jne .slot
+ cmp word [es:di+28],0
+ jne .slot
+ cmp word [es:di+30],0
+ jne .slot
+ mov ax,[bp+LENGTH]
+ cmp [es:di+32],ax
+ jne .slot
+ mov ax,[bp+LENGTH+2]
+ cmp [es:di+34],ax
+ jne .slot
+ inc word [es:4]
+ cmp word [es:4],CACHE_SLOTS
+ jb .retry_slot
+ mov word [es:4],0
+.retry_slot:
+ mov ax,[es:4]
+ mov cx,CACHE_BYTES
+ mul cx
+ add ax,CACHE_START
+ mov di,ax
+.slot:
+ mov [bp+CACHE_SLOT],di
  mov word [es:di],0xffff
  add di,2
  mov si,[bp+DESC]
@@ -1851,6 +1906,10 @@ number:
  ret
 
 redraw:
+ cmp word [bp+PAGE],3
+ je sounds_draw
+ cmp word [bp+PAGE],4
+ je actions_draw
  cmp word [bp+PAGE],2
  je groups_draw
  cmp word [bp+PAGE],0
@@ -1899,6 +1958,8 @@ draw_frame:
  call text
  mov bx,180
  mov si,title-$$
+ call draw_pitch
+ jmp .units_start
  cmp word [bp+ZOOM_MODE],0
  je .not_zoom_mode
  mov si,zoom_mode_label-$$
@@ -1911,6 +1972,7 @@ draw_frame:
  mov si,overview_label-$$
 .title:
  call text
+.units_start:
  mov dx,0
  mov bx,144
  mov si,sample_units-$$
@@ -1922,6 +1984,11 @@ draw_frame:
  mov si,units_hundred-$$
 .units:
  call text
+ cmp word [bp+APPROX],0
+ je .no_approx
+ mov al,'~'
+ call character
+.no_approx:
  mov bx,PLOT_X
 .column:
  mov si,bx
@@ -1999,8 +2066,18 @@ draw_frame:
  call number
  xor bx,bx
  mov dx,56
- mov si,keys-$$
- call text
+ mov si,wave_footer-$$
+ call softkeys
+ cmp word [bp+FIELD],3
+ jne .not_pitch_box
+ mov bx,215
+ xor dx,dx
+ mov ax,[bp+C_TUNE]
+ call pitch_box_width
+ mov di,9
+ call outline
+ jmp .flush
+.not_pitch_box:
 
  mov bx,36
  cmp word [bp+FIELD],1
@@ -2285,6 +2362,8 @@ invert_rect:
  RESTORE
  ret
 
+rom_bank_end:
+times 0xb210-($-$$) db 0xff
 %include 'persistent.asm'
 %include 'input.asm'
 %include 'cursor.asm'
@@ -2294,8 +2373,9 @@ invert_rect:
 %include 'groups.asm'
 %include 'chop_extra.asm'
 %include 'integration.asm'
+%include 'sounds.asm'
 
-title: db 'WAVE R06',0
+title: db 'WAVE R07',0
 zoom_label: db 'x',0
 zoom_mode_label: db 'ZOOM +/-',0
 overview_label: db 'OVERVIEW',0
@@ -2307,6 +2387,6 @@ waiting: db 'WAVE WAIT',0
 no_sound: db 'NO SOUND - LOAD A SAMPLE',0
 start_label: db 'START',0
 end_label: db 'END',0
-keys: db ' START      END       PLAY      CHOP',0
+keys: db ' START      END       PLAY      MENU',0
 font: incbin 'font.bin'
 module_end:

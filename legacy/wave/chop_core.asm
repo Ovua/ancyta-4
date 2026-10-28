@@ -175,33 +175,54 @@ chop_name:
  mov es,ax
  mov si,[bp+DESC]
  lea di,[bp+C_NAME]
- mov cx,10
+ mov cx,8
 .prefix:
  mov al,[es:si]
  or al,al
- jz .suffix
+ jz .trim
  mov [ss:di],al
  inc si
  inc di
  loop .prefix
+.trim:
+ lea bx,[bp+C_NAME]
+.trim_loop:
+ cmp di,bx
+ jbe .suffix
+ cmp byte [ss:di-1],' '
+ jne .suffix
+ dec di
+ jmp .trim_loop
 .suffix:
- mov word [ss:di],0x435f
- add di,2
+ mov word [ss:di],0x635f
+ mov word [ss:di+2],0x6f68
+ mov byte [ss:di+4],'p'
+ add di,5
  mov ax,[bp+C_SERIAL]
  mov bx,100
  xor dx,dx
  div bx
+ or ax,ax
+ jz .tens
  add al,'0'
  mov [ss:di],al
  inc di
+.tens:
  mov ax,dx
  mov bx,10
  xor dx,dx
  div bx
+ cmp word [bp+C_SERIAL],100
+ jae .write_ten
+ or ax,ax
+ jz .ones
+.write_ten:
  add al,'0'
- add dl,'0'
  mov [ss:di],al
- mov [ss:di+1],dl
+ inc di
+.ones:
+ add dl,'0'
+ mov [ss:di],dl
  push ss
  lea ax,[bp+C_NAME]
  push ax

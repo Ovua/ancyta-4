@@ -1,5 +1,11 @@
 chop_open:
  call commit_number
+ push es
+ mov ax,CACHE_SEG
+ mov es,ax
+ mov al,[0xd6a2]
+ mov [es:9],al
+ pop es
  mov word [bp+PAGE],1
  mov word [bp+C_VIEW],1
  mov word [bp+C_EDGE],0
@@ -12,6 +18,7 @@ chop_open:
  mov word [bp+C_BANK],0
  mov word [bp+C_PAD],0
  mov word [bp+C_SELECTED],0
+ mov word [bp+C_BARS],1
  mov word [bp+C_BEATS],4
  mov word [bp+C_DIV],2
  mov word [bp+C_RUN],0
@@ -64,13 +71,13 @@ chop_key:
  cmp word [bp+C_CONFIRM],0
  jne .confirm
  cmp al,0x75
- je chop_back
+ je chop_fourth
  cmp al,0x78
  je chop_types
  cmp al,0x79
  je chop_edit
  cmp al,0x7a
- je chop_assign
+ je chop_third_key
  cmp al,'>'
  je .next
  cmp al,'!'
@@ -143,7 +150,7 @@ chop_key:
  mov word [bp+PAGE],0
  call rebuild_list
  call load_sound
- jmp chop_refresh
+ jmp sounds_open
 .no:
  mov word [bp+C_CONFIRM],0
  jmp chop_refresh
@@ -171,12 +178,12 @@ chop_field:
  mov ax,[bp+C_FIELD]
 .move:
  add ax,si
- cmp ax,7
+ cmp ax,8
  jb .valid
  mov ax,1
  cmp si,0
  jg .valid
- mov ax,6
+ mov ax,7
 .valid:
  cmp ax,0
  je .move
@@ -186,6 +193,11 @@ chop_field:
  jne .move
  jmp .store
 .review_fields:
+ cmp ax,7
+ jne .normal_field
+ cmp word [bp+C_MODE],1
+ jne .move
+.normal_field:
  cmp ax,3
  je .move
  cmp ax,4
@@ -241,7 +253,7 @@ chop_digit:
  inc word [bp+DIGITS]
 
  cmp word [bp+C_FIELD],6
- je .value
+ jae .value
  cmp word [bp+C_FIELD],4
  jb .value
  dec ax
@@ -249,6 +261,9 @@ chop_digit:
  call chop_field_pointer
  jmp chop_value
 chop_field_pointer:
+ lea bx,[bp+C_BARS]
+ cmp word [bp+C_FIELD],7
+ je .done
  lea bx,[bp+C_MODE]
  cmp word [bp+C_FIELD],0
  je .done
@@ -283,6 +298,12 @@ chop_value:
  mov dx,[ss:bx]
  mov cx,63
  xor di,di
+ cmp word [bp+C_FIELD],7
+ jne .not_bars
+ mov cx,64
+ inc di
+ jmp .clamp
+.not_bars:
  cmp word [bp+C_FIELD],0
  jne .parts
  mov cx,4
@@ -342,6 +363,8 @@ chop_value:
  mov word [bp+C_PARTS],16
  jmp .build
 .parameter:
+ cmp word [bp+C_FIELD],7
+ je .build
  cmp word [bp+C_FIELD],2
  ja chop_refresh
 .build:
@@ -358,6 +381,9 @@ chop_value:
  xor ax,ax
  mov al,[cs:bx+chop_div_values-$$]
  mul word [bp+C_BEATS]
+ mul word [bp+C_BARS]
+ or dx,dx
+ jnz .bad
  shr ax,1
  shr ax,1
  cmp ax,64
@@ -607,6 +633,10 @@ rebuild_list:
  push ax
  call 0xb99a:0x27f2
  add sp,10
+ cmp ax,128
+ jbe .count
+ xor ax,ax
+.count:
  mov [bp+COUNT],ax
  mov ax,[bp+DESC]
  sub ax,0x4800

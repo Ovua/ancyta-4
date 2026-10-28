@@ -48,3 +48,5 @@
 %define C_PROGRESS_MODE -290
 %define C_LAST_PROGRESS -288
 %define C_CUT -286
+
+%define C_BARS -128
