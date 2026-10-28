@@ -345,14 +345,23 @@ ui_integer:
 
 pitch_adjust:
  mov word [bp+DIGITS],0
- call pitch_pointer
- mov ax,[ss:bx]
- cwd
- mov cx,10
- idiv cx
- add ax,si
+
+ mov ax,[0xd69a]
+ or ax,ax
+ jnz .repeat
+ inc ax
+.repeat:
+ cmp ax,24
+ jbe .bounded
+ mov ax,24
+.bounded:
+ imul si
  mov cx,10
  imul cx
+ mov si,ax
+ call pitch_pointer
+ mov ax,[ss:bx]
+ add ax,si
  jmp pitch_store_ui
 pitch_pointer:
  lea bx,[bp+C_TUNE]
@@ -413,9 +422,14 @@ draw_pitch:
  cmp word [bp+DIGITS],0
  je .value
  mov ax,[bp+DRAFT]
+ cmp ax,12
+ jbe .draft_ok
+ mov ax,12
+.draft_ok:
  mov cx,10
  imul cx
 .value:
+ mov dx,1
  mov bx,216
  call pitch_display
  RESTORE

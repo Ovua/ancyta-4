@@ -102,7 +102,11 @@ group_voice_hook:
  retf
 
 groups_open:
+
+ cmp word [bp+PAGE],1
+ jne .not_chop
  call chop_stop
+.not_chop:
  call pad_gate_off
  mov word [bp+DIGITS],0
  mov word [bp+PAGE],2

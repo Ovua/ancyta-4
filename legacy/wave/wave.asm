@@ -110,7 +110,7 @@ entry:
  jmp 0xb99a:0x0002
 .reserved:
 
- cmp sp,4300
+ cmp sp,5500
  jae .space
  jmp 0xb99a:0x0002
 .space:
@@ -984,7 +984,21 @@ load_sound:
  add ax,[bp+LENGTH]
  adc dx,[bp+LENGTH+2]
 .range:
- cmp dx,0x100
+
+ mov cx,[0xfacc]
+ or cx,cx
+ jz .architectural_limit
+ cmp cx,16
+ ja .architectural_limit
+ shl cx,1
+ shl cx,1
+ shl cx,1
+ shl cx,1
+ jmp .capacity
+.architectural_limit:
+ mov cx,0x100
+.capacity:
+ cmp dx,cx
  ja .done
  jb .valid
  or ax,ax
@@ -2381,7 +2395,7 @@ times 0xb210-($-$$) db 0xff
 %include 'integration.asm'
 %include 'sounds.asm'
 
-title: db 'WAVE R07A',0
+title: db 'WAVE R07B',0
 zoom_label: db 'x',0
 zoom_mode_label: db 'ZOOM +/-',0
 overview_label: db 'OVERVIEW',0
