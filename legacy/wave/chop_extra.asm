@@ -375,28 +375,17 @@ chop_edge_key:
 .help_done:
  jmp chop_refresh
 .start:
- mov word [bp+C_EDGE],0
+ call edge_commit_pending
  mov word [bp+FIELD],1
- mov word [bp+DIGITS],0
- jmp chop_refresh
+ jmp edge_field
 .end:
- mov word [bp+C_EDGE],1
+ call edge_commit_pending
  mov word [bp+FIELD],2
- mov word [bp+DIGITS],0
- jmp chop_refresh
+ jmp edge_field
 .left:
- mov word [bp+DIGITS],0
- call first_group
- cmp [bp+GROUP],ax
- jbe input_wait
- dec word [bp+GROUP]
- jmp chop_refresh
+ jmp edge_left
 .right:
- mov word [bp+DIGITS],0
- cmp word [bp+GROUP],2
- jae input_wait
- inc word [bp+GROUP]
- jmp chop_refresh
+ jmp edge_right
 .keyplus:
  mov si,1
  cmp word [bp+ZOOM_MODE],0

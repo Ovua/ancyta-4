@@ -586,6 +586,7 @@ draw_pitch:
  RESTORE
  ret
 edge_previous:
+ call edge_commit_pending
  cmp word [bp+FIELD],1
  jne .dec
  mov word [bp+FIELD],4
@@ -593,6 +594,7 @@ edge_previous:
  dec word [bp+FIELD]
  jmp edge_field
 edge_next:
+ call edge_commit_pending
  inc word [bp+FIELD]
  cmp word [bp+FIELD],4
  jb edge_field
@@ -604,6 +606,7 @@ edge_field:
  mov ax,[bp+FIELD]
  dec ax
  mov [bp+C_EDGE],ax
+ call edge_follow_boundary
  jmp chop_refresh
 
 actions_title: db 'EDIT SOUND / ACTIONS',0

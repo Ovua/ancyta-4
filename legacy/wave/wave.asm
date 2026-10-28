@@ -2560,6 +2560,7 @@ invert_rect:
 
 %include 'ui10.asm'
 %include 'ui11.asm'
+%include 'edge_nav.asm'
 rom_bank_end:
 times 0xb210-($-$$) db 0xff
 %include 'persistent.asm'
@@ -2574,7 +2575,7 @@ times 0xb210-($-$$) db 0xff
 %include 'sounds.asm'
 %include 'bpm.asm'
 
-title: db 'WAVE R11',0
+title: db 'WAVE R11A',0
 zoom_label: db 'x',0
 zoom_mode_label: db 'ZOOM +/-',0
 overview_label: db 'OVERVIEW',0
