@@ -106,6 +106,19 @@ bpm_block:
 .done:
  RESTORE
  ret
+
+%define W_NORM 0x2020
+%define W_LAYER 0x2024
+%define W_PERIOD 0x2026
+%define W_SCORE 0x2028
+%define W_PRIMARY 0x202c
+%define W_TOTAL 0x2030
+%define W_MATCH 0x2034
+%define W_OFFSET 0x2036
+%define W_BEST 0x2038
+%define W_BEST_PRIMARY 0x203c
+%define W_BEST_MATCH 0x2040
+%define W_BEST_OFFSET 0x2042
 bpm_finish:
  SAVE
  mov ax,0xa2ae
@@ -113,6 +126,12 @@ bpm_finish:
  cmp word [es:B_ACTIVE],1
  jne .done
  mov word [es:B_ACTIVE],0
+ mov word [es:W_NORM],0
+ mov word [es:W_NORM+2],0
+ mov word [es:W_BEST],0
+ mov word [es:W_BEST+2],0
+ mov word [es:W_BEST_PRIMARY],0
+ mov word [es:W_BEST_PRIMARY+2],0
  xor si,si
  xor dx,dx
  xor bx,bx
@@ -121,7 +140,6 @@ bpm_finish:
 .rise:
  xor ax,ax
  mov al,[es:si+0x1000]
-
  push ax
  cmp ax,cx
  jae .previous_two
@@ -150,9 +168,8 @@ bpm_finish:
  cmp bx,3
  jb .done
  mov ax,bx
- xor dx,dx
- mov cx,3
- div cx
+ mov cl,3
+ shr ax,cl
  cmp ax,3
  jae .threshold
  mov ax,3
@@ -163,17 +180,27 @@ bpm_finish:
 .events:
  xor ax,ax
  mov al,[es:si+0x1000]
- mov byte [es:si+0x1000],0
+ cmp ax,3
+ jae .count_event
+ xor ax,ax
+ jmp .weight
+.count_event:
  or di,di
- jz .eligible
- dec di
- jmp .event_next
-.eligible:
+ jnz .weight
  cmp ax,[es:B_THR]
- jb .event_next
- mov byte [es:si+0x1000],1
+ jb .weight
  inc word [es:B_HITS]
- mov di,7
+ mov di,8
+.weight:
+ mov bx,bpm_sqrt-$$
+ cs xlatb
+ mov [es:si+0x1000],al
+ mul al
+ add [es:W_NORM],ax
+ adc word [es:W_NORM+2],0
+ or di,di
+ jz .event_next
+ dec di
 .event_next:
  inc si
  cmp si,[es:B_N]
@@ -181,76 +208,176 @@ bpm_finish:
  cmp word [es:B_HITS],4
  jb .done
  mov word [es:B_TEST],25
-.lag:
+.candidate:
+ mov word [es:W_TOTAL],0
+ mov word [es:W_TOTAL+2],0
+ mov word [es:W_MATCH],0
+ mov word [es:W_OFFSET],0
+ mov word [es:W_LAYER],1
+.layer:
  call scan_keyboard
  cmp word [bp+SCANKEY],0
  jne .done
  mov ax,0xa2ae
  mov es,ax
- mov si,[es:B_TEST]
+ mov ax,[es:B_TEST]
+ mul word [es:W_LAYER]
+ mov [es:W_PERIOD],ax
+ mov si,ax
  xor bx,bx
- xor di,di
- xor dx,dx
- mov word [es:B_CURRENT_SUM],0
+ mov word [es:W_SCORE],0
+ mov word [es:W_SCORE+2],0
+ cmp si,[es:B_N]
+ jae .layer_done
 .correlate:
- cmp byte [es:si+0x1000],0
- je .advance
- cmp byte [es:di+0x1000],0
- jne .exact_match
- or di,di
+ mov ch,[es:si+0x1000]
+ or ch,ch
+ jz .advance
+ xor dx,dx
+ mov cl,[es:bx+0x1000]
+ or bx,bx
  jz .plus_one
- cmp byte [es:di+0x0fff],0
- jne .previous_match
+ mov al,[es:bx+0x0fff]
+ cmp al,cl
+ jbe .plus_one
+ mov cl,al
+ mov dx,1
 .plus_one:
- cmp byte [es:di+0x1001],0
- je .advance
- mov ax,[es:B_TEST]
- dec ax
- jmp .match
-.previous_match:
- mov ax,[es:B_TEST]
- inc ax
- jmp .match
-.exact_match:
- mov ax,[es:B_TEST]
- inc dx
-.match:
- add [es:B_CURRENT_SUM],ax
- inc bx
+ mov al,[es:bx+0x1001]
+ cmp al,cl
+ jbe .multiply
+ mov cl,al
+ mov dx,-1
+.multiply:
+
+ cmp word [es:W_LAYER],1
+ je .product
+ cmp bx,2
+ jb .plus_two
+ mov al,[es:bx+0x0ffe]
+ cmp al,cl
+ jbe .plus_two
+ mov cl,al
+.plus_two:
+ mov al,[es:bx+0x1002]
+ cmp al,cl
+ jbe .third
+ mov cl,al
+.third:
+ cmp word [es:W_LAYER],3
+ jne .product
+ cmp bx,3
+ jb .plus_three
+ mov al,[es:bx+0x0ffd]
+ cmp al,cl
+ jbe .plus_three
+ mov cl,al
+.plus_three:
+ mov al,[es:bx+0x1003]
+ cmp al,cl
+ jbe .product
+ mov cl,al
+.product:
+ or cl,cl
+ jz .advance
+ mov al,ch
+ mul cl
+ add [es:W_SCORE],ax
+ adc word [es:W_SCORE+2],0
+ cmp word [es:W_LAYER],1
+ jne .advance
+ inc word [es:W_MATCH]
+ add [es:W_OFFSET],dx
 .advance:
  inc si
- inc di
+ inc bx
  cmp si,[es:B_N]
  jb .correlate
- cmp bx,[es:B_BEST]
- jb .next_lag
+.layer_done:
+ mov ax,[es:W_SCORE]
+ mov dx,[es:W_SCORE+2]
+ cmp word [es:W_LAYER],1
+ jne .add_layer
+ mov [es:W_PRIMARY],ax
+ mov [es:W_PRIMARY+2],dx
+ shl ax,1
+ rcl dx,1
+.add_layer:
+ add [es:W_TOTAL],ax
+ adc [es:W_TOTAL+2],dx
+ inc word [es:W_LAYER]
+ cmp word [es:W_LAYER],3
+ jbe .layer
+ cmp word [es:W_MATCH],3
+ jb .next_candidate
+
+ mov ax,[es:W_PRIMARY]
+ mov dx,[es:W_PRIMARY+2]
+ shl ax,1
+ rcl dx,1
+ shl ax,1
+ rcl dx,1
+ cmp dx,[es:W_NORM+2]
+ jb .next_candidate
+ ja .compare_best
+ cmp ax,[es:W_NORM]
+ jb .next_candidate
+.compare_best:
+ mov ax,[es:W_TOTAL+2]
+ cmp ax,[es:W_BEST+2]
+ jb .next_candidate
  ja .better
- cmp dx,[es:B_EXACT]
- jbe .next_lag
+ mov ax,[es:W_TOTAL]
+ cmp ax,[es:W_BEST]
+ jb .next_candidate
+ ja .better
+ mov ax,[es:W_PRIMARY+2]
+ cmp ax,[es:W_BEST_PRIMARY+2]
+ jb .next_candidate
+ ja .better
+ mov ax,[es:W_PRIMARY]
+ cmp ax,[es:W_BEST_PRIMARY]
+ jbe .next_candidate
 .better:
- mov ax,[es:B_CURRENT_SUM]
- mov [es:B_SUM],ax
- mov [es:B_EXACT],dx
- mov [es:B_BEST],bx
  mov ax,[es:B_TEST]
  mov [es:B_LAG],ax
-.next_lag:
+ mov ax,[es:W_TOTAL]
+ mov [es:W_BEST],ax
+ mov ax,[es:W_TOTAL+2]
+ mov [es:W_BEST+2],ax
+ mov ax,[es:W_PRIMARY]
+ mov [es:W_BEST_PRIMARY],ax
+ mov ax,[es:W_PRIMARY+2]
+ mov [es:W_BEST_PRIMARY+2],ax
+ mov ax,[es:W_MATCH]
+ mov [es:W_BEST_MATCH],ax
+ mov ax,[es:W_OFFSET]
+ mov [es:W_BEST_OFFSET],ax
+.next_candidate:
  inc word [es:B_TEST]
  cmp word [es:B_TEST],150
- jbe .lag
- mov ax,[es:B_BEST]
- cmp ax,3
- jb .done
+ jbe .candidate
+ mov ax,[es:W_BEST]
+ or ax,[es:W_BEST+2]
+ jz .done
 
- shl ax,1
- cmp ax,[es:B_HITS]
- jb .done
-
- mov ax,6000
- mul word [es:B_BEST]
- mov cx,[es:B_SUM]
- mov bx,cx
+ mov ax,[es:W_BEST_OFFSET]
+ mov cx,256
+ imul cx
+ idiv word [es:W_BEST_MATCH]
+ mov bx,ax
+ mov ax,[es:B_LAG]
+ mov cl,8
+ shl ax,cl
+ add bx,ax
+ call bpm_refine_long
+ cmp word [bp+SCANKEY],0
+ jne .done
+ mov cx,bx
  shr bx,1
+ mov ax,6000
+ mov dx,256
+ mul dx
  add ax,bx
  adc dx,0
  div cx
@@ -263,6 +390,115 @@ bpm_finish:
  mov [es:11],al
 .done:
  RESTORE
+ ret
+%define R_TEST 0x2044
+%define R_SCORE 0x2046
+%define R_BEST 0x204a
+%define R_LAG 0x204e
+%define R_MATCH 0x2050
+%define R_DISTANCE 0x2052
+
+bpm_refine_long:
+ push ax
+ push cx
+ push dx
+ push si
+ push di
+ push es
+ push bx
+ mov ax,[es:B_LAG]
+ shl ax,1
+ shl ax,1
+ sub ax,4
+ mov [es:R_TEST],ax
+ mov word [es:R_BEST],0
+ mov word [es:R_BEST+2],0
+ mov word [es:R_LAG],0
+ mov word [es:R_DISTANCE],5
+.candidate:
+ call scan_keyboard
+ cmp word [bp+SCANKEY],0
+ jne .done
+ mov ax,0xa2ae
+ mov es,ax
+ mov si,[es:R_TEST]
+ cmp si,[es:B_N]
+ jae .next
+ xor bx,bx
+ mov word [es:R_SCORE],0
+ mov word [es:R_SCORE+2],0
+ mov word [es:R_MATCH],0
+.correlate:
+ mov al,[es:si+0x1000]
+ mov cl,[es:bx+0x1000]
+ mul cl
+ or ax,ax
+ jz .advance
+ inc word [es:R_MATCH]
+ add [es:R_SCORE],ax
+ adc word [es:R_SCORE+2],0
+.advance:
+ inc si
+ inc bx
+ cmp si,[es:B_N]
+ jb .correlate
+ cmp word [es:R_MATCH],3
+ jb .next
+ mov ax,[es:R_SCORE+2]
+ cmp ax,[es:R_BEST+2]
+ jb .next
+ ja .better
+ mov ax,[es:R_SCORE]
+ cmp ax,[es:R_BEST]
+ jb .next
+ ja .better
+ mov ax,[es:B_LAG]
+ shl ax,1
+ shl ax,1
+ sub ax,[es:R_TEST]
+ jns .distance
+ neg ax
+.distance:
+ cmp ax,[es:R_DISTANCE]
+ jae .next
+.better:
+ mov ax,[es:R_SCORE]
+ mov [es:R_BEST],ax
+ mov ax,[es:R_SCORE+2]
+ mov [es:R_BEST+2],ax
+ mov ax,[es:R_TEST]
+ mov [es:R_LAG],ax
+ mov ax,[es:B_LAG]
+ shl ax,1
+ shl ax,1
+ sub ax,[es:R_TEST]
+ jns .save_distance
+ neg ax
+.save_distance:
+ mov [es:R_DISTANCE],ax
+.next:
+ inc word [es:R_TEST]
+ mov ax,[es:B_LAG]
+ shl ax,1
+ shl ax,1
+ add ax,4
+ cmp [es:R_TEST],ax
+ jbe .candidate
+ mov ax,[es:R_LAG]
+ or ax,ax
+ jz .done
+ mov cl,6
+ shl ax,cl
+ mov di,sp
+ mov [ss:di],ax
+.done:
+ pop bx
+ pop es
+ pop di
+ pop si
+ pop dx
+ pop cx
+ pop ax
  ret
 
 bpm_side_pointer:

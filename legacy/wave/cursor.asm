@@ -1,7 +1,12 @@
 cursor_poll:
  SAVE
  cmp word [bp+PAGE],0
+ je .wave_page
+ cmp word [bp+PAGE],1
  jne .done
+ cmp word [bp+C_VIEW],2
+ jne .done
+.wave_page:
  cmp word [bp+PENDING],0
  je .cursor
  cmp word [bp+APPROX],0
@@ -110,10 +115,14 @@ cursor_voice:
  push bx
  push cx
  push di
+
  mov bx,si
  shl bx,1
  cmp word [bx+0xe450],0
+ jne .allocated
+ cmp byte [si+0xe599],0xff
  je .absent
+.allocated:
 
  mov di,2
 .read:
@@ -124,6 +133,8 @@ cursor_voice:
  in ax,0x64
  mov dx,ax
  in ax,0x66
+ test ax,0x100
+ jz .inactive
  and ax,255
  mov bx,ax
  in ax,0x62
@@ -167,6 +178,9 @@ cursor_voice:
 .present:
  clc
  jmp .return
+.inactive:
+ popf
+ jmp .absent
 .retry:
  pop ax
  popf

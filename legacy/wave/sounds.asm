@@ -189,9 +189,10 @@ sounds_key:
  mov word [bp+S_CONFIRM],0
  jmp chop_refresh
 .rename:
+ call native_alpha_selection
  xor ax,ax
  int 0x43
- push word [bp+SELECT]
+ push word [0xe40a]
  call 0xb99a:0x2d4d
  add sp,2
  push ax
@@ -257,7 +258,17 @@ sounds_draw:
  inc bx
  loop .rule
  mov si,[bp+SELECT]
+ cmp word [bp+S_CONFIRM],1
+ jne .four_rows
+ mov ax,si
+ xor dx,dx
+ mov cx,3
+ div cx
+ sub si,dx
+ jmp .rows_ready
+.four_rows:
  and si,0xfffc
+.rows_ready:
  mov di,14
 .row:
  cmp si,[bp+COUNT]
@@ -346,9 +357,22 @@ sounds_draw:
 .next:
  inc si
  add di,10
+ cmp word [bp+S_CONFIRM],1
+ jne .four_end
+ cmp di,44
+ jb .row
+ jmp .footer
+.four_end:
  cmp di,54
  jb .row
 .footer:
+ cmp word [bp+S_CONFIRM],1
+ jne .scrollbar
+ mov bx,4
+ mov dx,46
+ mov si,delete_enter_hint-$$
+ call text
+.scrollbar:
  mov bx,236
  mov dx,14
 .track:
@@ -506,7 +530,8 @@ pitch_commit:
  ret
 pitch_store_ui:
  call pitch_store
- jmp chop_refresh
+ call pitch_fast_draw
+ jmp input_wait
 pitch_store:
  cmp ax,120
  jle .low
@@ -577,7 +602,7 @@ actions_sounds: db 'F2 SOUNDS / F3 CHOP',0
 actions_footer: db 'TRIM',0,'SOUNDS',0,'CHOP',0,'BACK',0
 sounds_title: db 'SOUND LIBRARY',0
 sounds_footer: db 'EDIT',0,'DELETE',0,'RENAME',0,'BACK',0
-sounds_select: db 'ENTER:ON/OFF',0
+sounds_select: db 'DELETE SOUNDS',0
 sounds_sel: db 'SEL:',0
 sounds_selection_keys: db 'ALL',0,'NONE',0,'DELETE',0,'BACK',0
 sounds_delete: db 'DELETE ',0
@@ -781,3 +806,5 @@ pitch_display:
 wave_footer: db 'START',0,'END',0,'PLAY/STP',0,'MENU',0
 
 bpm_pitch_label: db 'P:',0
+
+delete_enter_hint: db 'ENTER: SELECT / DESELECT',0

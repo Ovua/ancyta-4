@@ -172,6 +172,7 @@ entry:
  jmp groups_open
 .wave_entry:
  call load_sound
+ call order_selected
  call graphics
  call redraw
  cmp word [bp+LCDERR],0
@@ -183,6 +184,11 @@ input_wait:
  jne .not_chop
  call chop_poll
 .not_chop:
+
+ cmp word [0x12be],0
+ jne read_key
+ cmp byte [0xd6ab],0
+ jne read_key
  cmp word [bp+LCDERR],0
  jne main_exit
  cmp word [bp+PAGE],3
@@ -216,6 +222,12 @@ read_key:
  and ax,255
  or ax,ax
  jz input_wait
+dispatch_key:
+ push ax
+ mov ax,[0xd69f]
+ add ax,50
+ mov [bp+ZOOM_DUE],ax
+ pop ax
  cmp ax,0xf3
  jne .notification
  mov word [bp+PLAY_VOICE],0xffff
@@ -319,6 +331,16 @@ read_key:
 
 scan_exit:
  mov ax,[bp+SCANKEY]
+ cmp ah,1
+ jne .exit
+ xor ah,ah
+ push ax
+ mov word [bp+SCANKEY],0
+ call cache_fetch
+ call redraw
+ pop ax
+ jmp dispatch_key
+.exit:
  mov [bp+EXITKEY],ax
  jmp leave_wave
 main_exit:
@@ -933,6 +955,7 @@ leave_wave:
  mov word [bp+DIGITS],0
 .wave:
  call commit_number
+ call native_alpha_selection
  call wheel_disable
  mov al,[bp+SAVEMODE]
  mov [0x7664],al
@@ -1267,32 +1290,41 @@ cache_store:
  jb .index
  xor ax,ax
 .index:
- mov cx,CACHE_BYTES
- mul cx
+ cmp word [bp+ZOOM],0
+ je .address
+
+ mov bx,ax
+ mov cx,CACHE_SLOTS
+.search_zoom_slot:
+ push ax
+ mov dx,CACHE_BYTES
+ mul dx
  add ax,CACHE_START
  mov di,ax
-
- cmp word [bp+ZOOM],0
- je .slot
- mov ax,[bp+DESC]
- cmp [es:di],ax
- jne .slot
+ pop ax
+ cmp word [es:di],0xffff
+ je .address
  cmp word [es:di+28],0
- jne .slot
+ jne .address
  cmp word [es:di+30],0
- jne .slot
- mov ax,[bp+LENGTH]
- cmp [es:di+32],ax
- jne .slot
- mov ax,[bp+LENGTH+2]
- cmp [es:di+34],ax
- jne .slot
- inc word [es:4]
- cmp word [es:4],CACHE_SLOTS
- jb .retry_slot
- mov word [es:4],0
-.retry_slot:
- mov ax,[es:4]
+ jne .address
+ mov dx,[es:di+18]
+ cmp dx,[es:di+32]
+ jne .address
+ mov dx,[es:di+20]
+ cmp dx,[es:di+34]
+ jne .address
+ inc ax
+ cmp ax,CACHE_SLOTS
+ jb .next_zoom_slot
+ xor ax,ax
+.next_zoom_slot:
+ loop .search_zoom_slot
+
+ RESTORE
+ ret
+.address:
+ mov [es:4],ax
  mov cx,CACHE_BYTES
  mul cx
  add ax,CACHE_START
@@ -1497,23 +1529,33 @@ scan_wave:
  push ax
  call 0xcf92:0x000c
  add sp,14
+ cmp word [bp+ZOOM],0
+ jne .no_tempo_block
  call bpm_block
+.no_tempo_block:
+
+ push ds
  mov ax,0xa2ae
- mov es,ax
+ mov ds,ax
+ cld
  xor si,si
  mov cx,[bp+BLOCK]
+ mov bx,[bp+MINIMUM]
+ mov di,[bp+MAXIMUM]
 .samples:
- mov ax,[es:si]
- cmp ax,[bp+MINIMUM]
+ lodsw
+ cmp ax,bx
  jge .maximum
- mov [bp+MINIMUM],ax
+ mov bx,ax
 .maximum:
- cmp ax,[bp+MAXIMUM]
+ cmp ax,di
  jle .next_sample
- mov [bp+MAXIMUM],ax
+ mov di,ax
 .next_sample:
- add si,2
  loop .samples
+ mov [bp+MINIMUM],bx
+ mov [bp+MAXIMUM],di
+ pop ds
  cmp word [bp+CHANNEL],0
  jne .advance
  cmp word [bp+STEREO],0
@@ -1731,6 +1773,19 @@ scan_keyboard:
  je .exit
  cmp al,0x75
  je .main
+ cmp word [bp+ZOOM],0
+ je .global_keys
+ cmp al,'P'
+ je .done
+ cmp al,'N'
+ je .done
+ cmp al,'h'
+ je .done
+
+ mov ah,1
+ mov [bp+SCANKEY],ax
+ jmp .done
+.global_keys:
 
  cmp al,'L'
  je .exit
@@ -2480,6 +2535,7 @@ invert_rect:
  RESTORE
  ret
 
+%include 'ui10.asm'
 rom_bank_end:
 times 0xb210-($-$$) db 0xff
 %include 'persistent.asm'
@@ -2494,7 +2550,7 @@ times 0xb210-($-$$) db 0xff
 %include 'sounds.asm'
 %include 'bpm.asm'
 
-title: db 'WAVE R09',0
+title: db 'WAVE R10',0
 zoom_label: db 'x',0
 zoom_mode_label: db 'ZOOM +/-',0
 overview_label: db 'OVERVIEW',0

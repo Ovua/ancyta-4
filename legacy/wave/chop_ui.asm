@@ -366,6 +366,11 @@ chop_value:
  mov word [bp+C_PARTS],16
  jmp .build
 .parameter:
+ cmp word [bp+C_FIELD],6
+ jne .not_pitch
+ call pitch_fast_draw
+ jmp input_wait
+.not_pitch:
  cmp word [bp+C_FIELD],7
  je .build
  cmp word [bp+C_FIELD],2
@@ -625,6 +630,12 @@ chop_poll:
  ret
 
 rebuild_list:
+ SAVE
+ call rebuild_native_list
+ call order_selected
+ RESTORE
+ ret
+rebuild_native_list:
  SAVE
  xor ax,ax
  push ax
