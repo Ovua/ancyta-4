@@ -260,10 +260,6 @@ chop_digit:
  jb .value
  dec ax
 .value:
- cmp word [bp+C_FIELD],6
- jne .native_units
- mov cx,10
- imul cx
 .native_units:
  call chop_field_pointer
  jmp chop_value

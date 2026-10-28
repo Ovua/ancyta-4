@@ -478,8 +478,6 @@ pitch_adjust:
  mov ax,24
 .bounded:
  imul si
- mov cx,10
- imul cx
  mov si,ax
  call pitch_pointer
  mov ax,[ss:bx]
@@ -502,8 +500,6 @@ pitch_commit:
  cmp word [bp+DIGITS],0
  je .done
  mov ax,[bp+DRAFT]
- mov cx,10
- imul cx
  call pitch_store
  mov word [bp+DIGITS],0
 .done:
@@ -533,7 +529,7 @@ pitch_store:
  ret
 draw_pitch:
  SAVE
- mov bx,180
+ mov bx,174
  mov dx,1
  mov si,chop_pitch-$$
  call text
@@ -544,15 +540,13 @@ draw_pitch:
  cmp word [bp+DIGITS],0
  je .value
  mov ax,[bp+DRAFT]
- cmp ax,12
+ cmp ax,120
  jbe .draft_ok
- mov ax,12
+ mov ax,120
 .draft_ok:
- mov cx,10
- imul cx
 .value:
  mov dx,1
- mov bx,216
+ mov bx,210
  call pitch_display
  RESTORE
  ret
@@ -583,7 +577,7 @@ actions_sounds: db 'F2 SOUNDS / F3 CHOP',0
 actions_footer: db 'TRIM',0,'SOUNDS',0,'CHOP',0,'BACK',0
 sounds_title: db 'SOUND LIBRARY',0
 sounds_footer: db 'EDIT',0,'DELETE',0,'RENAME',0,'BACK',0
-sounds_select: db 'SELECT SOUNDS',0
+sounds_select: db 'ENTER:ON/OFF',0
 sounds_sel: db 'SEL:',0
 sounds_selection_keys: db 'ALL',0,'NONE',0,'DELETE',0,'BACK',0
 sounds_delete: db 'DELETE ',0
@@ -753,10 +747,6 @@ rename_keys: db '<Rename>                      <Back>',0
 
 pitch_box_width:
  push ax
- push dx
- cwd
- mov cx,10
- idiv cx
  mov cx,7
  or ax,ax
  jz .done
@@ -768,19 +758,15 @@ pitch_box_width:
  cmp ax,10
  jb .done
  add cx,6
+ cmp ax,100
+ jb .done
+ add cx,6
 .done:
- pop dx
  pop ax
  ret
+
 pitch_display:
  push ax
- push cx
- push dx
- cwd
- mov cx,10
- idiv cx
- pop dx
- pop cx
  cmp ax,0
  jle .number
  push ax

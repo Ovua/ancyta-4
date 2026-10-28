@@ -1697,6 +1697,14 @@ short_y:
 
 scan_keyboard:
  SAVE
+ cmp word [bp+PAGE],0
+ jne .chop_progress
+ cmp word [bp+PENDING],0
+ je .chop_progress
+ cmp word [bp+APPROX],0
+ jne .chop_progress
+ call waiting_poll
+.chop_progress:
  cmp word [bp+C_PROGRESS_MODE],2
  jne .keyboard
  call loading_tick
@@ -1992,6 +2000,15 @@ draw_frame:
  xor ax,ax
  mov cx,960
  rep stosw
+ cmp word [bp+COUNT],0
+ je .normal
+ cmp word [bp+PENDING],0
+ je .normal
+ cmp word [bp+APPROX],0
+ jne .normal
+ call waiting_draw
+ jmp .flush
+.normal:
  call wave_frame
  xor bx,bx
  mov dx,1
@@ -2017,6 +2034,10 @@ draw_frame:
  mov bx,84
  mov dx,1
  mov si,help_zoom_label-$$
+ cmp word [bp+ZOOM_MODE],0
+ je .zoom_hint
+ mov si,active_zoom_label-$$
+.zoom_hint:
  call text
  mov si,[bp+ZOOM]
  shl si,1
@@ -2148,14 +2169,12 @@ draw_frame:
  call softkeys
  cmp word [bp+FIELD],3
  jne .not_pitch_box
- mov bx,215
+ mov bx,209
  xor dx,dx
  mov ax,[bp+C_TUNE]
  cmp word [bp+DIGITS],0
  je .pitch_width
  mov ax,[bp+DRAFT]
- mov cx,10
- imul cx
 .pitch_width:
  call pitch_box_width
  mov di,9
@@ -2459,7 +2478,7 @@ times 0xb210-($-$$) db 0xff
 %include 'integration.asm'
 %include 'sounds.asm'
 
-title: db 'WAVE R08A',0
+title: db 'WAVE R08B',0
 zoom_label: db 'x',0
 zoom_mode_label: db 'ZOOM +/-',0
 overview_label: db 'OVERVIEW',0
@@ -2476,5 +2495,6 @@ font: incbin 'font.bin'
 module_end:
 
 help_zoom_label: db 'HELP:ZOOM x',0
+active_zoom_label: db '+/-:ZOOM x',0
 
 empty_header: db 'NO SOUND',0

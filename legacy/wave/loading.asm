@@ -220,7 +220,7 @@ waiting_draw:
  shr ax,cl
  mov cx,6
  mul cx
- add ax,11
+ add ax,13
  mov dx,ax
  mov cx,5
  mov di,5
@@ -257,7 +257,7 @@ waiting_draw:
  cmp si,16
  jb .pad
  mov bx,90
- mov dx,35
+ mov dx,40
  mov si,waiting-$$
  call text
  RESTORE
@@ -271,7 +271,7 @@ waiting_poll:
  mov ax,[0xd69f]
  mov [bp+PLAY_TICK],ax
 
- mov dx,11
+ mov dx,13
 .clear_row:
  mov bx,107
 .clear_col:
@@ -280,11 +280,11 @@ waiting_poll:
  cmp bx,133
  jb .clear_col
  inc dx
- cmp dx,34
+ cmp dx,36
  jb .clear_row
  call waiting_draw
 
- mov si,343
+ mov si,403
  mov di,23
 .row:
  mov ax,si
