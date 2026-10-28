@@ -529,9 +529,9 @@ pitch_store:
  ret
 draw_pitch:
  SAVE
- mov bx,174
+ mov bx,198
  mov dx,1
- mov si,chop_pitch-$$
+ mov si,bpm_pitch_label-$$
  call text
  call pitch_pointer
  mov ax,[ss:bx]
@@ -779,3 +779,5 @@ pitch_display:
  pop ax
  ret
 wave_footer: db 'START',0,'END',0,'PLAY/STP',0,'MENU',0
+
+bpm_pitch_label: db 'P:',0

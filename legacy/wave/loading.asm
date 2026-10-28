@@ -56,6 +56,9 @@ chop_warm_all:
  jne .cancel
  cmp word [bp+COLUMN],PLOT_COLS
  jne .cancel
+ call bpm_finish
+ cmp word [bp+SCANKEY],0
+ jne .cancel
  call cache_store
  inc word [bp+C_WARM]
  mov ax,[bp+C_WARM]

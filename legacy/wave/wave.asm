@@ -975,6 +975,7 @@ leave_wave:
 
 load_sound:
  SAVE
+ call bpm_clear_current
  mov word [bp+C_PROGRESS_MODE],0
  mov word [bp+PLAY_VOICE],0xffff
  mov word [bp+ZOOM],0
@@ -1171,6 +1172,7 @@ cache_fetch:
  pop ds
  pop di
  pop cx
+ call bpm_cache_fetch
  add di,36
  lea si,[bp+PEAKS]
  mov cx,PLOT_COLS
@@ -1199,6 +1201,9 @@ cache_fetch:
 
 cache_overview:
  SAVE
+ sub di,18
+ call bpm_cache_fetch
+ add di,18
 
  push word [bp+VIEW_START]
  push word [bp+VIEW_START+2]
@@ -1332,6 +1337,7 @@ cache_store:
  stosw
  add si,2
  loop .copy
+ call bpm_cache_store
  mov di,[bp+CACHE_SLOT]
  mov ax,[bp+DESC]
  mov [es:di],ax
@@ -1382,6 +1388,9 @@ try_wave:
  jne .restore_play
  cmp word [bp+COLUMN],PLOT_COLS
  jne .restore_play
+ call bpm_finish
+ cmp word [bp+SCANKEY],0
+ jne .restore_play
  call cache_store
  mov word [bp+PENDING],0
  mov word [bp+APPROX],0
@@ -1406,6 +1415,7 @@ try_wave:
 
 scan_wave:
  SAVE
+ call bpm_begin
  cmp word [bp+STATUS],0
  jne .done
  cmp word [bp+VIEW_LENGTH+2],0
@@ -1487,6 +1497,7 @@ scan_wave:
  push ax
  call 0xcf92:0x000c
  add sp,14
+ call bpm_block
  mov ax,0xa2ae
  mov es,ax
  xor si,si
@@ -2031,7 +2042,8 @@ draw_frame:
  inc si
  loop .name_char
 .name_done:
- mov bx,84
+ call bpm_draw
+ mov bx,138
  mov dx,1
  mov si,help_zoom_label-$$
  cmp word [bp+ZOOM_MODE],0
@@ -2039,22 +2051,25 @@ draw_frame:
  mov si,active_zoom_label-$$
 .zoom_hint:
  call text
+ cmp word [bp+ZOOM_MODE],0
+ je .no_scale_header
  mov si,[bp+ZOOM]
  shl si,1
  shl si,1
  add si,zoom_values-$$
  call text
+.no_scale_header:
  cmp word [bp+APPROX],0
  je .zoom_state
- mov bx,168
+ mov bx,192
  mov al,'~'
  call character
 .zoom_state:
  cmp word [bp+ZOOM_MODE],0
  je .pitch_header
- mov bx,83
+ mov bx,137
  xor dx,dx
- mov cx,62
+ mov cx,50
  mov di,9
  call invert_rect
 .pitch_header:
@@ -2477,8 +2492,9 @@ times 0xb210-($-$$) db 0xff
 %include 'chop_extra.asm'
 %include 'integration.asm'
 %include 'sounds.asm'
+%include 'bpm.asm'
 
-title: db 'WAVE R08B',0
+title: db 'WAVE R09',0
 zoom_label: db 'x',0
 zoom_mode_label: db 'ZOOM +/-',0
 overview_label: db 'OVERVIEW',0
@@ -2494,7 +2510,7 @@ keys: db ' START      END       PLAY      MENU',0
 font: incbin 'font.bin'
 module_end:
 
-help_zoom_label: db 'HELP:ZOOM x',0
-active_zoom_label: db '+/-:ZOOM x',0
+help_zoom_label: db 'HLP:ZOOM',0
+active_zoom_label: db '+/- x',0
 
 empty_header: db 'NO SOUND',0
