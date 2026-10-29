@@ -119,6 +119,8 @@ chop_type_choose:
  je input_wait
  cmp word [bp+STATUS],0
  jne input_wait
+ mov word [bp+C_TARGET],0
+ mov word [bp+C_GAP],20
  mov word [bp+C_VIEW],0
  mov word [bp+C_FIELD],1
  mov word [bp+C_SELECTED],0
@@ -140,6 +142,9 @@ chop_type_choose:
  jb .partition
  mov word [bp+C_PARTS],1
  mov word [bp+C_FIELD],5
+ cmp word [bp+C_MODE],4
+ jne .partition
+ mov word [bp+C_FIELD],1
 .partition:
  call chop_partition
  or ax,ax
@@ -218,6 +223,7 @@ chop_edit:
  call chop_mark
  jmp chop_refresh
 .edge:
+ mov word [bp+C_MESSAGE],0
  call chop_stop
  mov word [bp+C_VIEW],2
  mov word [bp+C_EDGE],1
@@ -229,9 +235,14 @@ chop_edit:
  jmp chop_refresh
 chop_assign:
  cmp word [bp+C_VIEW],4
- je chop_review
+ jne .regular
+ call chop_stop
+ mov word [bp+C_VIEW],0
+.regular:
  cmp word [bp+C_VIEW],3
  je chop_third
+ mov word [bp+C_MESSAGE],0
+ mov word [bp+DIGITS],0
  mov word [bp+C_VIEW],3
  mov word [bp+C_FIELD],4
  jmp chop_refresh
@@ -599,6 +610,7 @@ chop_join:
 
 chop_detect:
  SAVE
+ call transient_gap_frames
  mov word [bp+C_PARTS],1
  call chop_partition
  cmp word [bp+PENDING],0
@@ -671,6 +683,41 @@ chop_detect:
  cmp ax,[bp+END]
  jae .skip
 .insert:
+ push bx
+ push ax
+ push dx
+ sub ax,[ss:di-4]
+ sbb dx,[ss:di-2]
+ cmp dx,[bp+C_MINFRAMES+2]
+ jb .gap_reject
+ ja .end_gap
+ cmp ax,[bp+C_MINFRAMES]
+ jb .gap_reject
+.end_gap:
+ pop dx
+ pop ax
+ push ax
+ push dx
+ mov cx,[bp+END]
+ mov bx,[bp+END+2]
+ sub cx,ax
+ sbb bx,dx
+ cmp bx,[bp+C_MINFRAMES+2]
+ jb .gap_reject
+ ja .gap_ok
+ cmp cx,[bp+C_MINFRAMES]
+ jb .gap_reject
+.gap_ok:
+ pop dx
+ pop ax
+ pop bx
+ jmp .gap_insert
+.gap_reject:
+ pop dx
+ pop ax
+ pop bx
+ jmp .skip
+.gap_insert:
  mov [ss:di],ax
  mov [ss:di+2],dx
  mov ax,[bp+END]
@@ -679,7 +726,7 @@ chop_detect:
  mov [ss:di+6],dx
  inc word [bp+C_PARTS]
  mov bx,si
- add bx,3
+ inc bx
 .skip:
  pop di
 
@@ -697,6 +744,7 @@ chop_detect:
  cmp si,236
  jb .column
 .done:
+ call transient_count_fit
  RESTORE
  ret
 
@@ -738,7 +786,19 @@ chop_controls:
  add bx,6
  mov ax,[bp+C_PARTS]
  call chop_small_number
+ cmp word [bp+C_MODE],4
+ jne .regular_duration
+ call transient_gap_draw
+ jmp .duration_done
+.regular_duration:
  call chop_duration
+.duration_done:
+ cmp word [bp+C_MODE],4
+ jne .not_transient_controls
+ call transient_controls
+ mov dx,46
+ jmp .pitch
+.not_transient_controls:
  cmp word [bp+C_MODE],1
  je .bpm_fields
  mov bx,2
@@ -803,6 +863,33 @@ chop_controls:
 .footer:
  call softkeys
 
+ cmp word [bp+C_FIELD],8
+ jne .other_boxes
+ mov bx,179
+ xor dx,dx
+ mov cx,38
+ mov di,9
+ call outline
+ jmp .assign
+.other_boxes:
+ cmp word [bp+C_MODE],4
+ jne .regular_boxes
+ cmp word [bp+C_FIELD],1
+ jne .sense_box
+ mov bx,31
+ mov cx,26
+ jmp .transient_box
+.sense_box:
+ cmp word [bp+C_FIELD],2
+ jne .regular_boxes
+ mov bx,107
+ mov cx,14
+.transient_box:
+ mov dx,44
+ mov di,11
+ call outline
+ jmp .assign
+.regular_boxes:
  cmp word [bp+C_MODE],1
  je .bpm_boxes
  mov bx,43
@@ -937,7 +1024,7 @@ type_bpm: db '4 BPM / MUSICAL DIVISION',0
 type_regions: db '5 REGIONS / EQUAL PARTS',0
 type_footer: db 'SELECT',0,'',0,'',0,'BACK',0
 review_footer: db 'ASSIGN',0,'EDIT',0,'PLAY/STP',0,'BACK',0
-lazy_footer: db 'TYPE',0,'PLAY/MARK',0,'REVIEW',0,'BACK',0
+lazy_footer: db 'ASSIGN',0,'PLAY/MARK',0,'EDIT',0,'BACK',0
 edge_footer: db 'START',0,'END',0,'PLAY/STP',0,'BACK',0
 assign_footer: db 'TYPE',0,'EDIT',0,'CREATE',0,'BACK',0
 confirm_footer: db 'YES',0,'',0,'',0,'NO',0
@@ -967,6 +1054,12 @@ chop_fourth:
  je chop_types
  jmp chop_back
 chop_third_key:
+ cmp word [bp+C_VIEW],4
+ jne .normal
+ call chop_stop
+ mov word [bp+C_VIEW],0
+ jmp chop_edit
+.normal:
  cmp word [bp+C_VIEW],0
  je chop_play
  jmp chop_assign
@@ -974,6 +1067,8 @@ chop_third_key:
 bars_label: db "BARS:",0
 
 chop_first_key:
+ cmp word [bp+C_VIEW],4
+ je chop_assign
  cmp word [bp+C_VIEW],0
  je chop_assign
  jmp chop_types

@@ -50,3 +50,9 @@
 %define C_CUT -286
 
 %define C_BARS -128
+
+%define C_TARGET -130
+
+%define C_GAP -132
+%define C_LIMIT -134
+%define C_MINFRAMES -138

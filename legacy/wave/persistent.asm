@@ -85,7 +85,9 @@ cache_alloc_hook:
  mov di,CACHE_START
  mov cx,CACHE_SLOTS
 .entry:
- cmp [es:di],bx
+ mov ax,[es:di]
+ and ax,0x7fff
+ cmp ax,bx
  jne .next
  mov word [es:di],0xffff
 .next:

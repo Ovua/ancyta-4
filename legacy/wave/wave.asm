@@ -32,6 +32,7 @@ org 0
 %define SCANKEY -80
 %define MINY -82
 %define MAXY -84
+%define BPM_AMBIG -88
 %define NUMBER -96
 %define DRAFT -104
 %define PENDING -108
@@ -1176,7 +1177,9 @@ cache_fetch:
  mov cx,CACHE_SLOTS
 .entry:
  mov ax,[bp+DESC]
- cmp [es:di],ax
+ mov dx,[es:di]
+ and dx,0x7fff
+ cmp dx,ax
  jne .next
  mov si,[bp+DESC]
  push cx
@@ -1423,6 +1426,10 @@ cache_store:
  call bpm_cache_store
  mov di,[bp+CACHE_SLOT]
  mov ax,[bp+DESC]
+ cmp word [bp+BPM_AMBIG],0
+ je .tempo_flagged
+ or ax,0x8000
+.tempo_flagged:
  mov [es:di],ax
  inc word [es:4]
  cmp word [es:4],CACHE_SLOTS
@@ -2594,6 +2601,7 @@ invert_rect:
 %include 'ui10.asm'
 %include 'ui11.asm'
 %include 'edge_nav.asm'
+%include 'chop13.asm'
 rom_bank_end:
 times 0xb210-($-$$) db 0xff
 %include 'persistent.asm'

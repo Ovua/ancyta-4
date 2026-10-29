@@ -9,6 +9,8 @@ chop_open:
  mov word [bp+PAGE],1
  mov word [bp+C_VIEW],1
  mov word [bp+C_EDGE],0
+ mov word [bp+C_TARGET],0
+ mov word [bp+C_GAP],20
  mov word [bp+C_SENSE],4
  mov word [bp+C_PROGRESS_MODE],0
  mov word [bp+C_TUNE],0
@@ -168,6 +170,8 @@ chop_back:
  call chop_stop
  mov word [bp+PAGE],0
  mov word [bp+DIGITS],0
+
+ call rebuild_list
  jmp chop_refresh
 chop_refresh:
  call redraw
@@ -178,12 +182,12 @@ chop_field:
  mov ax,[bp+C_FIELD]
 .move:
  add ax,si
- cmp ax,8
+ cmp ax,9
  jb .valid
  mov ax,1
  cmp si,0
  jg .valid
- mov ax,7
+ mov ax,8
 .valid:
  cmp ax,0
  je .move
@@ -193,6 +197,14 @@ chop_field:
  jne .move
  jmp .store
 .review_fields:
+ cmp ax,8
+ jne .not_ms
+ cmp word [bp+C_VIEW],4
+ je .move
+ cmp word [bp+C_MODE],4
+ jne .move
+ jmp .store
+.not_ms:
  cmp ax,7
  jne .normal_field
  cmp word [bp+C_MODE],1
@@ -212,7 +224,9 @@ chop_field:
  cmp word [bp+C_MODE],1
  je .store
  cmp ax,2
- je .move
+ jne .store
+ cmp word [bp+C_MODE],4
+ jne .move
 .store:
  mov [bp+C_FIELD],ax
  jmp chop_refresh
@@ -235,7 +249,13 @@ chop_digit:
  cmp word [bp+C_FIELD],3
  je input_wait
  cmp word [bp+C_FIELD],2
- je input_wait
+ jne .digit_allowed
+ cmp word [bp+C_MODE],4
+ jne input_wait
+.digit_allowed:
+ mov cx,4
+ cmp word [bp+C_FIELD],8
+ je .digit_limit
  mov cx,2
  cmp word [bp+C_FIELD],6
  jne .digit_limit
@@ -264,13 +284,16 @@ chop_digit:
  call chop_field_pointer
  jmp chop_value
 chop_field_pointer:
+ lea bx,[bp+C_GAP]
+ cmp word [bp+C_FIELD],8
+ je .done
  lea bx,[bp+C_BARS]
  cmp word [bp+C_FIELD],7
  je .done
  lea bx,[bp+C_MODE]
  cmp word [bp+C_FIELD],0
  je .done
- lea bx,[bp+C_SENSE]
+ lea bx,[bp+C_TARGET]
  cmp word [bp+C_MODE],4
  je .parts
  lea bx,[bp+C_PARTS]
@@ -281,6 +304,10 @@ chop_field_pointer:
  cmp word [bp+C_FIELD],1
  je .done
  lea bx,[bp+C_DIV]
+ cmp word [bp+C_MODE],4
+ jne .division_pointer
+ lea bx,[bp+C_SENSE]
+.division_pointer:
  cmp word [bp+C_FIELD],2
  je .done
  lea bx,[bp+C_BANK]
@@ -301,6 +328,11 @@ chop_value:
  mov dx,[ss:bx]
  mov cx,63
  xor di,di
+ cmp word [bp+C_FIELD],8
+ jne .not_gap
+ mov cx,9999
+ jmp .clamp
+.not_gap:
  cmp word [bp+C_FIELD],7
  jne .not_bars
  mov cx,64
@@ -318,12 +350,16 @@ chop_value:
  inc cx
  cmp word [bp+C_MODE],4
  jne .clamp
- mov cx,30
+ xor di,di
  jmp .clamp
 .division:
  cmp word [bp+C_FIELD],2
  jne .bank
  mov cx,5
+ cmp word [bp+C_MODE],4
+ jne .clamp
+ mov cx,30
+ inc di
  jmp .clamp
 .bank:
  cmp word [bp+C_FIELD],3
@@ -372,6 +408,8 @@ chop_value:
  jmp input_wait
 .not_pitch:
  cmp word [bp+C_FIELD],7
+ je .build
+ cmp word [bp+C_FIELD],8
  je .build
  cmp word [bp+C_FIELD],2
  ja chop_refresh
