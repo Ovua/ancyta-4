@@ -100,7 +100,7 @@ volume_store:
  ret
 draw_volume:
  SAVE
- mov bx,126
+ mov bx,144
  mov dx,1
  mov si,volume_label-$$
  call text
@@ -121,7 +121,7 @@ draw_volume:
  ret
 volume_box:
  SAVE
- mov bx,137
+ mov bx,155
  xor dx,dx
  mov cx,20
  mov di,9
@@ -135,15 +135,15 @@ volume_fast_draw:
  cmp word [bp+APPROX],0
  je .done
 .ready:
- mov bx,126
+ mov bx,144
  xor dx,dx
  mov cx,32
  mov di,9
  call ui_clear_rect
  call draw_volume
  call volume_box
- mov si,15
- mov bx,5
+ mov si,18
+ mov bx,4
  mov di,9
  call ui_flush_rows
 .done:
@@ -153,9 +153,14 @@ volume_label: db 'V:',0
 
 draw_scale:
  SAVE
+ cmp word [bp+PAGE],0
+ jne .eligible
+ cmp word [bp+FIELD],5
+ je .done
+.eligible:
  cmp word [bp+DISPLAY_SCALE],1
  je .done
- mov bx,162
+ mov bx,176
  mov dx,1
  mov si,units_ten-$$
  cmp word [bp+DISPLAY_SCALE],10

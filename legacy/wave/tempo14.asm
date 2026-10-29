@@ -1,4 +1,7 @@
 tempo_open:
+ call bpm_visible
+ or ax,ax
+ jz input_wait
  cmp word [bp+COUNT],0
  je input_wait
  cmp word [bp+STATUS],0

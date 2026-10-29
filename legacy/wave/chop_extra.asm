@@ -789,7 +789,7 @@ chop_controls:
  mov ax,0xa2ae
  mov es,ax
  mov si,[bp+DESC]
- mov cx,12
+ mov cx,16
 .name:
  mov al,[es:si]
  or al,al
@@ -799,7 +799,7 @@ chop_controls:
  add bx,6
  loop .name
 .name_done:
- mov bx,84
+ mov bx,114
  mov si,chop_slice-$$
  call text
  mov ax,[bp+C_SELECTED]
@@ -1061,7 +1061,7 @@ assign_footer: db 'TYPE',0,'EDIT',0,'CREATE',0,'BACK',0
 confirm_footer: db 'YES',0,'',0,'',0,'NO',0
 assign_label: db 'TO PAD: ',0
 confirm_pads: db ' / REPLACE PADS?',0
-chop_slice: db 'SLICE:',0
+chop_slice: db '',0
 chop_slices: db 'SLICES:',0
 chop_beats: db 'BEATS: ',0
 chop_div: db 'DIV:',0

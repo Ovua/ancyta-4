@@ -40,9 +40,10 @@ bpm_begin:
  call bpm_clear_current
  mov ax,[bp+LENGTH]
  mov dx,[bp+LENGTH+2]
- or dx,dx
- jnz .length
- cmp ax,44100
+ cmp dx,1
+ jb .done
+ ja .length
+ cmp ax,22664
  jb .done
 .length:
  cmp dx,13
@@ -159,7 +160,131 @@ bpm_block:
 %define W_BEST_PRIMARY 0x203c
 %define W_BEST_MATCH 0x2040
 %define W_BEST_OFFSET 0x2042
+
 bpm_finish:
+ SAVE
+ mov ax,0xa2ae
+ mov es,ax
+ cmp word [es:B_ACTIVE],1
+ jne .done
+ cmp word [es:B_N],400
+ ja .windows
+ call bpm_finish_window
+ jmp .done
+.windows:
+ mov ax,[es:B_N]
+ mov [es:0x2bd0],ax
+ mov word [es:0x2bd2],0
+ mov word [es:0x2bd4],0
+ mov word [es:0x2bd6],0
+ mov word [es:0x2bd8],0
+ mov word [es:0x2bda],0
+ push ds
+ push es
+ pop ds
+ mov si,0x1000
+ mov di,0x2400
+ mov cx,1000
+ rep movsw
+ pop ds
+.window:
+ mov ax,[es:0x2bd0]
+ sub ax,[es:0x2bd2]
+
+ cmp ax,400
+ jae .full_window
+ cmp word [es:0x2bd8],0
+ jne .vote_start
+.full_window:
+ cmp ax,400
+ jbe .window_size
+ mov ax,400
+.window_size:
+ mov [es:0x2bda],ax
+ mov [es:B_N],ax
+ push ds
+ push es
+ pop ds
+ mov si,[es:0x2bd2]
+ add si,0x2400
+ mov di,0x1000
+ mov cx,ax
+ rep movsb
+ mov si,[es:0x2bd2]
+ add si,0x27e8
+ mov di,0x13e8
+ mov cx,[es:0x2bda]
+ rep movsb
+ pop ds
+ call bpm_clear_current
+ mov word [es:B_ACTIVE],1
+ call bpm_finish_window
+ cmp word [bp+SCANKEY],0
+ jne .done
+ push es
+ mov ax,CACHE_SEG
+ mov es,ax
+ xor ax,ax
+ mov al,[es:11]
+ pop es
+ mov di,[es:0x2bd8]
+ mov [es:di+0x2bd4],al
+ inc word [es:0x2bd8]
+ mov ax,[es:0x2bda]
+ add [es:0x2bd2],ax
+ mov ax,[es:0x2bd2]
+ cmp ax,[es:0x2bd0]
+ jb .window
+
+.vote_start:
+ xor si,si
+ xor bx,bx
+.vote:
+ xor ax,ax
+ mov al,[es:si+0x2bd4]
+ or ax,ax
+ jz .next_vote
+ or bx,bx
+ jnz .compare
+ mov bx,ax
+.compare:
+ mov di,si
+ inc di
+.pair:
+ cmp di,[es:0x2bd8]
+ jae .next_vote
+ xor dx,dx
+ mov dl,[es:di+0x2bd4]
+ or dx,dx
+ jz .next_pair
+ mov cx,ax
+ sub cx,dx
+ jns .distance
+ neg cx
+.distance:
+ cmp cx,1
+ ja .next_pair
+ add ax,dx
+ inc ax
+ shr ax,1
+ mov bx,ax
+ jmp .result
+.next_pair:
+ inc di
+ jmp .pair
+.next_vote:
+ inc si
+ cmp si,[es:0x2bd8]
+ jb .vote
+.result:
+ mov ax,CACHE_SEG
+ mov es,ax
+ mov [es:11],bl
+.done:
+ RESTORE
+ ret
+
+bpm_finish_window:
  SAVE
  mov ax,0xa2ae
  mov es,ax
@@ -177,6 +302,10 @@ bpm_finish:
  mov word [es:W_BEST+2],0
  mov word [es:W_BEST_PRIMARY],0
  mov word [es:W_BEST_PRIMARY+2],0
+ mov di,0x1800
+ xor ax,ax
+ mov cx,384
+ rep stosw
  cmp word [es:B_BEST],0
  jne .activity_feature
  xor si,si
@@ -222,9 +351,14 @@ bpm_finish:
  xor dx,dx
  mov cx,12
  div cx
- cmp ax,2
+ mov cx,2
+ cmp word [es:B_BEST],0
+ je .minimum_threshold
+ mov cx,1
+.minimum_threshold:
+ cmp ax,cx
  jae .threshold
- mov ax,2
+ mov ax,cx
 .threshold:
  mov [es:B_THR],ax
  call bpm_peak_weight
@@ -354,6 +488,7 @@ bpm_finish:
  jb .next_candidate
 .compare_best:
  call bpm_rank
+ call bpm_candidate_store
  cmp dx,[es:W_BEST+2]
  jb .next_candidate
  ja .better
@@ -377,6 +512,7 @@ bpm_finish:
  mov ax,[es:B_TEST]
  cmp ax,[es:B_MAX]
  jbe .candidate
+ call bpm_octave_select
  call bpm_validate
  or ax,ax
  jz .fallback
@@ -428,6 +564,97 @@ bpm_finish:
 %define R_LAG 0x204e
 %define R_MATCH 0x2050
 %define R_DISTANCE 0x2052
+
+bpm_pulse_score:
+ push bx
+ push cx
+ push dx
+ push si
+ push di
+ mov ax,[es:W_OFFSET]
+ mov cx,16
+ imul cx
+ idiv word [es:W_MATCH]
+ mov bx,ax
+ mov ax,[es:B_TEST]
+ mov cl,4
+ shl ax,cl
+ add ax,bx
+ mov [es:R_LAG],ax
+ mov ax,[es:B_N]
+ shl ax,cl
+ mov [es:R_MATCH],ax
+ mov word [es:R_TEST],0
+ mov word [es:R_SCORE],0
+ mov word [es:R_SCORE+2],0
+ mov word [es:R_BEST],0
+.phase:
+ mov si,[es:R_TEST]
+ mov cl,4
+ shl si,cl
+ xor bx,bx
+ xor dx,dx
+.pulse:
+ mov ax,si
+ add ax,8
+ mov cl,4
+ shr ax,cl
+ cmp ax,[es:B_N]
+ jae .phase_done
+ mov di,ax
+ xor ax,ax
+ mov al,[es:di+0x1000]
+ or di,di
+ jz .right
+ cmp al,[es:di+0x0fff]
+ jae .right
+ mov al,[es:di+0x0fff]
+.right:
+ inc di
+ cmp di,[es:B_N]
+ jae .sum
+ cmp al,[es:di+0x1000]
+ jae .sum
+ mov al,[es:di+0x1000]
+.sum:
+ add bx,ax
+ inc dx
+ add si,[es:R_LAG]
+ cmp si,[es:R_MATCH]
+ jb .pulse
+.phase_done:
+ cmp dx,3
+ jb .next_phase
+ mov cx,dx
+ shl cx,1
+ shl cx,1
+ shl cx,1
+ shl cx,1
+ mov ax,bx
+ mul bx
+ div cx
+ add [es:R_SCORE],ax
+ adc word [es:R_SCORE+2],0
+ cmp ax,[es:R_BEST]
+ jbe .next_phase
+ mov [es:R_BEST],ax
+.next_phase:
+ inc word [es:R_TEST]
+ mov ax,[es:R_TEST]
+ cmp ax,[es:B_TEST]
+ jb .phase
+ mov ax,[es:R_SCORE]
+ mov dx,[es:R_SCORE+2]
+ div word [es:B_TEST]
+ mov bx,[es:R_BEST]
+ sub bx,ax
+ mov ax,bx
+ pop di
+ pop si
+ pop dx
+ pop cx
+ pop bx
+ ret
 
 bpm_refine_long:
  push ax
@@ -695,34 +922,147 @@ bpm_peak_weight:
  ret
 
 bpm_rank:
- mov ax,[es:W_TOTAL]
- mov dx,[es:W_TOTAL+2]
- cmp word [es:B_TEST],38
- jae .done
- cmp word [es:B_TEST],19
- jae .preferred
- cmp word [es:B_EXACT],1
- jne .done
-.preferred:
+ push cx
+ call bpm_pulse_score
+ xor dx,dx
+ mov cx,6
+.scale_pulse:
+ shl ax,1
+ rcl dx,1
+ loop .scale_pulse
+ add ax,[es:W_TOTAL]
+ adc dx,[es:W_TOTAL+2]
+ pop cx
+ ret
+
+bpm_soft_prior:
  push bx
  push cx
- mov bx,ax
- mov cx,dx
- shl ax,1
- rcl dx,1
- shl ax,1
- rcl dx,1
- shl ax,1
- rcl dx,1
- sub ax,bx
- sbb dx,cx
+ mov cx,8
+.normalize:
  shr dx,1
  rcr ax,1
- shr dx,1
- rcr ax,1
+ loop .normalize
+ or dx,dx
+ jz .weight
+ mov ax,0xffff
+.weight:
+ mov bx,si
+ sub bx,12
+ xor cx,cx
+ mov cl,[cs:bx+bpm_prior-$$]
+ mul cx
  pop cx
  pop bx
+ ret
+bpm_prior: db 139,154,168,180,192,202,211,219,226,233,238,242,246,249,251,253,254,255,255,255,254,253,252,251,249,247,245,243,240,238,235,232,229,226,223,220,217,214,211,208,205,202,199,196,192,189,186,183,180,177,174,171,168,166,163,160,157,154,152,149,147,144,141,139
+
+bpm_candidate_store:
+ SAVE
+ mov ax,[es:B_TEST]
+ sub ax,12
+ mov cx,12
+ mul cx
+ add ax,0x1800
+ mov di,ax
+ mov si,sp
+ mov ax,[ss:si+12]
+ mov [es:di],ax
+ mov ax,[ss:si+6]
+ mov [es:di+2],ax
+ mov ax,[es:W_TOTAL]
+ mov [es:di+4],ax
+ mov ax,[es:W_TOTAL+2]
+ mov [es:di+6],ax
+ mov ax,[es:W_MATCH]
+ mov [es:di+8],ax
+ mov ax,[es:W_OFFSET]
+ mov [es:di+10],ax
+ RESTORE
+ ret
+bpm_summary_pointer:
+ mov ax,si
+ sub ax,12
+ mov cx,12
+ mul cx
+ add ax,0x1800
+ mov di,ax
+ ret
+bpm_summary_load:
+ mov ax,[es:di+4]
+ mov [es:W_BEST_PRIMARY],ax
+ mov ax,[es:di+6]
+ mov [es:W_BEST_PRIMARY+2],ax
+ mov ax,[es:di+8]
+ mov [es:W_BEST_MATCH],ax
+ mov ax,[es:di+10]
+ mov [es:W_BEST_OFFSET],ax
+ ret
+bpm_octave_select:
+ SAVE
+ mov si,[es:B_LAG]
+ or si,si
+ jz .done
+ mov [es:W_LAYER],si
+ mov [es:W_PERIOD],si
+ mov ax,[es:W_BEST]
+ mov dx,[es:W_BEST+2]
+ call bpm_soft_prior
+ mov [es:W_SCORE],ax
+ mov [es:W_SCORE+2],dx
+ mov si,12
+.test:
+ mov ax,si
+ shl ax,1
+ sub ax,[es:W_LAYER]
+ jns .half
+ neg ax
+.half:
+ cmp ax,2
+ jbe .related
+ mov ax,[es:W_LAYER]
+ shl ax,1
+ sub ax,si
+ jns .double
+ neg ax
+.double:
+ cmp ax,2
+ ja .next
+.related:
+ call bpm_summary_pointer
+ mov ax,[es:di]
+ mov dx,[es:di+2]
+ mov bx,ax
+ or bx,dx
+ jz .next
+ call bpm_soft_prior
+ cmp dx,[es:W_SCORE+2]
+ jb .next
+ ja .stronger
+ cmp ax,[es:W_SCORE]
+ jbe .next
+.stronger:
+ mov [es:W_PRIMARY],ax
+ mov [es:W_PRIMARY+2],dx
+ call bpm_summary_load
+ call bpm_validate
+ or ax,ax
+ jz .next
+ mov ax,[es:W_PRIMARY]
+ mov [es:W_SCORE],ax
+ mov ax,[es:W_PRIMARY+2]
+ mov [es:W_SCORE+2],ax
+ mov [es:W_PERIOD],si
+.next:
+ inc si
+ cmp si,75
+ jbe .test
+ mov si,[es:W_PERIOD]
+ mov [es:B_LAG],si
+ call bpm_summary_pointer
+ call bpm_summary_load
 .done:
+ RESTORE
  ret
 
 bpm_validate:
@@ -820,7 +1160,10 @@ bpm_cache_fetch:
  ret
 bpm_draw:
  SAVE
- mov bx,78
+ call bpm_visible
+ or ax,ax
+ jz .done
+ mov bx,98
  mov dx,1
  mov si,bpm_label-$$
  call text

@@ -1,4 +1,37 @@
+bpm_visible:
+ push dx
+ mov ax,[bp+END]
+ mov dx,[bp+END+2]
+ sub ax,[bp+START]
+ sbb dx,[bp+START+2]
+ jc .no
+ cmp dx,1
+ jb .no
+ ja .yes
+ cmp ax,22664
+ jb .no
+.yes:
+ mov ax,1
+ pop dx
+ ret
+.no:
+ xor ax,ax
+ pop dx
+ ret
+header_hint_position:
+ mov bx,204
+ cmp word [bp+ZOOM_MODE],0
+ je .done
+ cmp word [bp+ZOOM],7
+ jb .done
+ mov bx,198
+.done:
+ ret
+
 bpm_adjust:
+ call bpm_visible
+ or ax,ax
+ jz input_wait
  cmp word [bp+COUNT],0
  je input_wait
  cmp word [bp+STATUS],0
@@ -26,6 +59,9 @@ bpm_adjust:
  call bpm_fast_draw
  jmp input_wait
 bpm_commit:
+ call bpm_visible
+ or ax,ax
+ jz .done
  cmp word [bp+DIGITS],0
  je .done
  mov ax,[bp+DRAFT]
@@ -34,6 +70,11 @@ bpm_commit:
 .done:
  ret
 bpm_store:
+ push ax
+ call bpm_visible
+ or ax,ax
+ pop ax
+ jz .done
  cmp word [bp+COUNT],0
  je .done
  or ax,ax
@@ -85,24 +126,28 @@ bpm_store:
  ret
 bpm_box:
  SAVE
- mov bx,77
+ call bpm_visible
+ or ax,ax
+ jz .done
+ mov bx,97
  xor dx,dx
- mov cx,48
+ mov cx,46
  mov di,9
  call outline
+.done:
  RESTORE
  ret
 bpm_fast_draw:
  SAVE
- mov bx,77
+ mov bx,96
  xor dx,dx
  mov cx,48
  mov di,9
  call ui_clear_rect
  call bpm_draw
  call bpm_box
- mov si,9
- mov bx,7
+ mov si,12
+ mov bx,6
  mov di,9
  call ui_flush_rows
  RESTORE

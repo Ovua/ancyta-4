@@ -373,10 +373,24 @@ field_previous:
  mov word [bp+FIELD],6
 .dec:
  dec word [bp+FIELD]
+ cmp word [bp+FIELD],5
+ jne .ready
+ call bpm_visible
+ or ax,ax
+ jnz .ready
+ dec word [bp+FIELD]
+.ready:
  jmp field_changed
 field_next:
  call commit_number
  inc word [bp+FIELD]
+ cmp word [bp+FIELD],5
+ jne .valid
+ call bpm_visible
+ or ax,ax
+ jnz .valid
+ inc word [bp+FIELD]
+.valid:
  cmp word [bp+FIELD],6
  jb field_changed
  mov word [bp+FIELD],0
@@ -386,7 +400,12 @@ group_previous:
  cmp word [bp+FIELD],5
  je header_name
  cmp word [bp+FIELD],4
- je header_bpm
+ jne .not_volume
+ call bpm_visible
+ or ax,ax
+ jz header_name
+ jmp header_bpm
+.not_volume:
  cmp word [bp+FIELD],3
  je .last
  cmp word [bp+FIELD],0
@@ -433,6 +452,9 @@ group_next:
  mov [bp+GROUP],ax
  jmp field_changed
 header_bpm:
+ call bpm_visible
+ or ax,ax
+ jz header_volume
  mov word [bp+FIELD],5
  jmp field_changed
 header_name:
@@ -1163,6 +1185,14 @@ load_sound:
 .ok:
  mov word [bp+STATUS],0
  call cache_fetch
+ cmp word [bp+PAGE],0
+ jne .done
+ cmp word [bp+FIELD],5
+ jne .done
+ call bpm_visible
+ or ax,ax
+ jnz .done
+ mov word [bp+FIELD],0
 .done:
  RESTORE
  ret
@@ -2219,7 +2249,7 @@ draw_frame:
  mov si,[bp+DESC]
  mov ax,0xa2ae
  mov es,ax
- mov cx,12
+ mov cx,16
 .name_char:
  mov al,[es:si]
  or al,al
@@ -2230,7 +2260,7 @@ draw_frame:
  loop .name_char
 .name_done:
  call bpm_draw
- mov bx,192
+ call header_hint_position
  mov dx,1
  mov si,help_zoom_label-$$
  cmp word [bp+APPROX],0
@@ -2251,6 +2281,7 @@ draw_frame:
  cmp word [bp+ZOOM_MODE],0
  jne .hint_ready
  mov si,tempo_hint-$$
+ mov bx,192
 .hint_ready:
  call text
  cmp word [bp+ZOOM_MODE],0
@@ -2264,9 +2295,11 @@ draw_frame:
 .zoom_state:
  cmp word [bp+ZOOM_MODE],0
  je .pitch_header
- mov bx,191
+ call header_hint_position
+ dec bx
  xor dx,dx
- mov cx,49
+ mov cx,240
+ sub cx,bx
  mov di,9
  call invert_rect
 .pitch_header:
@@ -2411,7 +2444,7 @@ draw_frame:
  je .value_highlight
  xor bx,bx
  xor dx,dx
- mov cx,72
+ mov cx,96
  call invert
  jmp .flush
 .value_highlight:
@@ -2723,10 +2756,10 @@ keys: db ' START      END       PLAY      MENU',0
 font: incbin 'font.bin'
 module_end:
 
-help_zoom_label: db 'HLP:ZOOM',0
-active_zoom_label: db '+/- x',0
+help_zoom_label: db 'H:ZOOM',0
+active_zoom_label: db '+/-x',0
 
 empty_header: db 'NO SOUND',0
 
-approx_help_label: db 'HLP~ZOOM',0
-approx_zoom_label: db '+/-~x',0
+approx_help_label: db 'H~ZOOM',0
+approx_zoom_label: db '+/-~',0
