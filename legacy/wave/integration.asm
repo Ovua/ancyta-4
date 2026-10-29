@@ -84,6 +84,22 @@ global_input_hook:
 .stop:
  mov ax,0x8010
  mov ds,ax
+
+ cmp byte [bp+6],0x58
+ jne .all
+ cmp byte [0xd7ca],5
+ jne .all
+ cmp byte [0xd0ac],1
+ jne .all
+ cmp byte [0x5640],0
+ jne .all
+ cmp byte [0xa7af],0
+ jne .all
+ cmp byte [0xa7ae],0
+ jne .all
+ cmp byte [0xa762],1
+ je .done
+.all:
  call 0xcfc6:0x0d93
 .done:
  pop ds
