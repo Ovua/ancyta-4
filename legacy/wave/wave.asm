@@ -1395,20 +1395,7 @@ cache_store:
  jb .index
  xor ax,ax
 .index:
- cmp word [bp+ZOOM],0
- jne .detail
- mov dx,[bp+VIEW_START]
- or dx,[bp+VIEW_START+2]
- jnz .detail
- mov dx,[bp+VIEW_LENGTH]
- cmp dx,[bp+LENGTH]
- jne .detail
- mov dx,[bp+VIEW_LENGTH+2]
- cmp dx,[bp+LENGTH+2]
- je .address
-.detail:
 
- mov bx,ax
  mov cx,CACHE_SLOTS
 .search_zoom_slot:
  push ax
@@ -1436,6 +1423,18 @@ cache_store:
 .next_zoom_slot:
  loop .search_zoom_slot
 
+ cmp word [bp+ZOOM],0
+ jne .uncached_detail
+ mov dx,[bp+VIEW_START]
+ or dx,[bp+VIEW_START+2]
+ jnz .uncached_detail
+ mov dx,[bp+VIEW_LENGTH]
+ cmp dx,[bp+LENGTH]
+ jne .uncached_detail
+ mov dx,[bp+VIEW_LENGTH+2]
+ cmp dx,[bp+LENGTH+2]
+ je .address
+.uncached_detail:
  RESTORE
  ret
 .address:
