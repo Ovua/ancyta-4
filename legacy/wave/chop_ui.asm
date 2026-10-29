@@ -539,16 +539,16 @@ chop_play:
  xor ax,ax
  mov al,[es:bx+0x12]
  mov [bp+C_SAVED_TUNE],ax
- mov byte [es:bx+0x12],0
+ call chop_effective_tune
+ mov [es:bx+0x12],al
+ mov word [bp+PLAY_VOICE],0xffff
+ call 0xcfc6:0x0d93
  call chop_native_preview
  mov ax,0xa2ae
  mov es,ax
  mov bx,[bp+DESC]
  mov ax,[bp+C_SAVED_TUNE]
  mov [es:bx+0x12],al
- call 0xd52a:0x0190
- mov [bp+C_CLOCK],ax
- mov [bp+C_CLOCK+2],dx
  mov word [bp+C_PARTS],1
  mov word [bp+C_SELECTED],0
  call chop_partition
@@ -587,43 +587,12 @@ chop_stop:
  RESTORE
  ret
 
-chop_position:
- call 0xd52a:0x0190
- sub ax,[bp+C_CLOCK]
- sbb dx,[bp+C_CLOCK+2]
- mov cx,20000
- call divide32
- or di,di
- jnz .end
- push dx
- mov cx,441
- mul cx
- mov si,ax
- mov di,dx
- pop ax
- mul cx
- mov cx,20000
- div cx
- add ax,si
- mov dx,di
- adc dx,0
- add ax,[bp+START]
- adc dx,[bp+START+2]
- cmp dx,[bp+END+2]
- ja .end
- jb .done
- cmp ax,[bp+END]
- jbe .done
-.end:
- mov ax,[bp+END]
- mov dx,[bp+END+2]
-.done:
- ret
 chop_mark:
  SAVE
  cmp word [bp+C_PARTS],64
  jae .done
  call chop_position
+ jc .done
  cmp dx,[bp+END+2]
  jb .before_end
  cmp ax,[bp+END]
@@ -657,11 +626,21 @@ chop_poll:
  cmp word [bp+C_RUN],0
  je .done
  call chop_position
- cmp dx,[bp+END+2]
+ jnc .done
+
+ xor si,si
+.owned:
+ cmp byte [si+0xe599],0xff
  jne .done
- cmp ax,[bp+END]
+ mov bx,si
+ shl bx,1
+ cmp word [bx+0xe450],0
  jne .done
- call chop_stop
+ inc si
+ cmp si,32
+ jb .owned
+ mov word [bp+C_RUN],0
+ mov word [bp+C_PREVIEW],0
  call redraw
 .done:
  RESTORE

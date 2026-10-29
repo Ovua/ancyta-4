@@ -32,9 +32,11 @@ org 0
 %define SCANKEY -80
 %define MINY -82
 %define MAXY -84
-%define BPM_AMBIG -88
+%define BPM_MANUAL -88
 %define NUMBER -96
 %define DRAFT -104
+%define TEMPO_BEATS -100
+%define TEMPO_BPM -98
 %define PENDING -108
 %define CACHE_SLOT -110
 %define GROUP -112
@@ -172,6 +174,7 @@ entry:
  call graphics
  jmp groups_open
 .wave_entry:
+ call editor_record_off
  call load_sound
  call order_selected
  call graphics
@@ -271,6 +274,8 @@ dispatch_key:
  je editor_stop
  cmp al,0x58
  je editor_stop
+ cmp word [bp+PAGE],5
+ je tempo_key
  cmp word [bp+PAGE],3
  je sounds_key
  cmp word [bp+PAGE],4
@@ -359,21 +364,23 @@ field_previous:
  call commit_number
  cmp word [bp+FIELD],0
  jne .dec
- mov word [bp+FIELD],5
+ mov word [bp+FIELD],6
 .dec:
  dec word [bp+FIELD]
  jmp field_changed
 field_next:
  call commit_number
  inc word [bp+FIELD]
- cmp word [bp+FIELD],5
+ cmp word [bp+FIELD],6
  jb field_changed
  mov word [bp+FIELD],0
  jmp field_changed
 group_previous:
  call commit_number
- cmp word [bp+FIELD],4
+ cmp word [bp+FIELD],5
  je header_name
+ cmp word [bp+FIELD],4
+ je header_bpm
  cmp word [bp+FIELD],3
  je .last
  cmp word [bp+FIELD],0
@@ -393,12 +400,14 @@ group_previous:
  jmp field_changed
 group_next:
  call commit_number
+ cmp word [bp+FIELD],5
+ je header_volume
  cmp word [bp+FIELD],4
  je header_name
  cmp word [bp+FIELD],3
  je .first
  cmp word [bp+FIELD],0
- je header_volume
+ je header_bpm
  cmp word [bp+GROUP],2
  je .next_field
  inc word [bp+GROUP]
@@ -416,6 +425,9 @@ group_next:
  mov word [bp+FIELD],1
  call first_group
  mov [bp+GROUP],ax
+ jmp field_changed
+header_bpm:
+ mov word [bp+FIELD],5
  jmp field_changed
 header_name:
  mov word [bp+FIELD],0
@@ -470,6 +482,8 @@ adjust:
  call redraw
  jmp input_wait
 .trim:
+ cmp word [bp+FIELD],5
+ je bpm_adjust
  cmp word [bp+FIELD],4
  je volume_adjust
  cmp word [bp+FIELD],3
@@ -569,6 +583,11 @@ digit:
  call redraw
  jmp input_wait
 end_number:
+ cmp word [bp+FIELD],5
+ jne .normal
+ cmp word [bp+DIGITS],0
+ je tempo_open
+.normal:
  call commit_number
  call follow_cursor
  call redraw
@@ -645,6 +664,8 @@ divide32:
  ret
 
 commit_number:
+ cmp word [bp+FIELD],5
+ je bpm_commit
  cmp word [bp+FIELD],4
  je volume_commit
  cmp word [bp+FIELD],3
@@ -1426,7 +1447,7 @@ cache_store:
  call bpm_cache_store
  mov di,[bp+CACHE_SLOT]
  mov ax,[bp+DESC]
- cmp word [bp+BPM_AMBIG],0
+ cmp word [bp+BPM_MANUAL],0
  je .tempo_flagged
  or ax,0x8000
 .tempo_flagged:
@@ -2110,6 +2131,8 @@ number:
  ret
 
 redraw:
+ cmp word [bp+PAGE],5
+ je tempo_draw
  cmp word [bp+PAGE],3
  je sounds_draw
  cmp word [bp+PAGE],4
@@ -2176,6 +2199,14 @@ draw_frame:
  je .zoom_hint
  mov si,approx_zoom_label-$$
 .zoom_hint:
+ cmp word [bp+PAGE],0
+ jne .hint_ready
+ cmp word [bp+FIELD],5
+ jne .hint_ready
+ cmp word [bp+ZOOM_MODE],0
+ jne .hint_ready
+ mov si,tempo_hint-$$
+.hint_ready:
  call text
  cmp word [bp+ZOOM_MODE],0
  je .no_scale_header
@@ -2309,6 +2340,11 @@ draw_frame:
  call outline
  jmp .flush
 .not_pitch_box:
+ cmp word [bp+FIELD],5
+ jne .not_bpm_box
+ call bpm_box
+ jmp .flush
+.not_bpm_box:
  cmp word [bp+FIELD],4
  jne .trim_box
  call volume_box
@@ -2602,6 +2638,10 @@ invert_rect:
 %include 'ui11.asm'
 %include 'edge_nav.asm'
 %include 'chop13.asm'
+%include 'bpm.asm'
+%include 'bpm14.asm'
+%include 'lazy14.asm'
+%include 'tempo14.asm'
 rom_bank_end:
 times 0xb210-($-$$) db 0xff
 %include 'persistent.asm'
@@ -2614,7 +2654,6 @@ times 0xb210-($-$$) db 0xff
 %include 'chop_extra.asm'
 %include 'integration.asm'
 %include 'sounds.asm'
-%include 'bpm.asm'
 
 title: db 'WAVE R11A',0
 zoom_label: db 'x',0

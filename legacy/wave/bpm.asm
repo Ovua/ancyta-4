@@ -11,7 +11,7 @@
 %define B_CURRENT_SUM 0x201c
 bpm_clear_current:
  SAVE
- mov word [bp+BPM_AMBIG],0
+ mov word [bp+BPM_MANUAL],0
  mov ax,CACHE_SEG
  mov es,ax
  mov byte [es:11],0
@@ -22,6 +22,8 @@ bpm_begin:
  mov ax,0xa2ae
  mov es,ax
  mov word [es:B_ACTIVE],0
+ cmp word [bp+BPM_MANUAL],0
+ jne .done
  cmp word [bp+ZOOM],0
  jne .done
  cmp word [bp+VIEW_START],0
@@ -43,20 +45,20 @@ bpm_begin:
  cmp ax,44100
  jb .done
 .length:
- cmp dx,13
+ cmp dx,8
  ja .limit
  jb .divide
- cmp ax,30032
+ cmp ax,0x9d00
  jae .limit
 .divide:
- mov cx,441
+ mov cx,882
  div cx
  or dx,dx
  jz .bins
  inc ax
  jmp .bins
 .limit:
- mov ax,2000
+ mov ax,640
 .bins:
  mov [es:B_N],ax
  mov word [es:B_ACTIVE],1
@@ -68,6 +70,8 @@ bpm_begin:
  mov word [es:B_BEST],0
  mov word [es:B_EXACT],0
  mov word [es:B_MAX],0
+ mov word [es:B_SUM],0
+ mov word [es:B_SUM+2],0
 .done:
  RESTORE
  ret
@@ -76,23 +80,40 @@ bpm_block:
  mov ax,0xa2ae
  mov es,ax
  cmp word [es:B_ACTIVE],1
- jne .done
+ jne .inactive
  mov ax,[bp+POSITION]
  mov dx,[bp+POSITION+2]
  cmp dx,14
- jae .done
- mov cx,441
+ jae .inactive
+ mov cx,882
  div cx
  mov bx,ax
- mov di,441
+ mov di,882
  sub di,dx
  xor si,si
  mov cx,[bp+BLOCK]
+ mov dx,[es:B_SUM]
+ cmp word [bp+CHANNEL],0
+ je .sample
+ mov dx,[es:B_SUM+2]
 .sample:
  cmp bx,[es:B_N]
  jae .done
  jcxz .done
+
  mov ax,[es:si]
+ sub ax,dx
+ jge .difference
+ neg ax
+.difference:
+ mov al,ah
+ xor ah,ah
+ push bx
+ shl bx,1
+ add [es:bx+0x1280],ax
+ pop bx
+ mov dx,[es:si]
+ mov ax,dx
  test ax,0x8000
  jz .magnitude
  neg ax
@@ -108,11 +129,77 @@ bpm_block:
  add si,16
  sub di,8
  jg .sample
- add di,441
+ add di,882
  inc bx
  jmp .sample
 .done:
+ cmp word [bp+CHANNEL],0
+ jne .right_state
+ mov [es:B_SUM],dx
+ jmp .inactive
+.right_state:
+ mov [es:B_SUM+2],dx
+.inactive:
  RESTORE
+ ret
+
+bpm_activity_merge:
+ push ax
+ push cx
+ push dx
+ push si
+ push di
+ xor si,si
+ xor bx,bx
+ mov cl,7
+ cmp word [bp+STEREO],0
+ je .average
+ inc cl
+.average:
+ mov ax,[es:bx+0x1280]
+ shr ax,cl
+ cmp ax,128
+ jbe .level
+ mov ax,128
+.level:
+ mov [es:si+0x1280],al
+ inc si
+ add bx,2
+ cmp si,[es:B_N]
+ jb .average
+ xor bx,bx
+ xor dx,dx
+ xor si,si
+.change:
+ xor ax,ax
+ mov al,[es:si+0x1280]
+ mov cx,ax
+ sub ax,dx
+ jge .positive
+ neg ax
+.positive:
+ mov dx,cx
+ cmp ax,3
+ jae .merge
+ xor ax,ax
+.merge:
+ cmp al,[es:si+0x1000]
+ jae .store
+ mov al,[es:si+0x1000]
+.store:
+ mov [es:si+0x1000],al
+ cmp ax,bx
+ jbe .advance
+ mov bx,ax
+.advance:
+ inc si
+ cmp si,[es:B_N]
+ jb .change
+ pop di
+ pop si
+ pop dx
+ pop cx
+ pop ax
  ret
 
 %define W_NORM 0x2020
@@ -173,6 +260,7 @@ bpm_finish:
  inc si
  cmp si,[es:B_N]
  jb .rise
+ call bpm_activity_merge
  cmp bx,3
  jb .done
  mov ax,bx
@@ -183,6 +271,8 @@ bpm_finish:
  mov ax,3
 .threshold:
  mov [es:B_THR],ax
+ mov word [es:B_EXACT],0xffff
+ mov word [es:B_MAX],0
  xor si,si
  xor di,di
 .events:
@@ -198,6 +288,14 @@ bpm_finish:
  cmp ax,[es:B_THR]
  jb .weight
  inc word [es:B_HITS]
+ cmp ax,[es:B_EXACT]
+ jae .raw_max
+ mov [es:B_EXACT],ax
+.raw_max:
+ cmp ax,[es:B_MAX]
+ jbe .raw_done
+ mov [es:B_MAX],ax
+.raw_done:
  mov di,8
 .weight:
  mov bx,bpm_sqrt-$$
@@ -215,9 +313,19 @@ bpm_finish:
  jb .events
  cmp word [es:B_HITS],4
  jb .done
- mov word [es:B_TEST],25
- mov word [es:B_MAX],150
+ mov ax,[es:B_MAX]
+ sub ax,[es:B_EXACT]
  mov word [es:B_EXACT],0
+ cmp ax,2
+ ja .varied
+ mov word [es:B_EXACT],1
+.varied:
+ mov di,0x1280
+ mov cx,128
+ xor ax,ax
+ rep stosw
+ mov word [es:B_TEST],12
+ mov word [es:B_MAX],75
 .candidate:
  mov word [es:W_TOTAL],0
  mov word [es:W_TOTAL+2],0
@@ -320,6 +428,14 @@ bpm_finish:
  jbe .layer
  cmp word [es:W_MATCH],3
  jb .next_candidate
+ mov bx,[es:B_TEST]
+ sub bx,12
+ shl bx,1
+ shl bx,1
+ mov ax,[es:W_TOTAL]
+ mov dx,[es:W_TOTAL+2]
+ mov [es:bx+0x1280],ax
+ mov [es:bx+0x1282],dx
 
  mov ax,[es:W_PRIMARY]
  mov dx,[es:W_PRIMARY+2]
@@ -368,132 +484,9 @@ bpm_finish:
  mov ax,[es:B_TEST]
  cmp ax,[es:B_MAX]
  jbe .candidate
- cmp word [es:B_EXACT],0
- jne .octave_done
-
- cmp word [es:B_N],200
- jb .octave_done
- cmp word [es:B_LAG],25
- jb .octave_done
- cmp word [es:B_LAG],42
- jbe .fast_solution
- cmp word [es:B_LAG],50
- jb .octave_done
- mov word [es:B_EXACT],2
- jmp .try_octave
-.fast_solution:
- mov ax,[es:W_NORM]
- mov dx,[es:W_NORM+2]
- mov cx,ax
- mov bx,dx
- shl ax,1
- rcl dx,1
- shl ax,1
- rcl dx,1
- shl ax,1
- rcl dx,1
- sub ax,cx
- sbb dx,bx
- mov cx,[es:W_BEST]
- mov bx,[es:W_BEST+2]
- shl cx,1
- rcl bx,1
- cmp bx,dx
- ja .octave_done
- jb .try_octave
- cmp cx,ax
- jae .octave_done
-.try_octave:
- mov ax,[es:W_BEST_PRIMARY]
- mov dx,[es:W_BEST_PRIMARY+2]
- mov [es:0x2046],ax
- mov [es:0x2048],dx
- mov ax,[es:W_BEST_MATCH]
- mov [es:0x204a],ax
- mov ax,[es:W_BEST_OFFSET]
- mov [es:0x204c],ax
- mov ax,[es:W_BEST]
- mov dx,[es:W_BEST+2]
- mov [es:B_SUM],ax
- mov [es:B_SUM+2],dx
- shl ax,1
- rcl dx,1
- shl ax,1
- rcl dx,1
- mov cx,5
- call divide32
- mov [es:W_BEST],ax
- mov [es:W_BEST+2],di
- mov ax,[es:B_LAG]
- mov [es:B_THR],ax
- cmp word [es:B_EXACT],2
- jne .slower_period
- shr ax,1
- jmp .search_period
-.slower_period:
- mov word [es:B_EXACT],1
- shl ax,1
-.search_period:
- mov bx,ax
- sub ax,2
- cmp ax,25
- jae .search_start
- mov ax,25
-.search_start:
- mov [es:B_TEST],ax
- add bx,2
- mov [es:B_MAX],bx
- jmp .candidate
-.octave_done:
- cmp word [es:B_EXACT],0
- je .confidence
- mov ax,[es:B_LAG]
- cmp ax,[es:B_THR]
- je .restore_fast
- mov word [bp+BPM_AMBIG],1
- cmp word [es:B_EXACT],2
- jne .confidence
-
- mov ax,[es:B_THR]
- mov [es:B_LAG],ax
- mov ax,[es:0x2046]
- mov dx,[es:0x2048]
- mov [es:W_BEST_PRIMARY],ax
- mov [es:W_BEST_PRIMARY+2],dx
- mov ax,[es:0x204a]
- mov [es:W_BEST_MATCH],ax
- mov ax,[es:0x204c]
- mov [es:W_BEST_OFFSET],ax
- jmp .restore_fast
-.restore_fast:
- mov ax,[es:B_SUM]
- mov dx,[es:B_SUM+2]
- mov [es:W_BEST],ax
- mov [es:W_BEST+2],dx
-.confidence:
-
- mov ax,[es:W_NORM]
- mov dx,[es:W_NORM+2]
- mov cx,ax
- mov bx,dx
- shl ax,1
- rcl dx,1
- shl ax,1
- rcl dx,1
- shl ax,1
- rcl dx,1
- sub ax,cx
- sbb dx,bx
- shr dx,1
- rcr ax,1
- shr dx,1
- rcr ax,1
- cmp [es:W_BEST+2],dx
- jb .done
- ja .confident
- cmp [es:W_BEST],ax
- jb .done
-.confident:
+ call bpm_validate
+ or ax,ax
+ jz .done
  mov ax,[es:W_BEST]
  or ax,[es:W_BEST+2]
  jz .done
@@ -512,7 +505,7 @@ bpm_finish:
  jne .done
  mov cx,bx
  shr bx,1
- mov ax,6000
+ mov ax,3000
  mov dx,256
  mul dx
  add ax,bx
@@ -638,6 +631,129 @@ bpm_refine_long:
  pop ax
  ret
 
+bpm_validate:
+ push bx
+ push cx
+ push dx
+ push si
+ push di
+ mov ax,[es:W_BEST]
+ or ax,[es:W_BEST+2]
+ jz .bad
+ mov ax,[es:W_NORM]
+ mov dx,[es:W_NORM+2]
+ mov cx,ax
+ mov bx,dx
+ shl ax,1
+ rcl dx,1
+ shl ax,1
+ rcl dx,1
+ shl ax,1
+ rcl dx,1
+ sub ax,cx
+ sbb dx,bx
+ shr dx,1
+ rcr ax,1
+ shr dx,1
+ rcr ax,1
+ cmp [es:W_BEST+2],dx
+ jb .bad
+ ja .thresholds
+ cmp [es:W_BEST],ax
+ jb .bad
+.thresholds:
+ shl ax,1
+ rcl dx,1
+ cmp [es:W_BEST+2],dx
+ ja .coherent
+ jb .threshold_ready
+ cmp [es:W_BEST],ax
+ jb .threshold_ready
+.coherent:
+ mov word [es:B_EXACT],1
+.threshold_ready:
+ mov ax,[es:W_BEST]
+ mov dx,[es:W_BEST+2]
+ mov cx,ax
+ mov bx,dx
+ shl ax,1
+ rcl dx,1
+ add ax,cx
+ adc dx,bx
+ mov cx,5
+ call divide32
+ mov [es:B_SUM],ax
+ mov [es:B_SUM+2],di
+ mov ax,[es:W_BEST]
+ mov dx,[es:W_BEST+2]
+ mov cx,20
+ call divide32
+ mov cx,[es:W_BEST]
+ mov bx,[es:W_BEST+2]
+ sub cx,ax
+ sbb bx,di
+ mov [es:R_SCORE],cx
+ mov [es:R_SCORE+2],bx
+ mov si,12
+.other:
+ mov ax,si
+ sub ax,[es:B_LAG]
+ jns .distance
+ neg ax
+.distance:
+ cmp ax,2
+ jbe .next
+ mov ax,[es:B_LAG]
+ shl ax,1
+ sub ax,si
+ jns .octave_distance
+ neg ax
+.octave_distance:
+ cmp ax,2
+ jbe .octave
+ mov ax,si
+ shl ax,1
+ sub ax,[es:B_LAG]
+ jns .half_distance
+ neg ax
+.half_distance:
+ cmp ax,2
+ ja .unrelated
+.octave:
+ cmp word [es:B_EXACT],1
+ je .next
+ mov cx,[es:B_SUM]
+ mov dx,[es:B_SUM+2]
+ jmp .compare
+.unrelated:
+ mov cx,[es:R_SCORE]
+ mov dx,[es:R_SCORE+2]
+.compare:
+ mov bx,si
+ sub bx,12
+ shl bx,1
+ shl bx,1
+ cmp [es:bx+0x1282],dx
+ ja .bad
+ jb .next
+ cmp [es:bx+0x1280],cx
+ jae .bad
+.next:
+ inc si
+ cmp si,75
+ jbe .other
+ mov ax,1
+ jmp .done
+.bad:
+ xor ax,ax
+.done:
+ pop di
+ pop si
+ pop dx
+ pop cx
+ pop bx
+ ret
+
 bpm_side_pointer:
  push dx
  push cx
@@ -669,7 +785,7 @@ bpm_cache_fetch:
  SAVE
  mov ax,[es:di]
  and ax,0x8000
- mov [bp+BPM_AMBIG],ax
+ mov [bp+BPM_MANUAL],ax
  mov ax,di
  call bpm_side_pointer
  mov al,[es:bx]
@@ -680,40 +796,40 @@ bpm_draw:
  SAVE
  mov bx,78
  mov dx,1
+ mov si,bpm_label-$$
+ call text
  mov ax,CACHE_SEG
  mov es,ax
  xor ax,ax
  mov al,[es:11]
+ cmp word [bp+PAGE],0
+ jne .value
+ cmp word [bp+FIELD],5
+ jne .value
+ cmp word [bp+DIGITS],0
+ je .value
+ mov ax,[bp+DRAFT]
+.value:
  or ax,ax
  jz .unknown
- cmp word [bp+BPM_AMBIG],0
- jne .ambiguous
- mov si,bpm_label-$$
+ cmp word [bp+BPM_MANUAL],0
+ je .estimate
+ mov si,bpm_exact-$$
  call text
+ jmp .number
+.estimate:
  mov si,bpm_estimate-$$
  call text
- call ui_integer
- jmp .done
-.ambiguous:
- mov si,bpm_estimate-$$
- call text
- call ui_integer
- push ax
- mov al,'/'
- call character
- add bx,6
- pop ax
- shl ax,1
+.number:
  call ui_integer
  jmp .done
 .unknown:
- mov si,bpm_label-$$
- call text
  mov si,bpm_unknown-$$
  call text
 .done:
  RESTORE
  ret
+bpm_exact: db ':',0
 bpm_label: db 'BPM',0
 bpm_estimate: db '~',0
 bpm_unknown: db ':---',0

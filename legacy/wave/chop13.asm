@@ -24,171 +24,151 @@ pads13: db 'PADS:',0
 sense13: db 'SENSE:',0
 auto13: db 'AUTO',0
 
+%define T_RADIUS C_TOTAL
+%define T_LO C_SRC
+%define T_HI C_DST
+%define T_CANDIDATE C_CHANNEL
+%define T_SCORE C_PROGRESS
+%define T_DISTANCE C_LAST_PROGRESS
+%define T_CENTER C_SAVE_PARTS
 transient_count_fit:
  SAVE
  call transient_feasible
  mov ax,[bp+C_LIMIT]
  or ax,ax
  jz .selected
- cmp ax,64
- jbe .capacity
- mov ax,64
-.capacity:
- mov cx,[bp+END]
- mov dx,[bp+END+2]
- sub cx,[bp+START]
- sbb dx,[bp+START+2]
- or dx,dx
- jnz .target
- cmp ax,cx
- jbe .target
- mov ax,cx
-.target:
- or ax,ax
- jz .selected
- mov [bp+C_LIMIT],ax
- cmp ax,1
- je .regular_fallback
- cmp [bp+C_PARTS],ax
- jbe .again
-
- mov si,1
-.scores:
- mov bx,si
- shl bx,1
- shl bx,1
- add bx,bp
- add bx,C_BOUND
- mov ax,[ss:bx]
- mov dx,[ss:bx+2]
- call transient_cut_score
- mov bx,si
- add bx,bp
- mov [ss:bx+C_IDS],al
- inc si
- cmp si,[bp+C_PARTS]
- jb .scores
-.again:
- mov ax,[bp+C_LIMIT]
- cmp [bp+C_PARTS],ax
- je .selected
- jb .split
- mov si,1
- mov di,1
- mov cx,0x7fff
-.weakest:
- mov bx,si
- add bx,bp
- xor ax,ax
- mov al,[ss:bx+C_IDS]
- cmp ax,cx
- jae .next_cut
- mov cx,ax
- mov di,si
-.next_cut:
- inc si
- cmp si,[bp+C_PARTS]
- jb .weakest
- mov [bp+C_CUT],di
- mov cx,[bp+C_PARTS]
- sub cx,di
- shl cx,1
- shl di,1
- shl di,1
- add di,bp
- add di,C_BOUND
- mov si,di
- add si,4
- push ds
- push es
- push ss
- pop ds
- push ss
- pop es
- cld
- rep movsw
- mov cx,[bp+C_PARTS]
- dec cx
- sub cx,[bp+C_CUT]
- mov si,[bp+C_CUT]
- add si,bp
- add si,C_IDS+1
- mov di,si
- dec di
- rep movsb
- pop es
- pop ds
- dec word [bp+C_PARTS]
- jmp .again
-.split:
- mov ax,[bp+C_PARTS]
- shl ax,1
- shl ax,1
- add ax,bp
- add ax,C_BOUND
- mov [bp+C_CUT],ax
- lea si,[bp+C_BOUND]
- mov di,si
- xor cx,cx
- xor bx,bx
-.longest:
- mov ax,[ss:si+4]
- mov dx,[ss:si+6]
- sub ax,[ss:si]
- sbb dx,[ss:si+2]
- cmp dx,bx
- jb .next_span
- ja .best
- cmp ax,cx
- jbe .next_span
-.best:
- mov cx,ax
- mov bx,dx
- mov di,si
-.next_span:
- add si,4
- cmp si,[bp+C_CUT]
- jb .longest
- mov ax,cx
- mov dx,bx
- shr dx,1
- rcr ax,1
- cmp dx,[bp+C_MINFRAMES+2]
- jb .regular_fallback
- ja .midpoint
- cmp ax,[bp+C_MINFRAMES]
- jb .regular_fallback
-.midpoint:
- add ax,[ss:di]
- adc dx,[ss:di+2]
- push ax
- push dx
- mov bx,di
- add bx,4
- mov si,[bp+C_CUT]
- mov di,si
- add di,4
-.shift:
- mov ax,[ss:si]
- mov dx,[ss:si+2]
- mov [ss:di],ax
- mov [ss:di+2],dx
- cmp si,bx
- je .insert
- sub si,4
- sub di,4
- jmp .shift
-.insert:
- pop dx
- pop ax
- mov [ss:bx],ax
- mov [ss:bx+2],dx
- inc word [bp+C_PARTS]
- jmp .again
-.regular_fallback:
- mov ax,[bp+C_LIMIT]
  mov [bp+C_PARTS],ax
  call chop_partition
+ cmp word [bp+C_PARTS],1
+ jbe .selected
+ mov ax,[bp+C_QUOT]
+ mov dx,[bp+C_QUOT+2]
+ mov cx,3
+ call divide32
+ mov [bp+T_RADIUS],ax
+ mov [bp+T_RADIUS+2],di
+ mov word [bp+C_CUT],1
+.boundary:
+ call transient_nominal_pointer
+ mov ax,[ss:bx]
+ mov dx,[ss:bx+2]
+ call coordinate
+ sub bx,PLOT_X
+ mov [bp+T_CENTER],bx
+ call transient_nominal_pointer
+ mov ax,[ss:bx]
+ mov dx,[ss:bx+2]
+ sub ax,[bp+T_RADIUS]
+ sbb dx,[bp+T_RADIUS+2]
+ mov [bp+T_LO],ax
+ mov [bp+T_LO+2],dx
+ mov ax,[ss:bx-4]
+ mov dx,[ss:bx-2]
+ add ax,[bp+C_MINFRAMES]
+ adc dx,[bp+C_MINFRAMES+2]
+ cmp dx,[bp+T_LO+2]
+ jb .upper
+ ja .lower_store
+ cmp ax,[bp+T_LO]
+ jbe .upper
+.lower_store:
+ mov [bp+T_LO],ax
+ mov [bp+T_LO+2],dx
+.upper:
+ mov ax,[ss:bx]
+ mov dx,[ss:bx+2]
+ add ax,[bp+T_RADIUS]
+ adc dx,[bp+T_RADIUS+2]
+ mov [bp+T_HI],ax
+ mov [bp+T_HI+2],dx
+ mov ax,[ss:bx+4]
+ mov dx,[ss:bx+6]
+ sub ax,[bp+C_MINFRAMES]
+ sbb dx,[bp+C_MINFRAMES+2]
+ cmp dx,[bp+T_HI+2]
+ ja .columns
+ jb .upper_store
+ cmp ax,[bp+T_HI]
+ jae .columns
+.upper_store:
+ mov [bp+T_HI],ax
+ mov [bp+T_HI+2],dx
+.columns:
+ mov ax,[bp+T_LO]
+ mov dx,[bp+T_LO+2]
+ call coordinate
+ sub bx,PLOT_X
+ mov si,bx
+ or si,si
+ jnz .last_column
+ inc si
+.last_column:
+ mov ax,[bp+T_HI]
+ mov dx,[bp+T_HI+2]
+ call coordinate
+ sub bx,PLOT_X
+ mov di,bx
+ mov word [bp+T_CANDIDATE],0
+ mov ax,[bp+C_SENSE]
+ mov [bp+T_SCORE],ax
+ mov word [bp+T_DISTANCE],0xffff
+.scan:
+ cmp si,di
+ ja .choose
+ mov bx,si
+ shl bx,1
+ add bx,bp
+ mov al,[ss:bx+PEAKS+1]
+ sub al,[ss:bx+PEAKS]
+ xor ah,ah
+ mov dx,ax
+ mov al,[ss:bx+PEAKS-1]
+ sub al,[ss:bx+PEAKS-2]
+ xor ah,ah
+ sub dx,ax
+ cmp dx,[bp+T_SCORE]
+ jl .next_column
+ mov ax,si
+ sub ax,[bp+T_CENTER]
+ jns .distance
+ neg ax
+.distance:
+ cmp dx,[bp+T_SCORE]
+ jg .best
+ cmp ax,[bp+T_DISTANCE]
+ jae .next_column
+.best:
+ mov [bp+T_SCORE],dx
+ mov [bp+T_DISTANCE],ax
+ mov [bp+T_CANDIDATE],si
+.next_column:
+ inc si
+ jmp .scan
+.choose:
+ mov ax,[bp+T_CANDIDATE]
+ or ax,ax
+ jz .next_boundary
+ call transient_column_frame
+ cmp dx,[bp+T_LO+2]
+ jb .next_boundary
+ ja .check_high
+ cmp ax,[bp+T_LO]
+ jb .next_boundary
+.check_high:
+ cmp dx,[bp+T_HI+2]
+ ja .next_boundary
+ jb .store
+ cmp ax,[bp+T_HI]
+ ja .next_boundary
+.store:
+ call transient_nominal_pointer
+ mov [ss:bx],ax
+ mov [ss:bx+2],dx
+.next_boundary:
+ inc word [bp+C_CUT]
+ mov ax,[bp+C_CUT]
+ cmp ax,[bp+C_PARTS]
+ jb .boundary
 .selected:
  mov ax,[bp+C_SELECTED]
  cmp ax,[bp+C_PARTS]
@@ -197,42 +177,87 @@ transient_count_fit:
 .done:
  RESTORE
  ret
-
-transient_cut_score:
- push bx
- push cx
- push dx
- push si
- push di
- call coordinate
- sub bx,PLOT_X
- cmp bx,1
- jae .upper
- mov bx,1
-.upper:
- cmp bx,235
- jbe .column
- mov bx,235
-.column:
+transient_nominal_pointer:
+ mov bx,[bp+C_CUT]
+ shl bx,1
  shl bx,1
  add bx,bp
- mov al,[ss:bx+PEAKS+1]
- sub al,[ss:bx+PEAKS]
- xor ah,ah
- mov cx,ax
- mov al,[ss:bx+PEAKS-1]
- sub al,[ss:bx+PEAKS-2]
- xor ah,ah
- sub cx,ax
- jns .score
- xor cx,cx
-.score:
- mov ax,cx
+ add bx,C_BOUND
+ ret
+
+transient_column_frame:
+ push bx
+ push cx
+ push si
+ push di
+ mov si,ax
+ mov ax,[bp+LENGTH]
+ mov dx,[bp+LENGTH+2]
+ mov cx,236
+ call divide32
+ push dx
+ mov cx,si
+ mov dx,di
+ mul cx
+ mov bx,dx
+ push ax
+ mov ax,di
+ mul cx
+ add bx,ax
+ pop ax
+ mov di,bx
+ mov bx,ax
+ pop ax
+ mul cx
+ mov cx,236
+ div cx
+ add ax,bx
+ mov dx,di
+ adc dx,0
  pop di
  pop si
- pop dx
  pop cx
  pop bx
+ ret
+
+editor_record_off:
+ pushf
+ SAVE
+ push ds
+ mov ax,0x8010
+ mov ds,ax
+ mov al,[0xa7af]
+ and al,0x3f
+ cmp al,4
+ je .rec_play
+ cmp al,0x10
+ je .dub_play
+ cmp al,2
+ je .rec_armed
+ cmp al,8
+ jne .done
+ mov al,0x77
+ jmp .dispatch
+.rec_armed:
+ mov al,0x76
+ jmp .dispatch
+.rec_play:
+ mov al,0x56
+ jmp .dispatch
+.dub_play:
+ mov al,0x57
+.dispatch:
+ call 0xdca2:0x0166
+ and ax,255
+ or ax,ax
+ jz .done
+ push ax
+ call 0xde5c:0x000e
+ add sp,2
+.done:
+ pop ds
+ RESTORE
+ popf
  ret
 
 transient_gap_frames:
