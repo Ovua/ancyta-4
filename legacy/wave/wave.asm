@@ -143,6 +143,14 @@ entry:
  mov byte [0x7664],1
  mov byte [0xd7ca],6
 
+ call wheel_enable
+ mov ax,CACHE_SEG
+ mov es,ax
+ cmp byte [es:8],1
+ je .record_ready
+ call editor_record_off
+.record_ready:
+
  xor ax,ax
  push ax
  push ss
@@ -166,7 +174,6 @@ entry:
  mov [bp+SELECT],bx
  mov word [bp+FIELD],1
  mov word [bp+GROUP],2
- call wheel_enable
  mov ax,CACHE_SEG
  mov es,ax
  cmp byte [es:8],1
@@ -174,7 +181,6 @@ entry:
  call graphics
  jmp groups_open
 .wave_entry:
- call editor_record_off
  call load_sound
  call order_selected
  call graphics

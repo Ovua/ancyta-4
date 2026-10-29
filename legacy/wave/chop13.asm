@@ -248,13 +248,9 @@ editor_record_off:
  mov al,0x57
 .dispatch:
  call 0xdca2:0x0166
- and ax,255
- or ax,ax
- jz .done
- push ax
- call 0xde5c:0x000e
- add sp,2
 .done:
+
+ call 0xdca2:0x03e2
  pop ds
  RESTORE
  popf

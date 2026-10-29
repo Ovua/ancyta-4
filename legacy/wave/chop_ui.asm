@@ -1,11 +1,5 @@
 chop_open:
  call commit_number
- push es
- mov ax,CACHE_SEG
- mov es,ax
- mov al,[0xd6a2]
- mov [es:9],al
- pop es
  mov word [bp+PAGE],1
  mov word [bp+C_VIEW],1
  mov word [bp+C_EDGE],0
@@ -110,6 +104,15 @@ chop_key:
  je chop_enter
  cmp al,'H'
  je input_wait
+ cmp al,'.'
+ jne .native_exit
+ cmp word [bp+C_MODE],3
+ jne input_wait
+ cmp word [bp+C_VIEW],0
+ jne input_wait
+ mov word [bp+C_EDGE],1
+ jmp chop_split
+.native_exit:
  mov [bp+EXITKEY],ax
  call chop_stop
  mov word [bp+PAGE],0

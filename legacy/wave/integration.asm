@@ -176,3 +176,30 @@ editor_bank:
  add sp,2
  call bank_poll
  jmp input_wait
+
+record_input_gate:
+ pushf
+ push ax
+ push es
+ mov ax,CACHE_SEG
+ mov es,ax
+ cmp word [es:0],0x5756
+ jne .native
+ cmp word [es:2],0x3035
+ jne .native
+ cmp byte [es:6],1
+ jne .native
+ cmp byte [es:8],1
+ je .native
+ pop es
+ pop ax
+ popf
+ retf
+.native:
+ pop es
+ pop ax
+ popf
+ push bp
+ mov bp,sp
+ sub sp,8
+ jmp 0xdd46:0x0011

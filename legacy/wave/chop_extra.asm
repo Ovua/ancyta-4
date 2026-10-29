@@ -153,6 +153,10 @@ chop_type_choose:
  mov word [bp+C_PARTS],1
  call chop_partition
 .valid:
+ cmp word [bp+C_MODE],3
+ jne .not_manual
+ jmp chop_edit
+.not_manual:
  cmp word [bp+C_MODE],4
  jne chop_refresh
  call chop_detect
@@ -264,20 +268,13 @@ chop_pad:
  and ax,15
  xor dx,dx
  mov dl,[0xd6a2]
- push es
- mov cx,CACHE_SEG
- mov es,cx
- sub dl,[es:9]
- pop es
  and dx,48
 
  mov cx,[bp+C_PARTS]
  add cx,15
  and cx,0xfff0
  cmp dx,cx
- jb .page
- xor dx,dx
-.page:
+ jae input_wait
  add ax,dx
  cmp ax,[bp+C_PARTS]
  jae input_wait
@@ -874,6 +871,13 @@ chop_controls:
  mov si,[cs:si+chop_div_labels-$$]
  call text
 .pitch:
+ cmp word [bp+C_MODE],3
+ jne .pitch_label
+ mov bx,64
+ mov dx,46
+ mov si,manual_split_hint-$$
+ call text
+.pitch_label:
  mov bx,150
  cmp word [bp+C_MODE],1
  jne .pitch_pos
@@ -1061,6 +1065,7 @@ chop_slice: db 'SLICE:',0
 chop_slices: db 'SLICES:',0
 chop_beats: db 'BEATS: ',0
 chop_div: db 'DIV:',0
+manual_split_hint: db '.:SPLIT',0
 chop_pitch: db 'PITCH:',0
 chop_manual: db 'MANUAL',0
 chop_transient: db 'TRANSIENT',0
