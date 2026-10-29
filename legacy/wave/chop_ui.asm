@@ -253,7 +253,7 @@ chop_digit:
  cmp word [bp+C_MODE],4
  jne input_wait
 .digit_allowed:
- mov cx,4
+ mov cx,3
  cmp word [bp+C_FIELD],8
  je .digit_limit
  mov cx,2
@@ -330,7 +330,7 @@ chop_value:
  xor di,di
  cmp word [bp+C_FIELD],8
  jne .not_gap
- mov cx,9999
+ mov cx,999
  jmp .clamp
 .not_gap:
  cmp word [bp+C_FIELD],7
