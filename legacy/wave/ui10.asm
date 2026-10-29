@@ -8,10 +8,7 @@ pitch_fast_draw:
  call redraw
  jmp .done
 .ready:
- cmp word [bp+PENDING],0
- je .page
- cmp word [bp+APPROX],0
- je .done
+
 .page:
  cmp word [bp+PAGE],0
  je .header

@@ -52,10 +52,33 @@ edge_right:
  mov [bp+GROUP],ax
  jmp edge_field
 
+edge_region_range:
+ mov bx,[bp+C_SELECTED]
+ shl bx,1
+ shl bx,1
+ add bx,bp
+ add bx,C_BOUND
+ mov si,[ss:bx]
+ mov di,[ss:bx+2]
+ mov ax,[ss:bx+4]
+ mov dx,[ss:bx+6]
+ sub ax,si
+ sbb dx,di
+ ret
+edge_fit_view:
+ SAVE
+ mov word [bp+ZOOM],0
+ call edge_region_range
+ mov [bp+VIEW_LENGTH],ax
+ mov [bp+VIEW_LENGTH+2],dx
+ mov [bp+VIEW_START],si
+ mov [bp+VIEW_START+2],di
+ call view_changed
+ RESTORE
+ ret
+
 edge_follow_boundary:
  SAVE
- cmp word [bp+ZOOM],0
- je .done
  cmp word [bp+FIELD],3
  jae .done
  call chop_edge_pointer
@@ -64,10 +87,27 @@ edge_follow_boundary:
  sub ax,[bp+VIEW_START]
  sbb dx,[bp+VIEW_START+2]
  jc .center
- cmp dx,[bp+VIEW_LENGTH+2]
- jb .done
+ mov si,[bp+VIEW_LENGTH]
+ mov di,[bp+VIEW_LENGTH+2]
+ mov cx,3
+.margin:
+ shr di,1
+ rcr si,1
+ loop .margin
+ cmp dx,di
+ jb .center
+ ja .upper
+ cmp ax,si
+ jb .center
+.upper:
+ mov cx,[bp+VIEW_LENGTH]
+ mov bx,[bp+VIEW_LENGTH+2]
+ sub cx,si
+ sbb bx,di
+ cmp dx,bx
  ja .center
- cmp ax,[bp+VIEW_LENGTH]
+ jb .done
+ cmp ax,cx
  jbe .done
 .center:
  call chop_edge_center

@@ -54,12 +54,7 @@ chop_measure:
  dec ax
  cmp ax,63
  ja .bad
- mov ax,[bp+START]
- mov dx,[bp+START+2]
- cmp [bp+C_BOUND],ax
- jne .bad
- cmp [bp+C_BOUND+2],dx
- jne .bad
+
  mov word [bp+C_TOTAL],0
  mov word [bp+C_TOTAL+2],0
  lea si,[bp+C_BOUND]
@@ -83,12 +78,14 @@ chop_measure:
  jc .bad
  add si,4
  loop .part
- mov ax,[bp+END]
- mov dx,[bp+END+2]
- cmp [ss:si],ax
- jne .bad
+ mov ax,[bp+LENGTH]
+ mov dx,[bp+LENGTH+2]
  cmp [ss:si+2],dx
- jne .bad
+ ja .bad
+ jb .bounded
+ cmp [ss:si],ax
+ ja .bad
+.bounded:
  cmp word [bp+STEREO],0
  je .done
  shl word [bp+C_TOTAL],1

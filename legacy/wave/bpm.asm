@@ -27,6 +27,13 @@ bpm_begin:
  jne .done
  cmp word [bp+VIEW_START+2],0
  jne .done
+
+ mov ax,[bp+VIEW_LENGTH]
+ cmp ax,[bp+LENGTH]
+ jne .done
+ mov ax,[bp+VIEW_LENGTH+2]
+ cmp ax,[bp+LENGTH+2]
+ jne .done
  call bpm_clear_current
  mov ax,[bp+LENGTH]
  mov dx,[bp+LENGTH+2]

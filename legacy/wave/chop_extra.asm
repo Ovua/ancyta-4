@@ -224,6 +224,8 @@ chop_edit:
  mov word [bp+FIELD],2
  mov word [bp+GROUP],2
  mov word [bp+DIGITS],0
+ mov word [bp+ZOOM_MODE],0
+ call edge_fit_view
  jmp chop_refresh
 chop_assign:
  cmp word [bp+C_VIEW],4
@@ -265,6 +267,10 @@ chop_pad:
  jae input_wait
  mov [bp+C_SELECTED],ax
  call chop_stop
+ cmp word [bp+C_VIEW],2
+ jne .play
+ call edge_fit_view
+.play:
  jmp chop_play
 
 chop_edge_pointer:
@@ -433,17 +439,17 @@ chop_edge_key:
  xor dx,dx
 chop_edge_store:
  call chop_edge_pointer
- cmp word [bp+C_CUT],0
- je input_wait
- mov cx,[bp+C_CUT]
- cmp cx,[bp+C_PARTS]
- jae input_wait
  push ax
  push dx
+ xor ax,ax
+ xor dx,dx
+ cmp word [bp+C_CUT],0
+ je .minimum
  mov ax,[ss:bx-4]
  mov dx,[ss:bx-2]
  add ax,1
  adc dx,0
+.minimum:
  mov cx,ax
  mov di,dx
  pop dx
@@ -457,10 +463,16 @@ chop_edge_store:
  mov ax,cx
  mov dx,di
 .upper:
+ mov cx,[bp+LENGTH]
+ mov di,[bp+LENGTH+2]
+ mov si,[bp+C_CUT]
+ cmp si,[bp+C_PARTS]
+ jae .maximum
  mov cx,[ss:bx+4]
  mov di,[ss:bx+6]
  sub cx,1
  sbb di,0
+.maximum:
  cmp dx,di
  jb .store
  ja .high
@@ -472,12 +484,10 @@ chop_edge_store:
 .store:
  mov [ss:bx],ax
  mov [ss:bx+2],dx
- call chop_edge_center
+ call edge_follow_boundary
  jmp chop_refresh
 chop_edge_center:
  SAVE
- cmp word [bp+ZOOM],0
- je .done
  call chop_edge_pointer
  push word [bp+START]
  push word [bp+START+2]
@@ -502,8 +512,7 @@ chop_edge_zoom:
  ja input_wait
  mov [bp+ZOOM],ax
  mov cx,ax
- mov ax,[bp+LENGTH]
- mov dx,[bp+LENGTH+2]
+ call edge_region_range
  jcxz .set
 .halve:
  add ax,1
@@ -514,10 +523,13 @@ chop_edge_zoom:
 .set:
  mov [bp+VIEW_LENGTH],ax
  mov [bp+VIEW_LENGTH+2],dx
- mov word [bp+VIEW_START],0
- mov word [bp+VIEW_START+2],0
+
+ cmp word [bp+ZOOM],0
+ jne .center
+ call edge_fit_view
+ jmp chop_refresh
+.center:
  call chop_edge_center
- call view_changed
  jmp chop_refresh
 
 chop_split:
@@ -966,6 +978,11 @@ chop_first_key:
  je chop_assign
  jmp chop_types
 zoom_reset:
+ cmp word [bp+PAGE],1
+ jne .normal
+ cmp word [bp+C_VIEW],2
+ je edge_fit_view
+.normal:
  SAVE
  mov word [bp+ZOOM],0
  mov word [bp+VIEW_START],0

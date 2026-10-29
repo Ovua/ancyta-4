@@ -782,10 +782,27 @@ follow_cursor:
  sub ax,[bp+VIEW_START]
  sbb dx,[bp+VIEW_START+2]
  jc .move
- cmp dx,[bp+VIEW_LENGTH+2]
+ mov si,[bp+VIEW_LENGTH]
+ mov di,[bp+VIEW_LENGTH+2]
+ mov cx,3
+.margin:
+ shr di,1
+ rcr si,1
+ loop .margin
+ cmp dx,di
+ jb .move
+ ja .upper
+ cmp ax,si
+ jb .move
+.upper:
+ mov cx,[bp+VIEW_LENGTH]
+ mov bx,[bp+VIEW_LENGTH+2]
+ sub cx,si
+ sbb bx,di
+ cmp dx,bx
  ja .move
  jb .done
- cmp ax,[bp+VIEW_LENGTH]
+ cmp ax,cx
  jbe .done
 .move:
  call center_view
@@ -1315,7 +1332,17 @@ cache_store:
  xor ax,ax
 .index:
  cmp word [bp+ZOOM],0
+ jne .detail
+ mov dx,[bp+VIEW_START]
+ or dx,[bp+VIEW_START+2]
+ jnz .detail
+ mov dx,[bp+VIEW_LENGTH]
+ cmp dx,[bp+LENGTH]
+ jne .detail
+ mov dx,[bp+VIEW_LENGTH+2]
+ cmp dx,[bp+LENGTH+2]
  je .address
+.detail:
 
  mov bx,ax
  mov cx,CACHE_SLOTS
@@ -1797,8 +1824,14 @@ scan_keyboard:
  je .exit
  cmp al,0x75
  je .main
+ cmp word [bp+PAGE],1
+ jne .zoom_level
+ cmp word [bp+C_VIEW],2
+ je .detail_keys
+.zoom_level:
  cmp word [bp+ZOOM],0
  je .global_keys
+.detail_keys:
  cmp al,'P'
  je .done
  cmp al,'N'
