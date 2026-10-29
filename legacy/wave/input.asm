@@ -58,6 +58,12 @@ wheel_disable:
  mov bx,0x12c4
 .token:
  jcxz .done
+ cmp byte [bx],0x80
+ jb .old_token
+ cmp byte [bx],0xbf
+ ja .old_token
+ mov byte [bx],'D'
+.old_token:
  cmp byte [bx],0xf3
  jne .wheel_token
  mov byte [bx],'D'
@@ -109,13 +115,34 @@ pad_gate_on:
  pop ax
  ret
 pad_gate_off:
+ pushf
+ cli
  push ax
  push es
  mov ax,CACHE_SEG
  mov es,ax
  mov byte [es:7],0
+ push bx
+ push cx
+ mov cx,[0x12bc]
+ cmp cx,8
+ jne .cleaned
+ mov bx,0x12c4
+.tokens:
+ cmp byte [bx],0x80
+ jb .next
+ cmp byte [bx],0xbf
+ ja .next
+ mov byte [bx],'D'
+.next:
+ inc bx
+ loop .tokens
+.cleaned:
+ pop cx
+ pop bx
  pop es
  pop ax
+ popf
  ret
 
 pad_notification_hook:
@@ -137,6 +164,16 @@ pad_notification_hook:
  jne .queue
  cmp byte [es:6],1
  jne .queue
+ cmp byte [es:7],1
+ jne .wave_note
+ mov cl,[0xd6ac]
+ and cl,15
+ mov al,[0xd6a2]
+ and al,48
+ or cl,al
+ or cl,0x80
+ jmp .queue
+.wave_note:
  mov al,[0xd6ad]
  mov [es:10],al
  mov cl,0xf3

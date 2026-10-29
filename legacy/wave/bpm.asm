@@ -194,6 +194,11 @@ bpm_finish:
  cmp ax,400
  jae .full_window
  cmp word [es:0x2bd8],0
+ je .full_window
+
+ cmp ax,100
+ jb .vote_start
+ cmp word [es:0x2bd4],0
  jne .vote_start
 .full_window:
  cmp ax,400
@@ -1010,6 +1015,12 @@ bpm_octave_select:
  jb .done
  cmp si,75
  ja .done
+
+ cmp word [es:B_EXACT],1
+ jne .prior
+ cmp si,19
+ jb .done
+.prior:
  mov [es:W_LAYER],si
  mov [es:W_PERIOD],si
  mov ax,[es:W_BEST]

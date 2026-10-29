@@ -263,6 +263,13 @@ chop_pad:
  call chop_mark
  jmp chop_refresh
 .select:
+ cmp al,0x80
+ jb .legacy
+ cmp al,0xbf
+ ja .legacy
+ and ax,63
+ jmp .selected
+.legacy:
  xor ax,ax
  mov al,[0xd6ac]
  and ax,15
@@ -276,6 +283,7 @@ chop_pad:
  cmp dx,cx
  jae input_wait
  add ax,dx
+.selected:
  cmp ax,[bp+C_PARTS]
  jae input_wait
  mov [bp+C_SELECTED],ax
@@ -933,9 +941,9 @@ chop_controls:
  mov cx,38
  cmp word [bp+C_FIELD],2
  je .box
- mov bx,119
+ mov bx,113
  mov dx,0
- mov cx,14
+ mov cx,13
  mov di,9
  cmp word [bp+C_FIELD],5
  je .box
@@ -986,8 +994,8 @@ chop_controls:
  mov cx,26
  cmp word [bp+C_FIELD],2
  je .bpm_box
- mov bx,119
- mov cx,14
+ mov bx,113
+ mov cx,13
  xor dx,dx
  mov di,9
  cmp word [bp+C_FIELD],5

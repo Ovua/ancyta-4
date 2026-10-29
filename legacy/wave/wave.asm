@@ -1325,6 +1325,7 @@ cache_fetch:
 
 cache_overview:
  SAVE
+ mov di,[bp+OVERVIEW_SLOT]
  sub di,18
  call bpm_cache_fetch
  add di,18
@@ -2724,11 +2725,11 @@ invert_rect:
 %include 'edge_nav.asm'
 %include 'chop13.asm'
 %include 'bpm.asm'
-%include 'bpm14.asm'
 %include 'lazy14.asm'
 %include 'tempo14.asm'
 rom_bank_end:
 times 0xb210-($-$$) db 0xff
+%include 'bpm14.asm'
 %include 'persistent.asm'
 %include 'input.asm'
 %include 'cursor.asm'

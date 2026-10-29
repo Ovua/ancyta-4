@@ -48,6 +48,14 @@ chop_open:
  jmp chop_refresh
 
 chop_key:
+ cmp al,0x80
+ jb .ordinary
+ cmp al,0xbf
+ ja .ordinary
+ cmp word [bp+C_VIEW],1
+ je input_wait
+ jmp chop_pad
+.ordinary:
  cmp al,'h'
  je input_wait
  cmp word [bp+C_CONFIRM],0

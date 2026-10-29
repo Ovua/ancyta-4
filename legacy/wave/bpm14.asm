@@ -43,7 +43,7 @@ bpm_adjust:
  mov al,[es:11]
  add ax,si
  cmp ax,40
- jae .positive
+ jge .positive
  cmp si,0
  jg .minimum
  xor ax,ax
