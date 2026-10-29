@@ -43,9 +43,9 @@ volume_adjust:
  jnz .repeat
  inc ax
 .repeat:
- cmp ax,100
+ cmp ax,200
  jbe .bounded
- mov ax,100
+ mov ax,200
 .bounded:
  imul si
  mov si,ax
@@ -74,9 +74,9 @@ volume_value:
  pop es
  ret
 volume_store:
- cmp ax,100
+ cmp ax,200
  jle .low
- mov ax,100
+ mov ax,200
 .low:
  or ax,ax
  jns .store
@@ -112,9 +112,9 @@ draw_volume:
  cmp word [bp+DIGITS],0
  je .value
  mov ax,[bp+DRAFT]
- cmp ax,100
+ cmp ax,200
  jbe .value
- mov ax,100
+ mov ax,200
 .value:
  call ui_integer
  RESTORE
