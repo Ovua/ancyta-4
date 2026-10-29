@@ -1356,6 +1356,40 @@ cache_store:
  SAVE
  mov ax,CACHE_SEG
  mov es,ax
+
+ mov di,CACHE_START
+ mov cx,CACHE_SLOTS
+.same:
+ mov ax,[es:di]
+ cmp ax,0xffff
+ je .next_same
+ and ax,0x7fff
+ cmp ax,[bp+DESC]
+ jne .next_same
+ mov ax,[bp+VIEW_START]
+ cmp ax,[es:di+28]
+ jne .next_same
+ mov ax,[bp+VIEW_START+2]
+ cmp ax,[es:di+30]
+ jne .next_same
+ mov ax,[bp+VIEW_LENGTH]
+ cmp ax,[es:di+32]
+ jne .next_same
+ mov ax,[bp+VIEW_LENGTH+2]
+ cmp ax,[es:di+34]
+ jne .next_same
+ jmp .slot
+.next_same:
+ add di,CACHE_BYTES
+ loop .same
+
+ mov di,CACHE_START
+ mov cx,CACHE_SLOTS
+.free:
+ cmp word [es:di],0xffff
+ je .slot
+ add di,CACHE_BYTES
+ loop .free
  mov ax,[es:4]
  cmp ax,CACHE_SLOTS
  jb .index
@@ -1406,6 +1440,11 @@ cache_store:
  ret
 .address:
  mov [es:4],ax
+ inc word [es:4]
+ cmp word [es:4],CACHE_SLOTS
+ jb .head_ready
+ mov word [es:4],0
+.head_ready:
  mov cx,CACHE_BYTES
  mul cx
  add ax,CACHE_START
@@ -1458,10 +1497,6 @@ cache_store:
  or ax,0x8000
 .tempo_flagged:
  mov [es:di],ax
- inc word [es:4]
- cmp word [es:4],CACHE_SLOTS
- jb .done
- mov word [es:4],0
 .done:
  RESTORE
  ret
@@ -2166,6 +2201,10 @@ draw_frame:
  je .normal
  cmp word [bp+APPROX],0
  jne .normal
+ cmp byte [0xa7ae],0
+ jne .normal
+ test byte [0xa7af],0x3f
+ jnz .normal
  call waiting_draw
  jmp .flush
 .normal:
@@ -2248,7 +2287,14 @@ draw_frame:
  call clear_pixel
  inc bx
  loop .clear_zero
+ cmp byte [0xa7ae],0
+ jne .deferred
+ test byte [0xa7af],0x3f
+ jnz .deferred
  call waiting_draw
+ jmp .labels
+.deferred:
+ call wave_deferred_draw
  jmp .labels
 .wave:
  mov bx,PLOT_X

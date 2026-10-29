@@ -18,6 +18,57 @@ chop_warm_all:
  mov word [bp+VIEW_START],0
  mov word [bp+VIEW_START+2],0
 .sound:
+ call chop_warm_descriptor
+ mov word [bp+STATUS],0
+ mov word [bp+SCANKEY],0
+ mov word [bp+C_LAST_PROGRESS],0xffff
+ call loading_draw
+ call scan_wave
+ cmp word [bp+SCANKEY],0
+ jne .cancel
+ cmp word [bp+LCDERR],0
+ jne .cancel
+ cmp word [bp+COLUMN],PLOT_COLS
+ jne .cancel
+ call bpm_finish
+ cmp word [bp+SCANKEY],0
+ jne .cancel
+ call cache_store
+ inc word [bp+C_WARM]
+ mov ax,[bp+C_WARM]
+ cmp ax,[bp+C_PARTS]
+ jb .sound
+
+ mov word [bp+C_WARM],0
+.verify:
+ call chop_warm_descriptor
+ call cache_fetch
+ cmp word [bp+PENDING],0
+ jne .cancel
+ inc word [bp+C_WARM]
+ mov ax,[bp+C_WARM]
+ cmp ax,[bp+C_PARTS]
+ jb .verify
+ jmp .restore
+.cancel:
+ mov word [bp+C_ABORT],1
+.restore:
+ pop word [bp+VIEW_LENGTH+2]
+ pop word [bp+VIEW_LENGTH]
+ pop word [bp+VIEW_START+2]
+ pop word [bp+VIEW_START]
+ pop word [bp+ZOOM]
+ mov si,-22
+.pop:
+ pop word [ss:bp+si]
+ sub si,2
+ cmp si,-50
+ jge .pop
+ mov word [bp+SCANKEY],0
+ RESTORE
+ ret
+
+chop_warm_descriptor:
  mov ax,0xa2ae
  mov es,ax
  mov si,[bp+C_WARM]
@@ -43,44 +94,11 @@ chop_warm_all:
  mov [bp+BASE],ax
  mov [bp+BASE+2],dx
  xor ax,ax
- mov al,[es:bx+0x13]
+ cmp byte [es:bx+0x13],0
+ je .mono
+ inc ax
+.mono:
  mov [bp+STEREO],ax
- mov word [bp+STATUS],0
- mov word [bp+SCANKEY],0
- mov word [bp+C_LAST_PROGRESS],0xffff
- call loading_draw
- call scan_wave
- cmp word [bp+SCANKEY],0
- jne .cancel
- cmp word [bp+LCDERR],0
- jne .cancel
- cmp word [bp+COLUMN],PLOT_COLS
- jne .cancel
- call bpm_finish
- cmp word [bp+SCANKEY],0
- jne .cancel
- call cache_store
- inc word [bp+C_WARM]
- mov ax,[bp+C_WARM]
- cmp ax,[bp+C_PARTS]
- jb .sound
- jmp .restore
-.cancel:
- mov word [bp+C_ABORT],1
-.restore:
- pop word [bp+VIEW_LENGTH+2]
- pop word [bp+VIEW_LENGTH]
- pop word [bp+VIEW_START+2]
- pop word [bp+VIEW_START]
- pop word [bp+ZOOM]
- mov si,-22
-.pop:
- pop word [ss:bp+si]
- sub si,2
- cmp si,-50
- jge .pop
- mov word [bp+SCANKEY],0
- RESTORE
  ret
 
 loading_draw:
@@ -267,6 +285,10 @@ waiting_draw:
  ret
 waiting_poll:
  SAVE
+ cmp byte [0xa7ae],0
+ jne .done
+ test byte [0xa7af],0x3f
+ jnz .done
  mov ax,[0xd69f]
  sub ax,[bp+PLAY_TICK]
  cmp ax,16
@@ -315,3 +337,18 @@ waiting_poll:
 .done:
  RESTORE
  ret
+
+wave_deferred_draw:
+ SAVE
+ mov bx,78
+ mov dx,15
+ mov si,wave_not_ready-$$
+ call text
+ mov bx,60
+ mov dx,30
+ mov si,wave_after_stop-$$
+ call text
+ RESTORE
+ ret
+wave_not_ready: db 'WAVE NOT READY',0
+wave_after_stop: db 'READ WHEN AUDIO STOPS',0
