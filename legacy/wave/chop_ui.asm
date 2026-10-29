@@ -9,6 +9,7 @@ chop_open:
  mov word [bp+PAGE],1
  mov word [bp+C_VIEW],1
  mov word [bp+C_EDGE],0
+ mov word [bp+C_REDETECT],0
  mov word [bp+C_TARGET],0
  mov word [bp+C_GAP],20
  mov word [bp+C_SENSE],4

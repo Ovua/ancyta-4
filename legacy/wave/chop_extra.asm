@@ -119,6 +119,7 @@ chop_type_choose:
  je input_wait
  cmp word [bp+STATUS],0
  jne input_wait
+ mov word [bp+C_REDETECT],0
  mov word [bp+C_TARGET],0
  mov word [bp+C_GAP],20
  mov word [bp+C_VIEW],0
@@ -223,6 +224,8 @@ chop_edit:
  call chop_mark
  jmp chop_refresh
 .edge:
+ cmp word [bp+C_REDETECT],0
+ jne chop_refresh
  mov word [bp+C_MESSAGE],0
  call chop_stop
  mov word [bp+C_VIEW],2
@@ -234,6 +237,8 @@ chop_edit:
  call edge_fit_view
  jmp chop_refresh
 chop_assign:
+ cmp word [bp+C_REDETECT],0
+ jne chop_refresh
  cmp word [bp+C_VIEW],4
  jne .regular
  call chop_stop
@@ -610,11 +615,12 @@ chop_join:
 
 chop_detect:
  SAVE
+ cmp word [bp+PENDING],0
+ jne .defer
+ mov word [bp+C_REDETECT],0
  call transient_gap_frames
  mov word [bp+C_PARTS],1
  call chop_partition
- cmp word [bp+PENDING],0
- jne .done
  xor si,si
  xor di,di
  xor bx,bx
@@ -747,6 +753,27 @@ chop_detect:
  call transient_count_fit
  RESTORE
  ret
+.defer:
+ mov word [bp+C_REDETECT],1
+ mov word [bp+C_MESSAGE],transient_wait15-$$
+ RESTORE
+ ret
+
+chop_wave_ready:
+ cmp word [bp+PAGE],1
+ jne .done
+ cmp word [bp+C_MODE],4
+ jne .done
+ cmp word [bp+C_REDETECT],1
+ jne .done
+ cmp word [bp+C_VIEW],0
+ jne .done
+ cmp word [bp+PENDING],0
+ jne .done
+ jmp chop_detect
+.done:
+ ret
+transient_wait15: db 'WAIT FOR WAVE / STOP PLAYBACK',0
 
 chop_controls:
  SAVE

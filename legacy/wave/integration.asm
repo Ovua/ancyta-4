@@ -43,8 +43,11 @@ pad_footer: db '<Play>    <Groups>',0
 bank_poll:
  SAVE
  mov ax,[bp+PAGE]
- or ax,ax
- jz .done
+ cmp ax,1
+ je .active
+ cmp ax,2
+ jne .done
+.active:
  xor ax,ax
  mov al,[0xd6a2]
  mov cl,4
@@ -97,8 +100,11 @@ editor_stop:
  push ax
  call 0xde5c:0x000e
  add sp,2
+ cmp word [bp+PAGE],1
+ jne .redraw
  mov word [bp+C_PREVIEW],0
  mov word [bp+C_RUN],0
+.redraw:
  call redraw
  jmp input_wait
 

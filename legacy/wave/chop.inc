@@ -16,6 +16,7 @@
 %define C_TOTAL -368
 %define C_SRC -364
 %define C_DST -360
+%define C_REDETECT -356
 %define C_CLOCK -356
 %define C_RUN -352
 %define C_MESSAGE -350

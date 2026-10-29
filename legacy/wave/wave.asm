@@ -1516,6 +1516,7 @@ try_wave:
  jne .done
  cmp word [bp+COLUMN],PLOT_COLS
  jne .done
+ call chop_wave_ready
  call redraw
  jmp .done
 .unlock:
