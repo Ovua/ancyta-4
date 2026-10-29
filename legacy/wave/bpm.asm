@@ -293,6 +293,7 @@ bpm_finish_window:
  mov word [es:B_ACTIVE],0
  mov word [es:B_BEST],0
 .feature:
+ mov word [es:B_LAG],0
  mov word [es:B_HITS],0
  mov word [es:B_SUM],0
  mov word [es:B_SUM+2],0
@@ -1000,9 +1001,15 @@ bpm_summary_load:
  ret
 bpm_octave_select:
  SAVE
- mov si,[es:B_LAG]
- or si,si
+
+ mov ax,[es:W_BEST]
+ or ax,[es:W_BEST+2]
  jz .done
+ mov si,[es:B_LAG]
+ cmp si,12
+ jb .done
+ cmp si,75
+ ja .done
  mov [es:W_LAYER],si
  mov [es:W_PERIOD],si
  mov ax,[es:W_BEST]
