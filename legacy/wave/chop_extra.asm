@@ -286,6 +286,13 @@ chop_pad:
 .selected:
  cmp ax,[bp+C_PARTS]
  jae input_wait
+ push ax
+ cmp word [bp+C_VIEW],2
+ jne .selection_ready
+ call edge_commit_pending
+.selection_ready:
+ pop ax
+ mov word [bp+DIGITS],0
  mov [bp+C_SELECTED],ax
  call chop_stop
  cmp word [bp+C_VIEW],2
@@ -307,7 +314,7 @@ chop_edge_key:
  cmp al,'M'
  je chop_main
  cmp al,0x75
- je chop_review
+ je chop_edge_back
  cmp al,'h'
  je input_wait
  cmp al,'H'
@@ -319,13 +326,13 @@ chop_edge_key:
  cmp al,'P'
  je input_wait
  cmp al,0x78
- je .start
+ je .first
  cmp al,0x79
- je .end
+ je .second
  cmp al,0x7a
- je chop_play
+ je .third
  cmp al,'.'
- je chop_split
+ je .split
  cmp al,13
  je .enter
  cmp al,'^'
@@ -401,6 +408,23 @@ chop_edge_key:
  call zoom_reset
 .help_done:
  jmp chop_refresh
+.first:
+ cmp word [bp+C_MODE],3
+ je manual_add_cut
+ jmp .start
+.second:
+ cmp word [bp+C_MODE],3
+ je chop_play
+ jmp .end
+.third:
+ cmp word [bp+C_MODE],3
+ jne chop_play
+ call edge_commit_pending
+ jmp chop_assign
+.split:
+ cmp word [bp+C_MODE],3
+ je manual_add_cut
+ jmp chop_split
 .start:
  call edge_commit_pending
  mov word [bp+FIELD],1
@@ -458,6 +482,18 @@ chop_edge_key:
  jnc chop_edge_store
  xor ax,ax
  xor dx,dx
+ jmp chop_edge_store
+
+manual_add_cut:
+ call edge_commit_pending
+ mov word [bp+FIELD],2
+ mov word [bp+GROUP],2
+ mov word [bp+C_EDGE],1
+ jmp chop_split
+chop_edge_back:
+ cmp word [bp+C_MODE],3
+ je chop_types
+ jmp chop_review
 chop_edge_store:
  call chop_edge_pointer
  push ax
@@ -1010,6 +1046,12 @@ chop_controls:
  jmp .assign
 .edge:
  mov si,edge_footer-$$
+ cmp word [bp+C_MODE],3
+ jne .edge_mode_ready
+ call manual_header
+ mov si,manual_footer-$$
+ jmp .edge_keys
+.edge_mode_ready:
  cmp word [bp+C_EDGE],0
  jne .edge_keys
  mov si,join_footer-$$
@@ -1053,6 +1095,59 @@ chop_controls:
 chop_pitch_number:
  jmp pitch_display
 
+manual_header:
+ SAVE
+ mov ax,ss
+ mov es,ax
+ lea di,[bp+FRAME]
+ xor ax,ax
+ mov cx,135
+ rep stosw
+ xor bx,bx
+ mov dx,1
+ mov ax,0xa2ae
+ mov es,ax
+ mov si,[bp+DESC]
+ mov cx,16
+.name:
+ mov al,[es:si]
+ or al,al
+ jz .mode
+ call character
+ inc si
+ add bx,6
+ loop .name
+.mode:
+ mov bx,98
+ mov si,chop_manual-$$
+ call text
+ mov bx,140
+ mov ax,[bp+C_SELECTED]
+ inc ax
+ call chop_small_number
+ mov al,'/'
+ call character
+ add bx,6
+ mov ax,[bp+C_PARTS]
+ call chop_small_number
+ mov bx,182
+ mov si,help_zoom_label-$$
+ cmp word [bp+ZOOM_MODE],0
+ je .hint
+ mov si,active_zoom_label-$$
+.hint:
+ call text
+ cmp word [bp+ZOOM_MODE],0
+ je .done
+ mov si,[bp+ZOOM]
+ shl si,1
+ shl si,1
+ add si,zoom_values-$$
+ call text
+.done:
+ RESTORE
+ ret
+
 type_modes: db 3,4,2,1,0
 type_labels: dw type_manual-$$,type_auto-$$,type_lazy-$$,type_bpm-$$,type_regions-$$
 type_title: db 'CHOP - SELECT TYPE',0
@@ -1065,6 +1160,7 @@ type_footer: db 'SELECT',0,'',0,'',0,'BACK',0
 review_footer: db 'ASSIGN',0,'EDIT',0,'PLAY/STP',0,'BACK',0
 lazy_footer: db 'ASSIGN',0,'PLAY/MARK',0,'EDIT',0,'BACK',0
 edge_footer: db 'START',0,'END',0,'PLAY/STP',0,'BACK',0
+manual_footer: db 'ADD CUT',0,'PLAY/STP',0,'ASSIGN',0,'BACK',0
 assign_footer: db 'TYPE',0,'EDIT',0,'CREATE',0,'BACK',0
 confirm_footer: db 'YES',0,'',0,'',0,'NO',0
 assign_label: db 'TO PAD: ',0

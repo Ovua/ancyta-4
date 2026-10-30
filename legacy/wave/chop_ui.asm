@@ -177,7 +177,11 @@ chop_main:
  jmp main_exit
 chop_back:
  cmp word [bp+C_VIEW],3
- je chop_review
+ jne .leave
+ cmp word [bp+C_MODE],3
+ je chop_edit
+ jmp chop_review
+.leave:
  call pad_gate_off
  call chop_stop
  mov word [bp+PAGE],0
