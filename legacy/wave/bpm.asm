@@ -914,14 +914,16 @@ bpm_peak_weight:
  inc si
  cmp si,[es:B_N]
  jb .next
+
  mov ax,[es:B_EXACT]
- mov cx,5
+ mov cx,20
  mul cx
- mov cx,[es:B_SUM]
- shl cx,1
- shl cx,1
+ mov di,ax
+ mov ax,[es:B_SUM]
+ mov cx,19
+ mul cx
  mov word [es:B_EXACT],0
- cmp ax,cx
+ cmp di,ax
  jb .done
  mov word [es:B_EXACT],1
 .done:
@@ -1026,6 +1028,7 @@ bpm_octave_select:
  mov ax,[es:W_BEST]
  mov dx,[es:W_BEST+2]
  call bpm_soft_prior
+ call 0xc887:0x1c77
  mov [es:W_SCORE],ax
  mov [es:W_SCORE+2],dx
  mov si,12
@@ -1054,6 +1057,7 @@ bpm_octave_select:
  or bx,dx
  jz .next
  call bpm_soft_prior
+ call 0xc887:0x1c77
  cmp dx,[es:W_SCORE+2]
  jb .next
  ja .stronger
