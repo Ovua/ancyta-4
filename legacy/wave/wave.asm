@@ -110,12 +110,16 @@ entry:
 .unreserved:
  pop ds
  pop ax
- jmp 0xb99a:0x0002
+ mov ax,0
+ retf
+ nop
 .reserved:
 
  cmp sp,5500
  jae .space
- jmp 0xb99a:0x0002
+ mov ax,0
+ retf
+ nop
 .space:
  push bp
  mov bp,sp
