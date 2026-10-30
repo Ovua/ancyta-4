@@ -774,11 +774,72 @@ rename_input:
  push ax
  call 0xb060:0x035d
  add sp,2
+ push ax
+ push es
+ mov ax,CACHE_SEG
+ mov es,ax
+ cmp byte [es:6],1
+ pop es
+ pop ax
+ jne .legacy
+ cmp al,0x78
+ je .copy
+ cmp al,0x79
+ je .paste
+ cmp al,0x7a
+ jne .return
+ mov ax,0x78
+ retf
+.copy:
+ push di
+ xor di,di
+ jmp .clipboard
+.paste:
+ push di
+ mov di,1
+.clipboard:
+ call rename_clipboard
+ pop di
+ xor ax,ax
+ retf
+.legacy:
  cmp al,0x79
  je .next
  cmp al,0x7a
  je .next
+.return:
  retf
+rename_clipboard:
+ SAVE
+ mov ax,0x77fe
+ mov es,ax
+ mov si,bp
+ sub si,20
+ mov bx,2
+ mov cx,16
+ or di,di
+ jz .copy
+ cmp word [es:0],0x5043
+ jne .done
+.paste:
+ mov al,[es:bx]
+ mov [ss:si],al
+ inc bx
+ inc si
+ loop .paste
+ mov byte [ss:si],0
+ jmp .done
+.copy:
+ mov al,[ss:si]
+ mov [es:bx],al
+ inc bx
+ inc si
+ loop .copy
+ mov byte [es:bx],0
+ mov word [es:0],0x5043
+.done:
+ RESTORE
+ ret
 rename_focus_name:
  SAVE
  mov ax,CACHE_SEG
@@ -864,6 +925,11 @@ rename_field_input:
 rename_footer:
  SAVE
  mov si,rename_keys-$$
+ mov ax,CACHE_SEG
+ mov es,ax
+ cmp byte [es:6],1
+ jne .next
+ mov si,rename_clip_keys-$$
 .next:
  mov bl,[cs:si]
  inc si
@@ -876,6 +942,7 @@ rename_footer:
  RESTORE
  retf
 rename_keys: db '<Rename>                      <Back>',0
+rename_clip_keys: db '<Copy>    <Paste>   <Rename>  <Back>',0
 
 pitch_box_width:
  push ax

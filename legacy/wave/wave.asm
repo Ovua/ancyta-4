@@ -100,7 +100,7 @@ entry:
  push ds
  mov ax,0x8010
  mov ds,ax
- cmp word [0x8e2a],0x7ffe
+ cmp word [0x8e2a],0x7fde
  jne .unreserved
  cmp word [0x8e2c],0x7000
  jne .unreserved
