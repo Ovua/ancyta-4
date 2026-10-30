@@ -1621,8 +1621,10 @@ scan_wave:
  ja .long
  call scan_short
  jmp .done
-.long:
+ .long:
 
+ mov word [bp+SHORT_INDEX],0
+ mov word [bp+SHORT_FRAC],0
  mov word [bp+COLUMN],0
  mov word [bp+POSITION],0
  mov word [bp+POSITION+2],0
@@ -1639,6 +1641,7 @@ scan_wave:
  mov [bp+QUOTIENT],ax
  mov [bp+REMAINDER],dx
 .column:
+ mov word [bp+SHORT_SECOND],0
  mov word [bp+MINIMUM],32767
  mov word [bp+MAXIMUM],-32768
  mov ax,[bp+QUOTIENT]
@@ -1660,50 +1663,30 @@ scan_wave:
  mov cx,ax
  or cx,dx
  jz .draw_column
+ cmp word [bp+SHORT_INDEX],0
+ je .refill
  or dx,dx
- jnz .large
- cmp ax,2048
+ jnz .available
+ cmp ax,[bp+SHORT_INDEX]
  jbe .size
-.large:
- mov ax,2048
+.available:
+ mov ax,[bp+SHORT_INDEX]
 .size:
  mov [bp+BLOCK],ax
  mov word [bp+CHANNEL],0
-.channel:
- mov ax,1
- push ax
- xor ax,ax
- push ax
- push word [bp+BLOCK]
- mov ax,[bp+BASE]
- mov dx,[bp+BASE+2]
- add ax,[bp+POSITION]
- adc dx,[bp+POSITION+2]
- add ax,[bp+VIEW_START]
- adc dx,[bp+VIEW_START+2]
- cmp word [bp+CHANNEL],0
- je .address
- add ax,[bp+LENGTH]
- adc dx,[bp+LENGTH+2]
-.address:
- push dx
- push ax
- mov ax,0xa2ae
- push ax
- xor ax,ax
- push ax
- call 0xcf92:0x000c
- add sp,14
+.samples_channel:
  cmp word [bp+ZOOM],0
- jne .no_tempo_block
+ jne .without_bpm
  call bpm_block
-.no_tempo_block:
-
+.without_bpm:
  push ds
  mov ax,0xa2ae
  mov ds,ax
- cld
- xor si,si
+ mov si,[bp+SHORT_FRAC]
+ cmp word [bp+CHANNEL],0
+ je .sample_at
+ add si,0x3000
+.sample_at:
  mov cx,[bp+BLOCK]
  mov bx,[bp+MINIMUM]
  mov di,[bp+MAXIMUM]
@@ -1726,11 +1709,70 @@ scan_wave:
  cmp word [bp+STEREO],0
  je .advance
  inc word [bp+CHANNEL]
- jmp .channel
+ jmp .samples_channel
 .advance:
+ mov ax,[bp+SHORT_SECOND]
+ sub ax,[bp+BLOCK]
+ and ax,7
+ mov [bp+SHORT_SECOND],ax
  mov ax,[bp+BLOCK]
+ sub [bp+SHORT_INDEX],ax
  add [bp+POSITION],ax
  adc word [bp+POSITION+2],0
+ shl ax,1
+ add [bp+SHORT_FRAC],ax
+ jmp .block
+.refill:
+ mov ax,[bp+VIEW_LENGTH]
+ mov dx,[bp+VIEW_LENGTH+2]
+ sub ax,[bp+POSITION]
+ sbb dx,[bp+POSITION+2]
+ or dx,dx
+ jnz .full
+ cmp ax,2048
+ jbe .fill_size
+.full:
+ mov ax,2048
+.fill_size:
+ mov [bp+BLOCK],ax
+ mov [bp+SHORT_INDEX],ax
+ mov word [bp+SHORT_FRAC],0
+ mov word [bp+CHANNEL],0
+.read:
+ mov ax,1
+ push ax
+ xor ax,ax
+ push ax
+ push word [bp+BLOCK]
+ mov ax,[bp+BASE]
+ mov dx,[bp+BASE+2]
+ add ax,[bp+POSITION]
+ adc dx,[bp+POSITION+2]
+ add ax,[bp+VIEW_START]
+ adc dx,[bp+VIEW_START+2]
+ cmp word [bp+CHANNEL],0
+ je .address
+ add ax,[bp+LENGTH]
+ adc dx,[bp+LENGTH+2]
+.address:
+ push dx
+ push ax
+ mov ax,0xa2ae
+ push ax
+ xor ax,ax
+ cmp word [bp+CHANNEL],0
+ je .destination
+ mov ax,0x3000
+.destination:
+ push ax
+ call 0xcf92:0x000c
+ add sp,14
+ mov ax,[bp+CHANNEL]
+ cmp ax,[bp+STEREO]
+ jae .poll
+ inc word [bp+CHANNEL]
+ jmp .read
+.poll:
  call scan_keyboard
  cmp word [bp+SCANKEY],0
  jne .done
@@ -2774,6 +2816,7 @@ times 0xb210-($-$$) db 0xff
 %include 'chop_extra.asm'
 %include 'manual24.asm'
 %include 'integration.asm'
+%include 'fx_leaf.asm'
 %include 'sounds.asm'
 
 title: db 'WAVE R11A',0

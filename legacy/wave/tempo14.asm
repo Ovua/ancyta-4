@@ -105,12 +105,6 @@ tempo_key:
  je input_wait
  mov [bp+EXITKEY],ax
  jmp leave_wave
-tempo_back:
- mov word [bp+PAGE],0
- mov word [bp+DIGITS],0
- call rebuild_list
- jmp chop_refresh
-
 tempo_compute:
  SAVE
  mov word [bp+TEMPO_BPM],0

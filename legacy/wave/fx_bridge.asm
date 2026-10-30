@@ -47,38 +47,11 @@ fx_key:
 fx_draw:
  call 0xb99a:13
  ret
-fx_clear_far:
- call clear_frame
- retf
-fx_character_far:
- call character
- retf
-fx_integer_far:
- call ui_integer
- retf
-fx_outline_far:
- call outline
- retf
-fx_flush_far:
- call flush
- retf
-fx_mark_far:
- call defaults_mark
- retf
 fx_keep_far:
  call 0xc887:0x1c6e
  retf
 fx_warm_far:
  call 0xc887:0x1c71
- retf
-fx_rebuild_far:
- call rebuild_list
- retf
-fx_load_far:
- call load_sound
- retf
-fx_alpha_far:
- call native_alpha_selection
  retf
 fx_rename_far:
  call rename_native_input
@@ -93,16 +66,4 @@ fx_rename_far:
  call pad_gate_off
  call graphics
  pop ax
- retf
-fx_descriptor_far:
- call chop_warm_descriptor
- retf
-fx_scan_far:
- call scan_wave
- retf
-fx_store_far:
- call cache_store
- retf
-fx_loading_far:
- call loading_draw
  retf

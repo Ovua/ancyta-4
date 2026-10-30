@@ -4,8 +4,8 @@ cursor_poll:
  je .wave_page
  cmp word [bp+PAGE],1
  jne .done
- cmp word [bp+C_VIEW],2
- jne .done
+ cmp word [bp+C_VIEW],1
+ je .done
 .wave_page:
  cmp word [bp+PENDING],0
  je .cursor

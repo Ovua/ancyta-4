@@ -54,10 +54,10 @@
 %define FLEFT -652
 %define FDIFF -650
 %define FDIFFHI -648
-%define FTAIL 0x1800
-%define FOUT 0x1c00
-%define FMARKBUF 0x2000
-%define FMAXMARKS 1024
+%define FTAIL 0x2800
+%define FOUT 0x3800
+%define FMARKBUF 0x1000
+%define FMAXMARKS 511
 %define FNAME -412
 %define FQ -646
 %define FR -644
@@ -74,3 +74,7 @@
 %define FHPREV -618
 %define FHFLOOR -616
 %define FSCHANGED -614
+
+%define FMODE -612
+%define FCHBUF 0x1800
+%define FCHSPAN 0x800

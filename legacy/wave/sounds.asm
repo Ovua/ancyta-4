@@ -11,6 +11,14 @@ actions_open:
  mov word [bp+PAGE],4
  jmp chop_refresh
 actions_key:
+ cmp al,0xf1
+ je .next
+ cmp al,0xf2
+ je .previous
+ cmp al,0x1c
+ je .next
+ cmp al,0x1d
+ je .previous
  cmp al,'1'
  je sounds_edit
  cmp al,'2'

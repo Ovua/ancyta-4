@@ -9,14 +9,6 @@
 %define B_EXACT 0x2018
 %define B_SUM 0x201a
 %define B_CURRENT_SUM 0x201c
-bpm_clear_current:
- SAVE
- mov word [bp+BPM_MANUAL],0
- mov ax,CACHE_SEG
- mov es,ax
- mov byte [es:11],0
- RESTORE
- ret
 bpm_begin:
  SAVE
  mov ax,0xa2ae
@@ -82,8 +74,13 @@ bpm_block:
  mov es,ax
  cmp word [es:B_ACTIVE],1
  jne .inactive
+ mov cx,[bp+BLOCK]
+ sub cx,[bp+SHORT_SECOND]
+ jbe .inactive
  mov ax,[bp+POSITION]
  mov dx,[bp+POSITION+2]
+ add ax,[bp+SHORT_SECOND]
+ adc dx,0
  cmp dx,14
  jae .inactive
  mov cx,882
@@ -91,12 +88,16 @@ bpm_block:
  mov bx,ax
  mov di,882
  sub di,dx
- xor si,si
+ mov si,[bp+SHORT_SECOND]
+ shl si,1
+ add si,[bp+SHORT_FRAC]
  mov cx,[bp+BLOCK]
+ sub cx,[bp+SHORT_SECOND]
  mov dx,[es:B_SUM]
  cmp word [bp+CHANNEL],0
  je .sample
  mov dx,[es:B_SUM+2]
+ add si,0x3000
 .sample:
  cmp bx,[es:B_N]
  jae .done
