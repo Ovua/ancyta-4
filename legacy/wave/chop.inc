@@ -27,6 +27,8 @@
 %define C_CONFIRM -338
 %define C_MODE -336
 %define C_QUOT -334
+
+%define M_POINT C_QUOT
 %define C_REM -330
 %define C_ACC -328
 %define C_PREVIEW -326

@@ -10,6 +10,8 @@ wheel_hook:
  pushf
  push ax
  push es
+ cmp byte [0xd7ca],0x47
+ je .done
  mov ax,CACHE_SEG
  mov es,ax
  cmp word [es:0],0x5756
@@ -51,6 +53,11 @@ wheel_disable:
  mov ax,CACHE_SEG
  mov es,ax
  mov word [es:6],0
+ call input_tokens_normalize
+ RESTORE
+ popf
+ ret
+input_tokens_normalize:
 
  mov cx,[0x12bc]
  cmp cx,8
@@ -79,8 +86,6 @@ wheel_disable:
  inc bx
  loop .token
 .done:
- RESTORE
- popf
  ret
 
 pad_gate_hook:
@@ -156,6 +161,8 @@ pad_notification_hook:
  mov si,[bp]
  cmp word [ss:si+12],1
  jne .queue
+ cmp byte [0xd7ca],0x47
+ je .queue
  mov ax,CACHE_SEG
  mov es,ax
  cmp word [es:0],0x5756

@@ -523,6 +523,12 @@ chop_play:
  mov [es:bx+0x16],dx
  mov ax,[ss:si+C_BOUND+4]
  mov dx,[ss:si+C_BOUND+6]
+ cmp word [bp+C_MODE],3
+ jne .preview_end
+ cmp word [bp+C_VIEW],2
+ jne .preview_end
+ call manual_preview_end
+.preview_end:
  mov [es:bx+0x18],ax
  mov [es:bx+0x1a],dx
  popf
@@ -727,6 +733,12 @@ chop_redraw:
  mov [bp+END],ax
  mov [bp+END+2],dx
  call draw_frame
+ cmp word [bp+C_MODE],3
+ jne .restore
+ cmp word [bp+C_VIEW],2
+ jne .restore
+ call manual_point_draw
+.restore:
  pop word [bp+DIGITS]
  pop word [bp+END+2]
  pop word [bp+END]

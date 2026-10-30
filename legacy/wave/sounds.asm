@@ -194,6 +194,7 @@ sounds_key:
  jmp chop_refresh
 .rename:
  call native_alpha_selection
+ call rename_native_input
  xor ax,ax
  int 0x43
  push word [0xe40a]
@@ -757,8 +758,18 @@ sounds_delete_checked:
  ret
 sounds_stop: db 'STOP PLAYBACK BEFORE DELETE',0
 
+rename_native_input:
+ pushf
+ cli
+ SAVE
+ call input_tokens_normalize
+ mov byte [0xd7ca],0x47
+ RESTORE
+ popf
+ ret
 rename_input:
 .next:
+ call rename_focus_name
  mov ax,0x84
  push ax
  call 0xb060:0x035d
@@ -768,6 +779,88 @@ rename_input:
  cmp al,0x7a
  je .next
  retf
+rename_focus_name:
+ SAVE
+ mov ax,CACHE_SEG
+ mov es,ax
+ cmp word [es:0],0x5756
+ jne .done
+ cmp word [es:2],0x3035
+ jne .done
+ cmp byte [es:6],1
+ jne .done
+ xor ax,ax
+ mov al,[0xd7ca]
+ push ax
+ mov al,[0xd7cb]
+ push ax
+ call 0xb060:0x028f
+ add sp,4
+ cmp ax,65
+ jae .focus
+ mov bx,ax
+ mov byte [bx+0x85df],1
+.focus:
+ mov byte [0x7d7a],1
+.done:
+ RESTORE
+ ret
+
+rename_field_input:
+ les bx,[0x7d7b]
+ cmp byte [es:bx],0
+ je .ready
+ call 0xb060:0x021c
+ pushf
+ SAVE
+ cmp byte [0xd7ca],0x47
+ jne .done
+ mov ax,CACHE_SEG
+ mov es,ax
+ cmp word [es:0],0x5756
+ jne .done
+ cmp word [es:2],0x3035
+ jne .done
+ cmp byte [es:6],1
+ jne .done
+ cmp byte [0x7d79],1
+ jne .done
+ mov ax,ss
+ cmp [0x7d43],ax
+ jne .done
+ mov bx,[ss:bp]
+ sub bx,20
+ cmp [0x7d41],bx
+ jne .done
+
+ cmp word [0x12be],0
+ je .activate
+ mov bx,[0x12c0]
+ cmp bx,8
+ jae .done
+ mov al,[bx+0x12c4]
+ cmp al,0x75
+ je .done
+ cmp al,0x78
+ jb .activate
+ cmp al,0x7a
+ jbe .done
+.activate:
+ push word [0x7d43]
+ push word [0x7d41]
+ call 0xb060:0x08e6
+ add sp,4
+
+ xor bx,bx
+ mov bl,[0x7d73]
+ mov al,[bx+0x7d4a]
+ mov [0x1d67],al
+.done:
+ RESTORE
+ popf
+.ready:
+ mov byte [bp-2],1
+ jmp 0xb060:0x03b7
 rename_footer:
  SAVE
  mov si,rename_keys-$$

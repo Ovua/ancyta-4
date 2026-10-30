@@ -155,6 +155,7 @@ chop_type_choose:
 .valid:
  cmp word [bp+C_MODE],3
  jne .not_manual
+ call manual_select_point
  jmp chop_edit
 .not_manual:
  cmp word [bp+C_MODE],4
@@ -297,11 +298,22 @@ chop_pad:
  call chop_stop
  cmp word [bp+C_VIEW],2
  jne .play
+ cmp word [bp+C_MODE],3
+ jne .fit
+ call manual_select_point
+.fit:
  call edge_fit_view
 .play:
  jmp chop_play
 
 chop_edge_pointer:
+ cmp word [bp+C_MODE],3
+ jne .boundary
+ cmp word [bp+FIELD],2
+ jne .boundary
+ lea bx,[bp+M_POINT]
+ ret
+.boundary:
  mov bx,[bp+C_SELECTED]
  add bx,[bp+C_EDGE]
  mov [bp+C_CUT],bx
@@ -486,15 +498,17 @@ chop_edge_key:
 
 manual_add_cut:
  call edge_commit_pending
- mov word [bp+FIELD],2
- mov word [bp+GROUP],2
- mov word [bp+C_EDGE],1
- jmp chop_split
+ jmp manual_cut_at_point
 chop_edge_back:
  cmp word [bp+C_MODE],3
  je chop_types
  jmp chop_review
 chop_edge_store:
+ cmp word [bp+C_MODE],3
+ jne .boundary
+ cmp word [bp+FIELD],2
+ je manual_point_store
+.boundary:
  call chop_edge_pointer
  push ax
  push dx
@@ -541,6 +555,13 @@ chop_edge_store:
 .store:
  mov [ss:bx],ax
  mov [ss:bx+2],dx
+ cmp word [bp+C_MODE],3
+ jne .follow
+ mov ax,[bp+M_POINT]
+ mov dx,[bp+M_POINT+2]
+ call manual_clamp_point
+.follow:
+ mov word [bp+C_MESSAGE],0
  call edge_follow_boundary
  jmp chop_refresh
 chop_edge_center:
@@ -612,6 +633,7 @@ chop_split:
  rcr ax,1
  add ax,[ss:si]
  adc dx,[ss:si+2]
+chop_insert_cut:
  mov di,[bp+C_PARTS]
  shl di,1
  shl di,1
@@ -631,6 +653,16 @@ chop_split:
  mov [ss:si],ax
  mov [ss:si+2],dx
  inc word [bp+C_PARTS]
+ cmp word [bp+C_MODE],3
+ jne .done
+ inc word [bp+C_SELECTED]
+ mov word [bp+FIELD],2
+ mov word [bp+C_EDGE],1
+ mov word [bp+DIGITS],0
+ mov word [bp+C_MESSAGE],0
+ mov word [bp+ZOOM_MODE],0
+ call edge_fit_view
+.done:
  jmp chop_refresh
 
 chop_join:
@@ -1065,6 +1097,11 @@ chop_controls:
  rep stosw
  call softkeys
 .message:
+ cmp word [bp+C_MODE],3
+ jne .ordinary_message
+ cmp word [bp+C_VIEW],2
+ je .done
+.ordinary_message:
  cmp word [bp+C_CONFIRM],0
  jne .confirm
  cmp word [bp+C_MESSAGE],0
@@ -1105,6 +1142,12 @@ manual_header:
  rep stosw
  xor bx,bx
  mov dx,1
+ cmp word [bp+C_MESSAGE],0
+ je .source
+ mov si,[bp+C_MESSAGE]
+ call text
+ jmp .mode
+.source:
  mov ax,0xa2ae
  mov es,ax
  mov si,[bp+DESC]
