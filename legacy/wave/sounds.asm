@@ -6,10 +6,23 @@
 %define S_ID -384
 
 actions_open:
+ mov word [bp+C_FIELD],0
  call commit_number
  mov word [bp+PAGE],4
  jmp chop_refresh
 actions_key:
+ cmp al,'4'
+ je fx_open
+ cmp al,13
+ je .selected
+ cmp al,'^'
+ je .previous
+ cmp al,'<'
+ je .previous
+ cmp al,'!'
+ je .next
+ cmp al,'>'
+ je .next
  cmp al,0x78
  je sounds_edit
  cmp al,0x79
@@ -24,6 +37,25 @@ actions_key:
 .chop:
  mov word [bp+PAGE],0
  jmp chop_open
+.previous:
+ cmp word [bp+C_FIELD],0
+ je input_wait
+ dec word [bp+C_FIELD]
+ jmp chop_refresh
+.next:
+ cmp word [bp+C_FIELD],3
+ jae input_wait
+ inc word [bp+C_FIELD]
+ jmp chop_refresh
+.selected:
+ mov ax,[bp+C_FIELD]
+ cmp ax,3
+ je fx_open
+ or ax,ax
+ jz sounds_edit
+ cmp ax,1
+ je sounds_open
+ jmp .chop
 actions_draw:
  SAVE
  call clear_frame
@@ -32,17 +64,30 @@ actions_draw:
  mov si,actions_title-$$
  call text
  mov bx,3
- mov dx,16
+ mov dx,14
  mov si,actions_trim-$$
  call text
  mov bx,3
- mov dx,28
+ mov dx,24
  mov si,actions_sounds-$$
  call text
  mov bx,3
- mov dx,40
+ mov dx,34
  mov si,actions_chop-$$
  call text
+ mov bx,3
+ mov dx,44
+ mov si,actions_fx-$$
+ call text
+ mov ax,[bp+C_FIELD]
+ mov cx,10
+ mul cx
+ add ax,12
+ mov dx,ax
+ xor bx,bx
+ mov cx,146
+ mov di,11
+ call outline
  mov si,actions_footer-$$
  call softkeys
  call flush
@@ -982,3 +1027,64 @@ wave_footer: db 'START',0,'END',0,'PLAY/STP',0,'MENU',0
 bpm_pitch_label: db 'PITCH',0
 
 delete_enter_hint: db 'ENTER: SELECT / DESELECT',0
+
+actions_fx: db '4. EFFECTS (ENTER)',0
+
+fx_progress_far:
+ SAVE
+ mov ax,[0xd69f]
+ sub ax,[bp+C_LAST_PROGRESS]
+ cmp ax,4
+ jb .done
+ mov ax,[0xd69f]
+ mov [bp+C_LAST_PROGRESS],ax
+ call clear_frame
+ xor si,si
+.pad:
+ mov ax,si
+ and ax,3
+ mov cx,10
+ mul cx
+ mov bx,ax
+ add bx,100
+ mov ax,si
+ mov cl,2
+ shr ax,cl
+ mov cx,7
+ mul cx
+ add ax,14
+ mov dx,ax
+ mov cx,7
+ mov di,5
+ cmp si,[bp+C_PROGRESS]
+ jne .outline
+ dec bx
+ dec dx
+ add cx,2
+ add di,2
+.outline:
+ call outline
+ inc si
+ cmp si,16
+ jb .pad
+ inc word [bp+C_PROGRESS]
+ and word [bp+C_PROGRESS],15
+ mov bx,90
+ mov dx,46
+ mov si,waiting-$$
+ call text
+ mov bx,180
+ mov dx,55
+ mov cx,60
+ mov di,9
+ call outline
+ mov bx,184
+ mov dx,56
+ mov si,fx_cancel-$$
+ call text
+ call flush
+.done:
+ RESTORE
+ retf
+
+fx_cancel: db 'CANCEL',0

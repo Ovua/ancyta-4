@@ -284,6 +284,8 @@ dispatch_key:
  je editor_stop
  cmp al,0x58
  je editor_stop
+ cmp word [bp+PAGE],6
+ je fx_key
  cmp word [bp+PAGE],5
  je tempo_key
  cmp word [bp+PAGE],3
@@ -1030,6 +1032,14 @@ pad_select_note:
  jmp input_wait
 
 leave_wave:
+ cmp word [bp+PAGE],6
+ jne .ordinary
+ call 0xb99a:16
+ or ax,ax
+ jz .ordinary
+ call redraw
+ jmp input_wait
+.ordinary:
  cmp word [bp+PAGE],1
  jne .modal
  call chop_stop
@@ -2207,6 +2217,8 @@ number:
  ret
 
 redraw:
+ cmp word [bp+PAGE],6
+ je fx_draw
  cmp word [bp+PAGE],5
  je tempo_draw
  cmp word [bp+PAGE],3
@@ -2748,6 +2760,7 @@ invert_rect:
 %include 'bpm.asm'
 %include 'lazy14.asm'
 %include 'tempo14.asm'
+%include 'fx_bridge.asm'
 rom_bank_end:
 times 0xb210-($-$$) db 0xff
 %include 'bpm14.asm'
