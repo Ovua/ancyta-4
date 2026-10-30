@@ -11,6 +11,12 @@ actions_open:
  mov word [bp+PAGE],4
  jmp chop_refresh
 actions_key:
+ cmp al,'1'
+ je sounds_edit
+ cmp al,'2'
+ je sounds_open
+ cmp al,'3'
+ je .chop
  cmp al,'4'
  je fx_open
  cmp al,13
@@ -656,9 +662,9 @@ edge_field:
  jmp chop_refresh
 
 actions_title: db 'EDIT SOUND / ACTIONS',0
-actions_trim: db 'F1  TRIM',0
-actions_sounds: db 'F2  SOUNDS',0
-actions_chop: db 'F3  CHOP',0
+actions_trim: db '1. TRIM',0
+actions_sounds: db '2. SOUNDS',0
+actions_chop: db '3. CHOP',0
 actions_footer: db 'TRIM',0,'SOUNDS',0,'CHOP',0,'BACK',0
 sounds_title: db 'SOUND LIBRARY',0
 sounds_footer: db 'EDIT',0,'DELETE',0,'RENAME',0,'BACK',0
@@ -1028,51 +1034,21 @@ bpm_pitch_label: db 'PITCH',0
 
 delete_enter_hint: db 'ENTER: SELECT / DESELECT',0
 
-actions_fx: db '4. EFFECTS (ENTER)',0
+actions_fx: db '4. EFFECTS',0
 
 fx_progress_far:
  SAVE
+ cmp word [bp+C_LAST_PROGRESS],0xffff
+ je .first
+
+ call waiting_poll
+ jmp .done
+.first:
+ mov word [bp+C_LAST_PROGRESS],0
  mov ax,[0xd69f]
- sub ax,[bp+C_LAST_PROGRESS]
- cmp ax,4
- jb .done
- mov ax,[0xd69f]
- mov [bp+C_LAST_PROGRESS],ax
+ mov [bp+PLAY_TICK],ax
  call clear_frame
- xor si,si
-.pad:
- mov ax,si
- and ax,3
- mov cx,10
- mul cx
- mov bx,ax
- add bx,100
- mov ax,si
- mov cl,2
- shr ax,cl
- mov cx,7
- mul cx
- add ax,14
- mov dx,ax
- mov cx,7
- mov di,5
- cmp si,[bp+C_PROGRESS]
- jne .outline
- dec bx
- dec dx
- add cx,2
- add di,2
-.outline:
- call outline
- inc si
- cmp si,16
- jb .pad
- inc word [bp+C_PROGRESS]
- and word [bp+C_PROGRESS],15
- mov bx,90
- mov dx,46
- mov si,waiting-$$
- call text
+ call waiting_draw
  mov bx,180
  mov dx,55
  mov cx,60
