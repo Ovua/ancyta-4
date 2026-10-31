@@ -1,0 +1,2 @@
+%define LEASE_CRC 0x3055
+%define WAVE_NATIVE_ENTRY 59158

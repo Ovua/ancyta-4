@@ -1610,7 +1610,7 @@ try_wave:
  RESTORE
  ret
 
-scan_wave:
+scan_wave_native:
  SAVE
  call bpm_begin
  cmp word [bp+STATUS],0
@@ -1765,7 +1765,7 @@ scan_wave:
  mov ax,0x3000
 .destination:
  push ax
- call 0xcf92:0x000c
+ call 0xb99a:0x1731
  add sp,14
  mov ax,[bp+CHANNEL]
  cmp ax,[bp+STEREO]
@@ -1862,7 +1862,7 @@ scan_short:
  shl ax,1
 .destination:
  push ax
- call 0xcf92:0x000c
+ call 0xb99a:0x1731
  add sp,14
  call scan_keyboard
  cmp word [bp+SCANKEY],0

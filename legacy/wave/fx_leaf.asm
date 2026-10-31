@@ -28,8 +28,14 @@ fx_alpha_far:
 fx_descriptor_far:
  call chop_warm_descriptor
  retf
+scan_wave:
+ call 0xb99a:0x172e
+ ret
 fx_scan_far:
  call scan_wave
+ retf
+fx_scan_raw_far:
+ call scan_wave_native
  retf
 fx_store_far:
  call cache_store
