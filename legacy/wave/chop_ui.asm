@@ -732,12 +732,16 @@ chop_redraw:
  mov dx,[ss:si+C_BOUND+6]
  mov [bp+END],ax
  mov [bp+END+2],dx
- call draw_frame
  cmp word [bp+C_MODE],3
- jne .restore
+ jne .draw
  cmp word [bp+C_VIEW],2
- jne .restore
- call manual_point_draw
+ jne .draw
+ mov ax,[bp+M_POINT]
+ mov dx,[bp+M_POINT+2]
+ mov [bp+END],ax
+ mov [bp+END+2],dx
+.draw:
+ call draw_frame
 .restore:
  pop word [bp+DIGITS]
  pop word [bp+END+2]

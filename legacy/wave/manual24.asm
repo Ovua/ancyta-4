@@ -104,14 +104,6 @@ manual_preview_end:
  pop cx
  ret
 
-manual_point_draw:
- SAVE
- mov ax,[bp+M_POINT]
- mov dx,[bp+M_POINT+2]
- call marker
- RESTORE
- ret
-manual_cut_label: db 'CUT',0
 manual_move_hint: db 'MOVE CUT FIRST',0
 manual_max_hint: db 'MAX 64 SLICES',0
 manual_end_hint: db 'END: USE ASSIGN',0

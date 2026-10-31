@@ -2454,26 +2454,11 @@ draw_frame:
  mov bx,96
  mov dx,46
  mov si,end_label-$$
- cmp word [bp+PAGE],1
- jne .end_text
- cmp word [bp+C_MODE],3
- jne .end_text
- cmp word [bp+C_VIEW],2
- jne .end_text
- mov si,manual_cut_label-$$
 .end_text:
  call text
  mov bx,120
  mov ax,[bp+END]
  mov dx,[bp+END+2]
- cmp word [bp+PAGE],1
- jne .end_value
- cmp word [bp+C_MODE],3
- jne .end_value
- cmp word [bp+C_VIEW],2
- jne .end_value
- mov ax,[bp+M_POINT]
- mov dx,[bp+M_POINT+2]
 .end_value:
  cmp word [bp+DIGITS],0
  je .end_number

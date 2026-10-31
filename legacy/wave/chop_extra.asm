@@ -497,6 +497,7 @@ chop_edge_key:
  jmp chop_edge_store
 
 manual_add_cut:
+ call chop_stop
  call edge_commit_pending
  jmp manual_cut_at_point
 chop_edge_back:
@@ -655,7 +656,7 @@ chop_insert_cut:
  inc word [bp+C_PARTS]
  cmp word [bp+C_MODE],3
  jne .done
- inc word [bp+C_SELECTED]
+
  mov word [bp+FIELD],2
  mov word [bp+C_EDGE],1
  mov word [bp+DIGITS],0
