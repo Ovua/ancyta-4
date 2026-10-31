@@ -29,7 +29,7 @@ fx_descriptor_far:
  call chop_warm_descriptor
  retf
 scan_wave:
- call 0xb99a:0x172e
+ call scan_wave_native
  ret
 fx_scan_far:
  call scan_wave
