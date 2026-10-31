@@ -59,6 +59,10 @@ bpm_begin:
  mov cx,1000
  xor ax,ax
  rep stosw
+ mov di,0x2c00
+ mov cx,500
+ rep stosw
+ mov word [es:0x2bd2],0
  mov word [es:B_HITS],0
  mov word [es:B_BEST],0
  mov word [es:B_EXACT],0
@@ -103,6 +107,13 @@ bpm_block:
  jae .done
  jcxz .done
 
+ mov ax,[es:si]
+ xor ax,dx
+ jns .no_crossing
+ cmp byte [es:bx+0x2c00],255
+ je .no_crossing
+ inc byte [es:bx+0x2c00]
+.no_crossing:
  mov ax,[es:si]
  sub ax,dx
  jge .difference
@@ -298,6 +309,7 @@ bpm_finish_window:
  jne .done
  mov word [es:B_ACTIVE],0
  mov word [es:B_BEST],0
+ call 0x7400:0x2f00
 .feature:
  mov word [es:B_LAG],0
  mov word [es:B_HITS],0
@@ -341,6 +353,9 @@ bpm_finish_window:
 .positive:
  pop dx
  mov [es:si+0x1000],al
+
+ cmp si,3
+ jb .rise_next
  cmp ax,bx
  jbe .rise_next
  mov bx,ax
@@ -352,6 +367,14 @@ bpm_finish_window:
 .activity_feature:
  call bpm_activity_prepare
 .weight_feature:
+ cmp word [es:B_BEST],0
+ jne .feature_strength
+ mov ax,bx
+ shl ax,1
+ shl ax,1
+ cmp ax,[es:B_MAX]
+ jb .fallback
+.feature_strength:
  cmp bx,3
  jb .fallback
  mov ax,bx
@@ -558,9 +581,9 @@ bpm_finish_window:
 .fallback:
  cmp word [bp+SCANKEY],0
  jne .done
- cmp word [es:B_BEST],0
- jne .done
- mov word [es:B_BEST],1
+ cmp word [es:B_BEST],2
+ jae .done
+ inc word [es:B_BEST]
  jmp .feature
 .done:
  RESTORE
@@ -812,51 +835,7 @@ bpm_refine_long:
  ret
 
 bpm_activity_prepare:
- xor si,si
- xor bx,bx
- xor dx,dx
- xor di,di
-.next:
- xor ax,ax
- mov al,[es:si+0x13e8]
- mov cx,ax
- add ax,dx
- push cx
- mov cx,si
- inc cx
- cmp cx,[es:B_N]
- jae .last
- add al,[es:si+0x13e9]
- adc ah,0
- mov cx,3
- or si,si
- jnz .divide
- mov cx,2
- jmp .divide
-.last:
- mov cx,2
-.divide:
- xor dx,dx
- div cx
- pop dx
- push ax
- sub ax,di
- jge .magnitude
- neg ax
-.magnitude:
- pop di
- or si,si
- jnz .store
- xor ax,ax
-.store:
- mov [es:si+0x1000],al
- cmp ax,bx
- jbe .advance
- mov bx,ax
-.advance:
- inc si
- cmp si,[es:B_N]
- jb .next
+ call 0x7400:0x2f03
  ret
 
 bpm_peak_weight:
@@ -1098,8 +1077,11 @@ bpm_validate:
  je .energy
  mov bx,ax
  mov cx,dx
+ cmp word [es:B_BEST],2
+ je .crossing_confidence
  shl ax,1
  rcl dx,1
+.crossing_confidence:
  shr cx,1
  rcr bx,1
  add ax,bx
