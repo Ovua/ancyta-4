@@ -1,2 +1,2 @@
-%define LEASE_CRC 0x87fa
+%define LEASE_CRC 0x65a4
 %define WAVE_NATIVE_ENTRY 59162
