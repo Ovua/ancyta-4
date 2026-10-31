@@ -228,6 +228,8 @@ loading_cancel: db 'MAIN / F4: CANCEL',0
 
 waiting_draw:
  SAVE
+ mov ax,[0xd69f]
+ mov [bp+PLAY_TICK],ax
  xor si,si
 .pad:
  mov ax,si
@@ -251,8 +253,8 @@ waiting_draw:
  mov cx,3
  mov di,3
  push bx
- mov ax,[0xd69f]
- mov cl,4
+ mov ax,[bp+PLAY_TICK]
+ mov cl,6
  shr ax,cl
  and ax,15
  pop bx
@@ -291,26 +293,20 @@ waiting_poll:
  jnz .done
  mov ax,[0xd69f]
  sub ax,[bp+PLAY_TICK]
- cmp ax,16
+ cmp ax,64
  jb .done
+ mov ax,[bp+PLAY_TICK]
+ call .pad
  mov ax,[0xd69f]
  mov [bp+PLAY_TICK],ax
+ call .pad
+.done:
+ RESTORE
+ ret
+.pad:
 
- mov dx,13
-.clear_row:
- mov bx,107
-.clear_col:
- call clear_pixel
- inc bx
- cmp bx,133
- jb .clear_col
- inc dx
- cmp dx,36
- jb .clear_row
- call waiting_draw
-
- mov si,403
- mov di,23
+ call 0xb99a:0x001f
+ mov di,3
 .row:
  mov ax,si
  mov ah,10
@@ -319,23 +315,14 @@ waiting_poll:
  mov al,ah
  mov ah,11
  call lcd
- mov cx,4
  mov bx,si
-.byte:
- push si
- mov si,bx
- add si,bp
- mov al,[ss:si+FRAME]
- pop si
+ add bx,bp
+ mov al,[ss:bx+FRAME]
  mov ah,12
  call lcd
- inc bx
- loop .byte
  add si,30
  dec di
  jnz .row
-.done:
- RESTORE
  ret
 
 wave_deferred_draw:

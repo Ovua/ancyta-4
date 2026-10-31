@@ -78,3 +78,6 @@
 %define FMODE -612
 %define FCHBUF 0x1800
 %define FCHSPAN 0x800
+
+%define FPROBES -610
+%define FWRITECOUNT -608
