@@ -574,9 +574,19 @@ bpm_finish_window:
  jb .fallback
  cmp ax,240
  ja .fallback
+ call 0x7400:0x2f09
  mov dx,CACHE_SEG
  mov es,dx
  mov [es:11],al
+
+ cmp ax,125
+ jb .done
+ cmp ax,200
+ ja .done
+ mov ax,0xa2ae
+ mov es,ax
+ cmp word [es:B_BEST],1
+ je .fallback
  jmp .done
 .fallback:
  cmp word [bp+SCANKEY],0
@@ -1068,61 +1078,7 @@ bpm_octave_select:
  ret
 
 bpm_validate:
- push bx
- push cx
- push dx
- mov ax,[es:W_NORM]
- mov dx,[es:W_NORM+2]
- cmp word [es:B_BEST],0
- je .energy
- mov bx,ax
- mov cx,dx
- cmp word [es:B_BEST],2
- je .crossing_confidence
- shl ax,1
- rcl dx,1
-.crossing_confidence:
- shr cx,1
- rcr bx,1
- add ax,bx
- adc dx,cx
-.energy:
- cmp [es:W_BEST_PRIMARY+2],dx
- jb .bad
- ja .baseline
- cmp [es:W_BEST_PRIMARY],ax
- jb .bad
-.baseline:
- mov ax,[es:W_BEST_PRIMARY]
- mov dx,[es:W_BEST_PRIMARY+2]
- mov bx,dx
- mov cx,50
- mul cx
- push ax
- mov ax,bx
- mul cx
- mov bx,ax
- pop ax
-
- push ax
- mov ax,[es:W_BEST_PRIMARY]
- mul cx
- add dx,bx
- pop ax
- cmp dx,[es:B_SUM+2]
- jb .bad
- ja .good
- cmp ax,[es:B_SUM]
- jb .bad
-.good:
- mov ax,1
- jmp .done
-.bad:
- xor ax,ax
-.done:
- pop dx
- pop cx
- pop bx
+ call 0x7400:0x2f06
  ret
 
 bpm_side_pointer:

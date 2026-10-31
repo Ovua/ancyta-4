@@ -81,3 +81,5 @@
 
 %define FPROBES -610
 %define FWRITECOUNT -608
+
+%define FQUALITY -606
