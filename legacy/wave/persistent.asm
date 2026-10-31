@@ -4,7 +4,8 @@ cache_boot:
  SAVE
 
  sub word [0x8e2a],0x8020
- mov ax,0x77fe
+ sub word [0x8e2c],0x0400
+ mov ax,0x73fe
  mov es,ax
  mov word [es:0],0
  call cache_clear

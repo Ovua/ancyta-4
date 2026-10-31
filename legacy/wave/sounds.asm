@@ -870,7 +870,7 @@ rename_input:
  retf
 rename_clipboard:
  SAVE
- mov ax,0x77fe
+ mov ax,0x73fe
  mov es,ax
  mov si,bp
  sub si,20
