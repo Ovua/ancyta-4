@@ -242,6 +242,7 @@ chop_edit:
  call edge_fit_view
  jmp chop_refresh
 chop_assign:
+ mov word [bp+C_ASSIGN_ONE],0
  cmp word [bp+C_REDETECT],0
  jne chop_refresh
  cmp word [bp+C_VIEW],4
@@ -1121,7 +1122,7 @@ chop_controls:
  mov dx,46
  mov si,chop_confirm_text-$$
  call text
- mov ax,[bp+C_PARTS]
+ call 0x7400:0x2b09
  call chop_small_number
  mov si,confirm_pads-$$
  call text

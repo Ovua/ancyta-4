@@ -59,3 +59,5 @@
 %define C_GAP -132
 %define C_LIMIT -134
 %define C_MINFRAMES -138
+
+%define C_ASSIGN_ONE -142

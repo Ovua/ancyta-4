@@ -1,4 +1,5 @@
 chop_open:
+ mov word [bp+C_ASSIGN_ONE],0
  call commit_number
  mov word [bp+PAGE],1
  mov word [bp+C_VIEW],1
@@ -48,6 +49,14 @@ chop_open:
  jmp chop_refresh
 
 chop_key:
+ cmp word [bp+C_MODE],3
+ jne chop_key_original
+ cmp word [bp+C_VIEW],3
+ jne chop_key_original
+ cmp word [bp+C_CONFIRM],0
+ jne chop_key_original
+ jmp 0x7400:0x2b03
+chop_key_original:
  cmp al,0x80
  jb .ordinary
  cmp al,0xbf
@@ -149,9 +158,14 @@ chop_key:
  call redraw
  cmp word [bp+LCDERR],0
  jne chop_main
- call chop_create
+ call 0x7400:0x2b00
  or ax,ax
  jnz chop_refresh
+ cmp word [bp+C_ASSIGN_ONE],0
+ je .all_created
+ call view_changed
+ jmp chop_edit
+.all_created:
 
  xor ax,ax
  mov al,[bp+C_IDS]
@@ -711,6 +725,15 @@ rebuild_native_list:
  ret
 
 chop_redraw:
+ cmp word [bp+C_MODE],3
+ jne .ordinary
+ cmp word [bp+C_VIEW],3
+ jne .ordinary
+ cmp word [bp+C_CONFIRM],0
+ jne .ordinary
+ call 0x7400:0x2b06
+ ret
+.ordinary:
  cmp word [bp+C_VIEW],1
  je chop_type_draw
  SAVE

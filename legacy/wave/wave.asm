@@ -2788,6 +2788,7 @@ invert_rect:
 %include 'lazy14.asm'
 %include 'tempo14.asm'
 %include 'fx_bridge.asm'
+%include 'manual41.asm'
 rom_bank_end:
 times 0xb210-($-$$) db 0xff
 %include 'bpm14.asm'
