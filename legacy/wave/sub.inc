@@ -19,3 +19,5 @@
 %define SSAMPLELEVEL -604
 %define SSGAIN FSTEP
 %define SCLIP -602
+%define SCUT FHPREV
+%define SWIDTH FHFLOOR
