@@ -1,4 +1,4 @@
 %define LEASE_MAGIC_LO 0x3457
-%define LEASE_MAGIC_HI 0x4b31
-%define LEASE_CRC 0x22ec
+%define LEASE_MAGIC_HI 0x4b32
+%define LEASE_CRC 0x4f30
 %define WAVE_NATIVE_ENTRY 59107
