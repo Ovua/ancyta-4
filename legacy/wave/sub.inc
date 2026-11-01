@@ -18,3 +18,4 @@
 
 %define SSAMPLELEVEL -604
 %define SSGAIN FSTEP
+%define SCLIP -602
