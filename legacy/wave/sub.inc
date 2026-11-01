@@ -15,3 +15,6 @@
 %define SAMP FWEIGHT
 %define SGEN FSCANCOUNT
 %define SGAIN FSTRIDE
+
+%define SSAMPLELEVEL -604
+%define SSGAIN FSTEP
