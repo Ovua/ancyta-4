@@ -392,6 +392,7 @@ bpm_finish_window:
 .threshold:
  mov [es:B_THR],ax
  call bpm_peak_weight
+ call 0x7400:0x31e0
  mov word [es:B_SUM],0
  mov word [es:B_SUM+2],0
  cmp word [es:B_HITS],4
@@ -413,76 +414,7 @@ bpm_finish_window:
  mov ax,[es:B_TEST]
  mul word [es:W_LAYER]
  mov [es:W_PERIOD],ax
- mov si,ax
- xor bx,bx
- mov word [es:W_SCORE],0
- mov word [es:W_SCORE+2],0
- cmp si,[es:B_N]
- jae .layer_done
-.correlate:
- mov ch,[es:si+0x1000]
- or ch,ch
- jz .advance
- xor dx,dx
- mov cl,[es:bx+0x1000]
- or bx,bx
- jz .plus_one
- mov al,[es:bx+0x0fff]
- cmp al,cl
- jbe .plus_one
- mov cl,al
- mov dx,1
-.plus_one:
- mov al,[es:bx+0x1001]
- cmp al,cl
- jbe .multiply
- mov cl,al
- mov dx,-1
-.multiply:
-
- cmp word [es:W_LAYER],1
- je .product
- cmp bx,2
- jb .plus_two
- mov al,[es:bx+0x0ffe]
- cmp al,cl
- jbe .plus_two
- mov cl,al
-.plus_two:
- mov al,[es:bx+0x1002]
- cmp al,cl
- jbe .third
- mov cl,al
-.third:
- cmp word [es:W_LAYER],3
- jne .product
- cmp bx,3
- jb .plus_three
- mov al,[es:bx+0x0ffd]
- cmp al,cl
- jbe .plus_three
- mov cl,al
-.plus_three:
- mov al,[es:bx+0x1003]
- cmp al,cl
- jbe .product
- mov cl,al
-.product:
- or cl,cl
- jz .advance
- mov al,ch
- mul cl
- add [es:W_SCORE],ax
- adc word [es:W_SCORE+2],0
- cmp word [es:W_LAYER],1
- jne .advance
- inc word [es:W_MATCH]
- add [es:W_OFFSET],dx
-.advance:
- inc si
- inc bx
- cmp si,[es:B_N]
- jb .correlate
+ call 0x7400:0x31e3
 .layer_done:
  mov ax,[es:W_SCORE]
  mov dx,[es:W_SCORE+2]

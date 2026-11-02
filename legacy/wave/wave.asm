@@ -3,6 +3,7 @@ cpu 8086
 org 0
 
 %include 'chop.inc'
+%include 'wave51_state.inc'
 
 %define EXITKEY -16
 %define SELECT -18
@@ -130,7 +131,7 @@ entry:
  push dx
  push si
  push di
- sub sp,3186
+ sub sp,3218
  cld
  mov ax,ss
  mov es,ax
@@ -1611,6 +1612,8 @@ try_wave:
  ret
 
 scan_wave_native:
+ jmp wave_scan51
+scan_wave_raw51:
  SAVE
  call bpm_begin
  cmp word [bp+STATUS],0
@@ -1690,17 +1693,138 @@ scan_wave_native:
  mov cx,[bp+BLOCK]
  mov bx,[bp+MINIMUM]
  mov di,[bp+MAXIMUM]
-.samples:
+ mov dx,cx
+ and dx,7
+ shr cx,1
+ shr cx,1
+ shr cx,1
+ jcxz .tail51
+.unroll51:
  lodsw
  cmp ax,bx
- jge .maximum
- mov bx,ax
-.maximum:
+ jl .low0_51
+.resume0_51:
  cmp ax,di
- jle .next_sample
+ jg .high0_51
+.next0_51:
+ lodsw
+ cmp ax,bx
+ jl .low1_51
+.resume1_51:
+ cmp ax,di
+ jg .high1_51
+.next1_51:
+ lodsw
+ cmp ax,bx
+ jl .low2_51
+.resume2_51:
+ cmp ax,di
+ jg .high2_51
+.next2_51:
+ lodsw
+ cmp ax,bx
+ jl .low3_51
+.resume3_51:
+ cmp ax,di
+ jg .high3_51
+.next3_51:
+ lodsw
+ cmp ax,bx
+ jl .low4_51
+.resume4_51:
+ cmp ax,di
+ jg .high4_51
+.next4_51:
+ lodsw
+ cmp ax,bx
+ jl .low5_51
+.resume5_51:
+ cmp ax,di
+ jg .high5_51
+.next5_51:
+ lodsw
+ cmp ax,bx
+ jl .low6_51
+.resume6_51:
+ cmp ax,di
+ jg .high6_51
+.next6_51:
+ lodsw
+ cmp ax,bx
+ jl .low7_51
+.resume7_51:
+ cmp ax,di
+ jg .high7_51
+.next7_51:
+ loop .unroll51
+.tail51:
+ mov cx,dx
+ jcxz .samples_done51
+.tail_sample51:
+ lodsw
+ cmp ax,bx
+ jl .lowtail_51
+.resumetail_51:
+ cmp ax,di
+ jg .hightail_51
+.nexttail_51:
+ loop .tail_sample51
+ jmp .samples_done51
+.low0_51:
+ mov bx,ax
+ jmp .resume0_51
+.high0_51:
  mov di,ax
-.next_sample:
- loop .samples
+ jmp .next0_51
+.low1_51:
+ mov bx,ax
+ jmp .resume1_51
+.high1_51:
+ mov di,ax
+ jmp .next1_51
+.low2_51:
+ mov bx,ax
+ jmp .resume2_51
+.high2_51:
+ mov di,ax
+ jmp .next2_51
+.low3_51:
+ mov bx,ax
+ jmp .resume3_51
+.high3_51:
+ mov di,ax
+ jmp .next3_51
+.low4_51:
+ mov bx,ax
+ jmp .resume4_51
+.high4_51:
+ mov di,ax
+ jmp .next4_51
+.low5_51:
+ mov bx,ax
+ jmp .resume5_51
+.high5_51:
+ mov di,ax
+ jmp .next5_51
+.low6_51:
+ mov bx,ax
+ jmp .resume6_51
+.high6_51:
+ mov di,ax
+ jmp .next6_51
+.low7_51:
+ mov bx,ax
+ jmp .resume7_51
+.high7_51:
+ mov di,ax
+ jmp .next7_51
+.lowtail_51:
+ mov bx,ax
+ jmp .resumetail_51
+.hightail_51:
+ mov di,ax
+ jmp .nexttail_51
+.samples_done51:
  mov [bp+MINIMUM],bx
  mov [bp+MAXIMUM],di
  pop ds
@@ -1765,7 +1889,7 @@ scan_wave_native:
  mov ax,0x3000
 .destination:
  push ax
- call 0xcf92:0x000c
+ call 0xf800:0x2ff0
  add sp,14
  mov ax,[bp+CHANNEL]
  cmp ax,[bp+STEREO]
@@ -1791,6 +1915,23 @@ scan_wave_native:
  jb .column
 .done:
  RESTORE
+ ret
+
+wave_scan51_ready:
+ mov [bp+W_SEG51],ax
+ xor ax,ax
+ mov [bp+W_VALID51],ax
+ mov [bp+W_VALID51+2],ax
+wave_scan51_scan:
+ call scan_wave_raw51
+ cmp byte [bp+W_ACTIVE51],1
+ jne .restore
+ call 0xb99a:0x172b
+ mov byte [bp+W_ACTIVE51],0
+.restore:
+ pop word [bp-558]
+ pop word [bp-600]
+ pop ax
  ret
 
 sample_to_y:
@@ -2150,43 +2291,7 @@ clear_pixel:
  ret
 
 character:
- SAVE
- cmp al,32
- jb .done
- cmp al,126
- ja .done
- cmp bx,236
- jae .done
- cmp dx,58
- jae .done
- xor ah,ah
- sub ax,32
- mov cx,7
- push dx
- mul cx
- pop dx
- mov si,ax
- add si,font-$$
- mov di,7
-.row:
- mov al,[cs:si]
- inc si
- mov cx,5
- push bx
-.bit:
- test al,16
- jz .next
- call pixel
-.next:
- shl al,1
- inc bx
- loop .bit
- pop bx
- inc dx
- dec di
- jnz .row
-.done:
- RESTORE
+ call 0xf800:0x7f44
  ret
 
 text:
@@ -2709,18 +2814,7 @@ connect_curve:
  ret
 
 vertical_segment:
- push ax
- push dx
- cmp dx,ax
- jbe .draw
- xchg ax,dx
-.draw:
- call pixel
- inc dx
- cmp dx,ax
- jbe .draw
- pop dx
- pop ax
+ call 0xf800:0x2f6a
  ret
 
 invert:
@@ -2802,6 +2896,26 @@ times 0xb210-($-$$) db 0xff
 %include 'chop_extra.asm'
 %include 'manual24.asm'
 %include 'integration.asm'
+wave_scan51:
+ push ax
+ mov word [bp+W_ACTIVE51],0
+ push word [bp-600]
+ push word [bp-558]
+ cmp word [bp+VIEW_LENGTH+2],0
+ jne .borrow
+ cmp word [bp+VIEW_LENGTH],32768
+ jb wave_scan51_scan
+.borrow:
+ call 0xb99a:0x1728
+ or ax,ax
+ jnz wave_scan51_scan
+ mov byte [bp+W_ACTIVE51],1
+ mov ax,0x4000
+ cmp word [bp-558],1
+ je wave_scan51_ready
+ mov ax,0x5200
+ jmp wave_scan51_ready
+
 %include 'fx_leaf.asm'
 %include 'sounds.asm'
 
