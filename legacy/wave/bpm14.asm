@@ -115,11 +115,6 @@ bpm_store:
 .next:
  add di,CACHE_BYTES
  loop .entry
- cmp word [bp+BPM_MANUAL],0
- jne .restore
- call zoom_reset
- mov word [bp+PENDING],1
- mov word [bp+APPROX],1
 .restore:
  RESTORE
 .done:

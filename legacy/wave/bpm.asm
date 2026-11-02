@@ -14,6 +14,8 @@ bpm_begin:
  mov ax,0xa2ae
  mov es,ax
  mov word [es:B_ACTIVE],0
+ cmp word [bp+BPM_REQUEST],1
+ jne .done
  cmp word [bp+BPM_MANUAL],0
  jne .done
  cmp word [bp+ZOOM],0
@@ -1094,5 +1096,5 @@ bpm_draw:
 bpm_exact: db ':',0
 bpm_label: db 'BPM',0
 bpm_estimate: db '~',0
-bpm_unknown: db ':---',0
+bpm_unknown: db ':TAP',0
 bpm_end:

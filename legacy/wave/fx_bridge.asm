@@ -58,7 +58,7 @@ fx_rename_far:
  xor ax,ax
  int 0x43
  push word [0xe40a]
- call 0xb99a:0x2d4d
+ call 0xb99a:0x25c4
  add sp,2
  push ax
  mov byte [0xd7ca],6

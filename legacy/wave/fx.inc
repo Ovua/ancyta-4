@@ -83,3 +83,5 @@
 %define FWRITECOUNT -608
 
 %define FQUALITY -606
+
+%define FLIMIT -554

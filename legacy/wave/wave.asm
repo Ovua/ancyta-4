@@ -33,6 +33,7 @@ org 0
 %define SCANKEY -80
 %define MINY -82
 %define MAXY -84
+%define BPM_REQUEST -86
 %define BPM_MANUAL -88
 %define NUMBER -96
 %define DRAFT -104
@@ -311,6 +312,8 @@ dispatch_key:
  je input_wait
  cmp ax,'H'
  je zoom_toggle
+ cmp ax,'T'
+ je bpm_request
  cmp ax,'P'
  je input_wait
  cmp ax,'N'
@@ -1585,13 +1588,17 @@ try_wave:
  jne .restore_play
  cmp word [bp+COLUMN],PLOT_COLS
  jne .restore_play
+ cmp word [bp+BPM_REQUEST],1
+ jne .no_bpm_finish
  call bpm_finish
+.no_bpm_finish:
  cmp word [bp+SCANKEY],0
  jne .restore_play
  call cache_store
  mov word [bp+PENDING],0
  mov word [bp+APPROX],0
 .restore_play:
+ mov word [bp+BPM_REQUEST],0
 
  call 0xd1f7:0x00e3
  dec byte [0x9757]
@@ -1678,7 +1685,7 @@ scan_wave_raw51:
  mov [bp+BLOCK],ax
  mov word [bp+CHANNEL],0
 .samples_channel:
- cmp word [bp+ZOOM],0
+ cmp word [bp+BPM_REQUEST],1
  jne .without_bpm
  call bpm_block
 .without_bpm:
@@ -2883,6 +2890,7 @@ invert_rect:
 %include 'tempo14.asm'
 %include 'fx_bridge.asm'
 %include 'manual41.asm'
+%include 'tempo_request53.asm'
 rom_bank_end:
 times 0xb210-($-$$) db 0xff
 %include 'bpm14.asm'
