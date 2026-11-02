@@ -1,0 +1,25 @@
+%include 'sat.inc'
+%define YRATE TDRIVE
+%define YDEPTH TSTYLE
+%define YMIX TTONE
+%define YOUT TMIX
+%define YSOURCE -604
+%define YSEG 0x5100
+%define YINDEX 0x800
+%define YTICK 0x802
+%define YPHASE 0x804
+%define YSLOW 0x808
+%define YINC 0x80c
+%define YSINC 0x810
+%define YAMP 0x814
+%define YSAMP 0x816
+%define YCURRENT 0x820
+%define YNEXT 0x830
+%define YSTEP 0x840
+%define YMIXGAIN 0x850
+%define YOUTGAIN 0x852
+%define YLEFT 0x854
+%define YRIGHT 0x856
+%define YTAPS 0x858
+%define YBASE 352
+%define YTAIL 672
