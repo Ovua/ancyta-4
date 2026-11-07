@@ -1,4 +1,4 @@
-[map symbols recarm_ns.map]
+[map symbols recarm_ns8.map]
 
         bits 16
         cpu 186
@@ -65,7 +65,7 @@ v_valloc:   jmp near h_valloc
 v_release:  jmp near h_release
 v_es:       jmp near stub
 v_inloop:   jmp near h_inloop
-version:    db 'RNK-RECARM-NS7',0
+version:    db 'RNK-RECARM-NS8',0
 stub:       retf
 
 h_field_reg:
@@ -729,9 +729,9 @@ ns_finish:
         LVES
         mov ax,[es:LV_N]
         mov dx,[es:LV_N+2]
+        sub ax,1
+        sbb dx,0
         les bx,[0xF83C]
-        mov [es:bx+0x1C],ax
-        mov [es:bx+0x1E],dx
         mov [es:bx+0x18],ax
         mov [es:bx+0x1A],dx
         FCALL 0xD0C0,0x086F
