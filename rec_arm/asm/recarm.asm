@@ -1,4 +1,4 @@
-[map symbols recarm_ns13.map]
+[map symbols recarm_ns14.map]
 
         bits 16
         cpu 186
@@ -27,6 +27,11 @@ LV_SCAN  equ 0x32
 LV_PIDX  equ 0x34
 LV_PTICK equ 0x36
 LV_OLDS  equ 0x38
+LV_F2    equ 0x39
+LV_PKT   equ 0x3A
+LV_NCNT  equ LV_SCAN
+
+F2_NOTE  equ 0x01
 WARM     equ 100
 LATE     equ 8
 
@@ -72,7 +77,7 @@ v_valloc:   jmp near h_valloc
 v_release:  jmp near h_release
 v_es:       jmp near stub
 v_inloop:   jmp near h_inloop
-version:    db 'RNK-RECARM-NS13',0
+version:    db 'RNK-RECARM-NS14',0
 stub:       retf
 
 h_field_reg:
@@ -257,7 +262,14 @@ engine:
         mov ds,ax
         mov ax,LVSEG
         mov es,ax
-        mov al,[es:LV_STATE]
+        test byte [es:LV_F2],F2_NOTE
+        jz .nn
+        inc word [es:LV_NCNT]
+        mov ax,[es:LV_NCNT]
+        cmp ax,[es:LV_PASS]
+        jb .nn
+        call note_release
+.nn:    mov al,[es:LV_STATE]
         cmp al,ST_WAIT
         je .wait
         cmp al,ST_OPEN
@@ -317,21 +329,15 @@ engine:
         jmp short .r
 .trig:
 
-        mov ax,[0x8A01]
-        test ax,ax
-        jz .tnow
-        dec ax
-        call write_note
-        mov word [0x8A01],1
-        mov ax,[es:LV_PIDX]
-        mov bx,[es:LV_PTICK]
-        jmp short .tset
-.tnow:  call write_note
-        mov ax,di
-        mov bx,dx
-.tset:  mov [es:LV_LPOS],ax
-        mov [es:LV_LTICK],bx
         mov [es:LV_PASS],cx
+        mov word [es:LV_NCNT],0
+        mov al,0x90
+        call send_note
+        or byte [es:LV_F2],F2_NOTE
+        mov ax,[es:LV_PIDX]
+        mov [es:LV_LPOS],ax
+        mov ax,[es:LV_PTICK]
+        mov [es:LV_LTICK],ax
         and byte [es:LV_FLAGS],~F_SCAN & 0xFF
         or byte [es:LV_FLAGS],F_LATCH
 .post:  mov byte [0xD6AB],0x50
@@ -382,29 +388,11 @@ thr_scan:
         pop bx
         ret
 
-write_note:
-        push bx
-        push cx
-        push dx
-        push si
-        test ax,ax
-        jz .ev
-        push ax
-        mov al,0x88
-        FCALL 0xD8DF,0x0008
-        pop ax
-        shl ax,1
-        shr al,1
-        FCALL 0xD8DF,0x0008
-        mov al,ah
-        FCALL 0xD8DF,0x0008
-.ev:    mov al,0x98
-        FCALL 0xD8DF,0x0008
+send_note:
+        pusha
+        mov [es:LV_PKT],al
         mov al,[0x8C88]
-        cbw
-        mov si,ax
-        or byte [si+0x92AE],2
-        FCALL 0xD8DF,0x0008
+        mov [es:LV_PKT+1],al
         push es
         mov al,[es:LV_PAD]
         xor ah,ah
@@ -412,30 +400,30 @@ write_note:
         FCALL 0xD9F2,0x000C
         add sp,2
         pop es
-        FCALL 0xD8DF,0x0008
-        mov al,0x7F
-        FCALL 0xD8DF,0x0008
-        mov al,0x40
-        FCALL 0xD8DF,0x0008
-        mov dx,cx
-        cmp dx,0x3FFF
-        jbe .d1
-        mov dx,0x3FFF
-.d1:    test dx,dx
-        jnz .d2
-        inc dx
-.d2:    mov al,dl
-        and al,0x7F
-        FCALL 0xD8DF,0x0008
-        shl dx,1
-        mov al,dh
-        and al,0x7F
-        FCALL 0xD8DF,0x0008
-        mov byte [0x98E2],1
-        pop si
-        pop dx
-        pop cx
-        pop bx
+        mov [es:LV_PKT+2],al
+        mov word [es:LV_PKT+3],0x407F
+        cmp byte [es:LV_PKT],0x90
+        je .s
+        mov word [es:LV_PKT+3],0x0040
+.s:     push byte 0
+        push es
+        push word LV_PKT
+        FCALL 0xDD46,0x000B
+        add sp,6
+        LVES
+        popa
+        ret
+
+note_release:
+        pushf
+        cli
+        test byte [es:LV_F2],F2_NOTE
+        jz .no
+        and byte [es:LV_F2],~F2_NOTE & 0xFF
+        popf
+        mov al,0x80
+        jmp send_note
+.no:    popf
         ret
 
 rec_mode:
@@ -585,6 +573,7 @@ ns_arm:
         mov al,E_LOOP
         jmp .err0
 .lp:    and byte [es:LV_FLAGS],~(F_SCAN|F_LATCH|F_MUTED) & 0xFF
+        mov byte [es:LV_F2],0
         mov byte [es:LV_STATE],ST_BUSY
         call build_texts
         push byte 0x13
@@ -972,6 +961,7 @@ ns_finish:
         mov byte [es:LV_FVAL],0
         mov byte [es:LV_STATE],ST_OFF
         call restore_user
+        call note_release
         call punch_out
         jmp post_dirty
 
@@ -989,6 +979,7 @@ ns_cancel:
         mov byte [0x5640],0
         inc byte [0x9757]
         call dsp_quiet
+        call note_release
         call ns_exit
         call seq_resume
         call unmute_pad
