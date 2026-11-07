@@ -1,4 +1,4 @@
-[map symbols recarm_ns8.map]
+[map symbols recarm_ns9.map]
 
         bits 16
         cpu 186
@@ -23,6 +23,10 @@ LV_PASS  equ 0x28
 LV_N     equ 0x2A
 LV_SA    equ 0x2E
 LV_S9    equ 0x30
+LV_LEDK  equ 0x32
+LV_LEDN  equ 0x34
+LEDT     equ 4
+LEDAFTER equ 125
 WARM     equ 100
 LATE     equ 8
 
@@ -65,7 +69,7 @@ v_valloc:   jmp near h_valloc
 v_release:  jmp near h_release
 v_es:       jmp near stub
 v_inloop:   jmp near h_inloop
-version:    db 'RNK-RECARM-NS8',0
+version:    db 'RNK-RECARM-NS9',0
 stub:       retf
 
 h_field_reg:
@@ -566,6 +570,7 @@ build_name:
         ret
 
 ns_poll:
+        call led_guard
         mov al,[es:LV_STATE]
         cmp al,ST_OPEN
         je .go
@@ -752,6 +757,7 @@ ns_finish:
         mov byte [es:LV_STATE],ST_OFF
         call restore_user
         call punch_out
+        call led_after
         jmp post_dirty
 
 ns_cancel:
@@ -772,6 +778,7 @@ ns_cancel:
         mov byte [es:LV_STATE],ST_OFF
         mov byte [es:LV_FVAL],0
         call restore_user
+        call led_after
         jmp post_dirty
 
 ns_exit:
@@ -924,6 +931,43 @@ build_texts:
         pop cx
         pop di
         pop si
+        ret
+
+led_guard:
+        mov al,[es:LV_STATE]
+        cmp al,ST_OPEN
+        je .on
+        cmp al,ST_WAIT
+        je .on
+        cmp al,ST_REC
+        je .on
+        cmp al,ST_OFF
+        jne .r
+        cmp byte [es:LV_LEDN],0
+        je .r
+.on:    mov ax,[0xD69F]
+        mov dx,ax
+        sub ax,[es:LV_LEDK]
+        cmp ax,LEDT
+        jb .r
+        mov [es:LV_LEDK],dx
+        cmp byte [es:LV_STATE],ST_OFF
+        jne led_sync
+        dec byte [es:LV_LEDN]
+        jmp short led_sync
+.r:     ret
+
+led_after:
+        mov byte [es:LV_LEDN],LEDAFTER
+        mov ax,[0xD69F]
+        mov [es:LV_LEDK],ax
+led_sync:
+        mov ah,[0xA7B6]
+        mov al,3
+        int 0x46
+        mov ah,[0xA7B7]
+        mov al,4
+        int 0x46
         ret
 
 post_dirty:
