@@ -1,4 +1,4 @@
-[map symbols recarm_ns10.map]
+[map symbols recarm_ns11.map]
 
         bits 16
         cpu 186
@@ -37,7 +37,6 @@ F_DIRTY  equ 0x04
 F_TAKEOK equ 0x08
 F_LATCH  equ 0x10
 F_SAVED  equ 0x20
-F_SEM    equ 0x40
 F_INMAIN equ 0x80
 
 E_NOPAD  equ 1
@@ -66,7 +65,7 @@ v_valloc:   jmp near h_valloc
 v_release:  jmp near h_release
 v_es:       jmp near stub
 v_inloop:   jmp near h_inloop
-version:    db 'RNK-RECARM-NS10',0
+version:    db 'RNK-RECARM-NS11',0
 stub:       retf
 
 h_field_reg:
@@ -439,6 +438,7 @@ ns_arm:
         mov al,[0x85A5]
         mov [0x563E],al
         inc byte [0x9757]
+        call dsp_quiet
         FCALL 0xCFC6,0x0D93
         mov ax,0x0700
         call gotoxy
@@ -582,13 +582,17 @@ ns_poll:
 
         cmp byte [es:LV_STATE],ST_REC
         jne .nocall
+        cmp byte [0x5640],2
+        jne .nocall
+        mov ax,[0x85AA]
+        mov dx,10
+        imul dx
+        cmp ax,[0xD69F]
+        ja .nocall
         mov al,[0xD6A8]
         push ax
         mov byte [0xD6A8],1
-
-        call dsp_lock
         FCALL 0xC6C2,0x1362
-        call dsp_unlock
         pop ax
         mov [0xD6A8],al
 .nocall:
@@ -668,6 +672,14 @@ ns_take:
         shl ax,1
 .st:    cmp cx,ax
         ja .long
+        inc byte [0x9757]
+        call dsp_quiet
+        test al,al
+        jnz .busy
+        mov ax,[0xD69F]
+        sub ax,[es:LV_LTICK]
+        cmp ax,LATE
+        ja .busy
         mov al,[0x85A9]
         mov [es:LV_S9],al
         mov ax,[0x85AA]
@@ -675,15 +687,18 @@ ns_take:
         or byte [es:LV_FLAGS],F_SAVED
         mov byte [0x85A9],0
         mov [0x85AA],cx
-        inc byte [0x9757]
-        call dsp_lock
-        FCALL 0xD90C,0x01AD
-        push dx
-        push ax
-        call dsp_unlock
+
+        pushf
+        cli
         call dma_pos
         mov [0x5641],ax
         push ax
+        FCALL 0xD90C,0x01AD
+        pop cx
+        popf
+        push dx
+        push ax
+        push cx
         push word [es:LV_LPOS]
         FCALL 0xC6C2,0x0D24
         add sp,8
@@ -693,6 +708,8 @@ ns_take:
         call restore_keys
         jmp post_dirty
 .skip:  ret
+.busy:  dec byte [0x9757]
+        ret
 .long:  mov byte [es:LV_ERR],E_LONG
         jmp ns_cancel
 
@@ -731,6 +748,7 @@ ns_finish:
         FCALL 0xB060,0x0AD9
         add sp,2
         inc byte [0x9757]
+        call dsp_quiet
         mov byte [0xD0AC],0
         FCALL 0xD90C,0x016C
         mov byte [0xF844],0xFF
@@ -777,6 +795,7 @@ ns_cancel:
         and byte [es:LV_FLAGS],~F_LATCH & 0xFF
         mov byte [0x5640],0
         inc byte [0x9757]
+        call dsp_quiet
         call ns_exit
         dec byte [0x9757]
         mov byte [es:LV_STATE],ST_OFF
@@ -936,31 +955,42 @@ build_texts:
         pop si
         ret
 
-dsp_lock:
-        LVES
-        and byte [es:LV_FLAGS],~F_SEM & 0xFF
-        FCALL 0xFB00,0x0552
-        push ds
-        push word 0xA850
-        pop ds
-        cmp al,[0x0008]
-        pop ds
-        je .r
-        FCALL 0xD1F7,0x0126
-        LVES
-        test ax,ax
-        jnz .r
-        or byte [es:LV_FLAGS],F_SEM
-.r:     ret
+dsp_quiet:
+        pushf
+        sti
+        push dx
+        mov dx,[0xD69F]
+.l:     mov ax,[0xD69F]
+        sub ax,dx
+        jz .l
+        push ax
+        call sem_free
+        pop ax
+        je .free
+        cmp ax,10
+        jb .l
+        mov al,1
+        jmp short .r
+.free:  xor al,al
+.r:     pop dx
+        popf
+        ret
 
-dsp_unlock:
-        LVES
-        test byte [es:LV_FLAGS],F_SEM
-        jz .r
-        and byte [es:LV_FLAGS],~F_SEM & 0xFF
-        FCALL 0xD1F7,0x012F
-        LVES
-.r:     ret
+sem_free:
+        push ds
+        push ax
+        push bx
+        mov ax,0xA850
+        mov ds,ax
+        cmp word [0x0006],0xFFFF
+        je .r
+        mov bl,[0x0008]
+        FCALL 0xFB00,0x0552
+        cmp al,bl
+.r:     pop bx
+        pop ax
+        pop ds
+        ret
 
 post_dirty:
         or byte [es:LV_FLAGS],F_DIRTY
