@@ -1,4 +1,4 @@
-[map symbols recarm_ns11.map]
+[map symbols recarm_ns12.map]
 
         bits 16
         cpu 186
@@ -65,7 +65,7 @@ v_valloc:   jmp near h_valloc
 v_release:  jmp near h_release
 v_es:       jmp near stub
 v_inloop:   jmp near h_inloop
-version:    db 'RNK-RECARM-NS11',0
+version:    db 'RNK-RECARM-NS12',0
 stub:       retf
 
 h_field_reg:
@@ -250,10 +250,31 @@ engine:
         mov ds,ax
         mov ax,LVSEG
         mov es,ax
-        cmp byte [es:LV_STATE],ST_WAIT
+        mov al,[es:LV_STATE]
+        cmp al,ST_WAIT
+        je .wait
+        cmp al,ST_OPEN
+        je .open
+        cmp al,ST_REC
         jne .r
-        test byte [es:LV_FLAGS],F_LATCH
-        jnz .r
+
+        cmp byte [0x5640],3
+        je .post
+        cmp byte [0x5640],2
+        jne .r
+        mov ax,[0x85AA]
+        mov dx,10
+        imul dx
+        cmp ax,[0xD69F]
+        ja .r
+        jmp short .post
+.open:  mov ax,[0xD69F]
+        sub ax,[es:LV_WST]
+        cmp ax,WARM
+        jb .r
+        jmp short .post
+.wait:  test byte [es:LV_FLAGS],F_LATCH
+        jnz .post
         call rec_mode
         jnz .r
         mov ax,[0x9232]
@@ -272,7 +293,7 @@ engine:
         mov ax,[0xD69F]
         mov [es:LV_LTICK],ax
         or byte [es:LV_FLAGS],F_LATCH
-        mov byte [0xD6AB],0x50
+.post:  mov byte [0xD6AB],0x50
 .r:     pop ds
         pop es
         popa
@@ -512,9 +533,8 @@ ns_arm:
         push ax
         FCALL 0xC6C2,0x182D
         add sp,6
-        dec byte [0x9757]
+        call seq_resume
         mov byte [0x5640],0
-        mov byte [0xD0AC],1
 
         mov ax,LVSEG
         mov es,ax
@@ -529,7 +549,7 @@ ns_arm:
         call post_dirty
         clc
         ret
-.err1:  dec byte [0x9757]
+.err1:  call seq_resume
         pop di
         pop si
         leave
@@ -766,7 +786,7 @@ ns_finish:
         mov byte [0x5640],4
         LVES
         call ns_exit
-        dec byte [0x9757]
+        call seq_resume
         mov al,[es:LV_PAD]
         call pad_info
         mov cl,[0x563D]
@@ -797,7 +817,7 @@ ns_cancel:
         inc byte [0x9757]
         call dsp_quiet
         call ns_exit
-        dec byte [0x9757]
+        call seq_resume
         mov byte [es:LV_STATE],ST_OFF
         mov byte [es:LV_FVAL],0
         call restore_user
@@ -990,6 +1010,17 @@ sem_free:
 .r:     pop bx
         pop ax
         pop ds
+        ret
+
+seq_resume:
+        pushf
+        cli
+        dec byte [0x9757]
+        jnz .r
+        cmp word [0xFFA6],1
+        jbe .r
+        mov word [0xFFA6],1
+.r:     popf
         ret
 
 post_dirty:
