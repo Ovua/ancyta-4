@@ -1,0 +1,1012 @@
+[map symbols recarm_ns.map]
+
+        bits 16
+        cpu 186
+        org 0x2990
+
+LVSEG   equ 0x6FF8
+DSEG    equ 0x8010
+
+LV_STATE equ 0x00
+LV_PAD   equ 0x02
+LV_FVAL  equ 0x03
+LV_FLAGS equ 0x04
+LV_ERR   equ 0x06
+LV_T0    equ 0x08
+LV_T1    equ 0x10
+LV_SAVE  equ 0x18
+LV_TICK  equ 0x20
+LV_WST   equ 0x22
+LV_LPOS  equ 0x24
+LV_LTICK equ 0x26
+LV_PASS  equ 0x28
+LV_N     equ 0x2A
+LV_SA    equ 0x2E
+LV_S9    equ 0x30
+WARM     equ 100
+LATE     equ 8
+
+ST_OFF   equ 0
+ST_OPEN  equ 1
+ST_WAIT  equ 2
+ST_REC   equ 3
+ST_BUSY  equ 6
+
+F_VRES   equ 0x01
+F_DIRTY  equ 0x04
+F_TAKEOK equ 0x08
+F_LATCH  equ 0x10
+F_SAVED  equ 0x20
+F_INMAIN equ 0x80
+
+E_NOPAD  equ 1
+E_NOMEM  equ 2
+E_DIGIT  equ 3
+E_NOSLOT equ 4
+E_LOOP   equ 5
+E_LONG   equ 6
+
+%macro FCALL 2
+        call %1:%2
+%endmacro
+%macro LVES 0
+        push ax
+        mov ax,LVSEG
+        mov es,ax
+        pop ax
+%endmacro
+
+v_engine:   jmp near engine
+v_fieldreg: jmp near h_field_reg
+v_field:    jmp near h_field
+v_mexit:    jmp near h_main_exit
+v_mloop:    jmp near h_main_loop
+v_valloc:   jmp near h_valloc
+v_release:  jmp near h_release
+v_es:       jmp near stub
+v_inloop:   jmp near h_inloop
+version:    db 'RNK-RECARM-NS7',0
+stub:       retf
+
+h_field_reg:
+        pusha
+        push es
+        mov ax,LVSEG
+        mov es,ax
+        cld
+        cmp byte [es:LV_STATE],ST_OFF
+        jne .k
+        cmp byte [es:LV_FLAGS],F_TAKEOK|F_INMAIN
+        je .k0
+        mov bl,[es:LV_PAD]
+        xor di,di
+        xor ax,ax
+        mov cx,0x20
+        rep stosw
+        and bl,0x3F
+        mov [es:LV_PAD],bl
+        jmp short .k
+.k0:    and byte [es:LV_FLAGS],F_TAKEOK
+.k:     mov byte [es:LV_FVAL],0
+        call build_texts
+        mov ax,0x0300
+        call gotoxy
+        mov si,txt_trk
+        call print_cs
+        mov ax,0x0315
+        call gotoxy
+        push byte 7
+        push cs
+        push word opt_tab
+        push es
+        push byte LV_FVAL
+        push cs
+        push word txt_lbl
+        FCALL 0xB354,0x01C6
+        LVES
+        add sp,14
+        mov ax,0x0324
+        call gotoxy
+        mov si,txt_eq
+        call print_cs
+        and byte [es:LV_FLAGS],~F_DIRTY & 0xFF
+        or byte [es:LV_FLAGS],F_INMAIN
+        pop es
+        popa
+        FCALL 0xC303,0x0FD2
+        retf
+
+h_field:
+        mov al,[0x7D79]
+        cbw
+        mov di,ax
+        cmp al,0x13
+        je .our
+        jmp 0xC303:0x02E7
+.our:   pusha
+        push es
+        mov ax,LVSEG
+        mov es,ax
+        cld
+        call field_change
+        pop es
+        popa
+        jmp 0xC303:0x091B
+
+h_main_loop:
+        pusha
+        push es
+        mov ax,LVSEG
+        mov es,ax
+        cld
+        call ns_poll
+        call async_draw
+        pop es
+        popa
+        mov al,[0x9208]
+        cbw
+        cmp ax,[bp-4]
+        retf
+
+h_inloop:
+        push bp
+        mov bp,sp
+        push word [bp+6]
+        FCALL 0xDE5C,0x000E
+        add sp,2
+        push ax
+        pusha
+        push es
+        mov ax,LVSEG
+        mov es,ax
+        cld
+        test byte [es:LV_FLAGS],F_INMAIN
+        jz .x
+        call ns_poll
+        call async_draw
+.x:     pop es
+        popa
+        pop ax
+        pop bp
+        retf
+
+h_main_exit:
+        mov ax,si
+        pop di
+        pop si
+        leave
+        pusha
+        push es
+        mov ax,LVSEG
+        mov es,ax
+        cld
+        mov byte [es:LV_ERR],0
+        call ns_cancel
+        and byte [es:LV_FLAGS],F_VRES
+        pop es
+        popa
+        retf
+
+h_valloc:
+        mov bx,[bp-2]
+        push ds
+        push ax
+        mov ax,LVSEG
+        mov ds,ax
+        test byte [LV_FLAGS],F_VRES
+        pop ax
+        pop ds
+        jz .ok
+        cmp bl,0
+        je .skip
+        cmp bl,3
+        je .skip
+        cmp bl,0x10
+        je .skip
+        cmp bl,0x1F
+        je .skip
+.ok:    add bx,0x20
+        retf
+.skip:  shl bx,1
+        mov si,bx
+        mov word [bp+si-0x48],0
+        add sp,4
+        jmp 0xCF37:0x016E
+
+h_release:
+        push bp
+        mov bp,sp
+        push ds
+        push ax
+        mov ax,LVSEG
+        mov ds,ax
+        test byte [LV_FLAGS],F_VRES
+        jz .go
+        mov ax,[bp+6]
+        cmp ax,0
+        je .no
+        cmp ax,3
+        je .no
+        cmp ax,0x10
+        je .no
+        cmp ax,0x1F
+        je .no
+.go:    pop ax
+        pop ds
+        mov dx,1
+        jmp 0xD21F:0x000E
+.no:    pop ax
+        pop ds
+        pop bp
+        retf
+
+engine:
+        mov al,[bp+6]
+        mov [0xA7AE],al
+        pusha
+        push es
+        push ds
+        mov ax,DSEG
+        mov ds,ax
+        mov ax,LVSEG
+        mov es,ax
+        cmp byte [es:LV_STATE],ST_WAIT
+        jne .r
+        test byte [es:LV_FLAGS],F_LATCH
+        jnz .r
+        call rec_mode
+        jnz .r
+        mov ax,[0x9232]
+        cmp ax,[0x9226]
+        jne .r
+        mov ax,[0x9234]
+        cmp ax,[0x9228]
+        jne .r
+        call loop_ok
+        jnz .r
+        call pass_ticks
+        jcxz .r
+        mov [es:LV_PASS],cx
+        call dma_pos
+        mov [es:LV_LPOS],ax
+        mov ax,[0xD69F]
+        mov [es:LV_LTICK],ax
+        or byte [es:LV_FLAGS],F_LATCH
+        mov byte [0xD6AB],0x50
+.r:     pop ds
+        pop es
+        popa
+        retf
+
+rec_mode:
+        mov al,[0xA7AE]
+        cmp al,8
+        je .r
+        cmp al,0x0A
+.r:     ret
+
+loop_ok:
+        test byte [0x9209],1
+        jz .no
+        cmp byte [0x923A],1
+        jne .no
+        mov ax,[0x9226]
+        or ax,[0x9228]
+        ret
+.no:    mov al,1
+        or al,al
+        ret
+
+pass_ticks:
+        mov ax,[0x922A]
+        mov dx,[0x922C]
+        sub ax,[0x9226]
+        sbb dx,[0x9228]
+        jnz .z
+        mov cx,ax
+        ret
+.z:     xor cx,cx
+        ret
+
+dma_pos:
+        push dx
+        pushf
+        cli
+        mov dx,0xC001
+        mov al,2
+        out dx,al
+        mov dx,0xC002
+        in ax,dx
+        popf
+        and ax,0xFFFE
+        mov dx,0x2400
+        sub dx,ax
+        mov ax,dx
+        cmp ax,0x2400
+        jb .r
+        xor ax,ax
+.r:     pop dx
+        ret
+
+get_tenths:
+        push word [0xD7FD]
+        FCALL 0xDC08,0x000E
+        add sp,2
+        ret
+
+ticks2frames:
+        push si
+        push di
+        mov ax,cx
+        mov si,0x34A9
+        mul si
+        mov di,ax
+        mov si,dx
+        mov ax,cx
+        xor dx,dx
+        shl ax,1
+        rcl dx,1
+        shl ax,1
+        rcl dx,1
+        add si,ax
+        adc dx,0
+        mov ax,dx
+        xor dx,dx
+        div bx
+        mov ax,si
+        div bx
+        mov si,ax
+        mov ax,di
+        div bx
+        mov dx,si
+        pop di
+        pop si
+        ret
+
+field_change:
+        cmp byte [es:LV_STATE],ST_BUSY
+        je .draw
+        mov al,[es:LV_FVAL]
+        cmp byte [es:LV_STATE],ST_OFF
+        jne .armed
+        test al,al
+        jnz .on
+        mov byte [es:LV_ERR],0
+        and byte [es:LV_FLAGS],~F_TAKEOK & 0xFF
+        jmp short .draw
+.on:    test byte [es:LV_FLAGS],F_TAKEOK
+        jz .arm
+        cmp byte [es:LV_PAD],0x3F
+        jae .arm
+        inc byte [es:LV_PAD]
+.arm:   and byte [es:LV_FLAGS],~F_TAKEOK & 0xFF
+        call ns_arm
+        jnc .draw
+        mov byte [es:LV_FVAL],0
+        jmp short .draw
+.armed: mov byte [es:LV_FVAL],1
+        cmp byte [es:LV_STATE],ST_REC
+        je .inrec
+        test al,al
+        jz .down
+        cmp al,2
+        jne .draw
+        cmp byte [es:LV_PAD],0x3F
+        jae .draw
+        inc byte [es:LV_PAD]
+        jmp short .draw
+.down:  cmp byte [es:LV_PAD],0
+        je .off
+        dec byte [es:LV_PAD]
+        jmp short .draw
+.inrec: test al,al
+        jnz .draw
+.off:   mov byte [es:LV_ERR],0
+        call ns_cancel
+.draw:  call build_texts
+        and byte [es:LV_FLAGS],~F_DIRTY & 0xFF
+        push byte 0x13
+        FCALL 0xB060,0x0AD9
+        LVES
+        add sp,2
+        ret
+
+ns_arm:
+        mov byte [es:LV_ERR],0
+        cmp byte [0x85A5],0
+        je .an
+        mov al,E_DIGIT
+        jmp .err0
+.an:    and byte [es:LV_PAD],0x3F
+        call loop_ok
+        jz .lp
+        mov al,E_LOOP
+        jmp .err0
+.lp:    mov byte [es:LV_STATE],ST_BUSY
+        call build_texts
+        push byte 0x13
+        FCALL 0xB060,0x0AD9
+        LVES
+        add sp,2
+
+        push bp
+        mov bp,sp
+        sub sp,0x10
+        push si
+        push di
+        mov byte [0x85A7],1
+        mov al,[0x85A5]
+        mov [0x563E],al
+        inc byte [0x9757]
+        FCALL 0xCFC6,0x0D93
+        mov ax,0x0700
+        call gotoxy
+        push ds
+        push word 0x567E
+        FCALL 0xB1B1,0x005B
+        add sp,4
+        push byte -1
+        push byte -1
+        push byte 0
+        FCALL 0xD0C0,0x03A3
+        add sp,6
+        call restore_keys
+        FCALL 0xD0C0,0x0236
+        mov [bp-2],dx
+        mov [bp-4],ax
+        cmp word [bp-2],0
+        jg .mem
+        jl .nomem
+        cmp word [bp-4],0x4020
+        jae .mem
+.nomem: mov al,E_NOMEM
+        jmp .err1
+.mem:   mov si,1
+.name:  mov cx,si
+        call build_name
+        push byte 0
+        push word [bp-2]
+        push word [bp-4]
+        push ds
+        push word 0xF847
+        FCALL 0xD0C0,0x0611
+        add sp,10
+        cmp ax,-1
+        jne .slot
+        inc si
+        cmp si,100
+        jb .name
+        mov al,E_NOSLOT
+        jmp .err1
+.slot:  mov [0x563D],al
+        cmp byte [0x563D],0
+        jge .geo
+        cmp al,0xFD
+        mov al,E_NOSLOT
+        je .err1
+        mov al,E_NOMEM
+        jmp .err1
+.geo:
+        incbin "ns_geom.bin"
+        mov ax,LVSEG
+        mov es,ax
+        mov ax,[bp-6]
+        mov [es:LV_SAVE+0],ax
+        mov ax,[bp-8]
+        mov [es:LV_SAVE+2],ax
+        mov ax,[bp-0x0A]
+        mov [es:LV_SAVE+4],ax
+        mov ax,[bp-0x0C]
+        mov [es:LV_SAVE+6],ax
+        incbin "ns_clamp.bin"
+        mov byte [0xF844],0xFF
+        mov al,[0x85A7]
+        cbw
+        push ax
+        mov al,[0x85A6]
+        cbw
+        push ax
+        mov al,[0x85A5]
+        cbw
+        push ax
+        FCALL 0xC6C2,0x182D
+        add sp,6
+        dec byte [0x9757]
+        mov byte [0x5640],0
+        mov byte [0xD0AC],1
+
+        mov ax,LVSEG
+        mov es,ax
+        or byte [es:LV_FLAGS],F_VRES
+        mov ax,[0xD69F]
+        mov [es:LV_TICK],ax
+        mov [es:LV_WST],ax
+        mov byte [es:LV_STATE],ST_OPEN
+        pop di
+        pop si
+        leave
+        call post_dirty
+        clc
+        ret
+.err1:  dec byte [0x9757]
+        pop di
+        pop si
+        leave
+        push ax
+        mov ax,LVSEG
+        mov es,ax
+        pop ax
+        mov byte [es:LV_STATE],ST_OFF
+.err0:  mov [es:LV_ERR],al
+        stc
+        ret
+
+build_name:
+        push es
+        push di
+        push cx
+        push ds
+        pop es
+        mov di,0xF847
+        mov ax,'LI'
+        stosw
+        mov ax,'VE'
+        stosw
+        mov ax,cx
+        aam
+        add ax,0x3030
+        xchg al,ah
+        stosw
+        xor ax,ax
+        mov cx,5
+        rep stosw
+        pop cx
+        pop di
+        pop es
+        ret
+
+ns_poll:
+        mov al,[es:LV_STATE]
+        cmp al,ST_OPEN
+        je .go
+        cmp al,ST_WAIT
+        je .go
+        cmp al,ST_REC
+        je .go
+        ret
+.go:    mov ax,[0xD69F]
+        cmp ax,[es:LV_TICK]
+        je .r
+        mov [es:LV_TICK],ax
+        mov al,[0xD6A8]
+        push ax
+        mov byte [0xD6A8],1
+
+        FCALL 0xC6C2,0x1362
+        pop ax
+        mov [0xD6A8],al
+        LVES
+        cmp byte [es:LV_STATE],ST_OPEN
+        jne .rr
+
+        mov ax,[0xD69F]
+        sub ax,[es:LV_WST]
+        cmp ax,WARM
+        jb .r
+
+        push es
+        push ds
+        pop es
+        xor ax,ax
+        mov di,0xFA5B
+        stosw
+        stosw
+        stosb
+        mov di,0xFA56
+        stosw
+        stosw
+        stosb
+        pop es
+        mov byte [es:LV_STATE],ST_WAIT
+        jmp post_dirty
+.rr:    cmp byte [es:LV_STATE],ST_WAIT
+        jne .rec
+        test byte [es:LV_FLAGS],F_LATCH
+        jz .r
+        jmp ns_take
+.rec:   cmp byte [0x5640],3
+        je ns_finish
+        cmp byte [0x5640],2
+        jne .r
+        cmp byte [es:LV_STATE],ST_REC
+        je .r
+        mov byte [es:LV_STATE],ST_REC
+        call restore_keys
+        call post_dirty
+.r:     ret
+
+ns_take:
+        and byte [es:LV_FLAGS],~F_LATCH & 0xFF
+        mov ax,[0xD69F]
+        sub ax,[es:LV_LTICK]
+        cmp ax,LATE
+        ja .skip
+        call get_tenths
+        LVES
+        test ax,ax
+        jz .skip
+        mov bx,ax
+        mov cx,[es:LV_PASS]
+        call ticks2frames
+        mov [es:LV_N],ax
+        mov [es:LV_N+2],dx
+        cmp dx,4410
+        jae .long
+        mov bx,4410
+        div bx
+        test dx,dx
+        jz .q
+        inc ax
+.q:     mov cx,ax
+        push cx
+        push byte 0
+        push word 0x113A
+        push word [0xF82E]
+        push word [0xF82C]
+        FCALL 0xF800,0x20FA
+        LVES
+        pop cx
+        cmp byte [0x563F],0
+        jne .st
+        shl ax,1
+.st:    cmp cx,ax
+        ja .long
+        mov al,[0x85A9]
+        mov [es:LV_S9],al
+        mov ax,[0x85AA]
+        mov [es:LV_SA],ax
+        or byte [es:LV_FLAGS],F_SAVED
+        mov byte [0x85A9],0
+        mov [0x85AA],cx
+        inc byte [0x9757]
+        FCALL 0xD90C,0x01AD
+        push dx
+        push ax
+        call dma_pos
+        push ax
+        push word [es:LV_LPOS]
+        FCALL 0xC6C2,0x0D24
+        add sp,8
+        dec byte [0x9757]
+        LVES
+        mov byte [es:LV_STATE],ST_REC
+        call restore_keys
+        jmp post_dirty
+.skip:  ret
+.long:  mov byte [es:LV_ERR],E_LONG
+        jmp ns_cancel
+
+restore_user:
+        test byte [es:LV_FLAGS],F_SAVED
+        jz .r
+        mov al,[es:LV_S9]
+        mov [0x85A9],al
+        mov ax,[es:LV_SA]
+        mov [0x85AA],ax
+        and byte [es:LV_FLAGS],~F_SAVED & 0xFF
+.r:     ret
+
+punch_out:
+        pushf
+        cli
+        mov al,[0xA7AF]
+        and al,0x3F
+        cmp al,0x10
+        je .p
+        cmp al,0x04
+        jne .n
+.p:     mov byte [0xA7AF],1
+        mov byte [0xA7B0],6
+        popf
+        FCALL 0xDCA2,0x0371
+        LVES
+        ret
+.n:     popf
+        ret
+
+ns_finish:
+        mov byte [es:LV_STATE],ST_BUSY
+        call build_texts
+        push byte 0x13
+        FCALL 0xB060,0x0AD9
+        add sp,2
+        inc byte [0x9757]
+        mov byte [0xD0AC],0
+        FCALL 0xD90C,0x016C
+        mov byte [0xF844],0xFF
+        FCALL 0xC6C2,0x0BC5
+        FCALL 0xD20A,0x0008
+        LVES
+        mov ax,[es:LV_N]
+        mov dx,[es:LV_N+2]
+        les bx,[0xF83C]
+        mov [es:bx+0x1C],ax
+        mov [es:bx+0x1E],dx
+        mov [es:bx+0x18],ax
+        mov [es:bx+0x1A],dx
+        FCALL 0xD0C0,0x086F
+        mov byte [0x5640],4
+        LVES
+        call ns_exit
+        dec byte [0x9757]
+        mov al,[es:LV_PAD]
+        call pad_info
+        mov cl,[0x563D]
+        push es
+        mov es,dx
+        mov [es:bx],cl
+        mov byte [es:bx+6],0
+        pop es
+        or byte [es:LV_FLAGS],F_TAKEOK
+        mov byte [es:LV_FVAL],0
+        mov byte [es:LV_STATE],ST_OFF
+        call restore_user
+        call punch_out
+        jmp post_dirty
+
+ns_cancel:
+        mov al,[es:LV_STATE]
+        cmp al,ST_OPEN
+        je .c
+        cmp al,ST_WAIT
+        je .c
+        cmp al,ST_REC
+        je .c
+        ret
+.c:     mov byte [es:LV_STATE],ST_BUSY
+        and byte [es:LV_FLAGS],~F_LATCH & 0xFF
+        mov byte [0x5640],0
+        inc byte [0x9757]
+        call ns_exit
+        dec byte [0x9757]
+        mov byte [es:LV_STATE],ST_OFF
+        mov byte [es:LV_FVAL],0
+        call restore_user
+        jmp post_dirty
+
+ns_exit:
+        mov byte [0xD0AC],0
+        mov al,[0x85A7]
+        cbw
+        push ax
+        mov al,[0x85A6]
+        cbw
+        push ax
+        push byte 0
+        FCALL 0xC6C2,0x182D
+        add sp,6
+        FCALL 0xD90C,0x016C
+        cmp byte [0x5640],4
+        je .kept
+        LVES
+        mov ax,[es:LV_SAVE+0]
+        mov dx,[es:LV_SAVE+2]
+        mov cx,[es:LV_SAVE+4]
+        mov si,[es:LV_SAVE+6]
+        les bx,[0xF83C]
+        mov [es:bx+0x22],ax
+        mov [es:bx+0x20],dx
+        mov [es:bx+0x1E],cx
+        mov [es:bx+0x1C],si
+        push byte 1
+        push byte 0
+        mov al,[0x563D]
+        cbw
+        push ax
+        FCALL 0xD0C0,0x0B19
+        add sp,6
+.kept:  FCALL 0xD6CC,0x0055
+        xor di,di
+.v:     push di
+        FCALL 0xD1F7,0x00EE
+        add sp,2
+        inc di
+        cmp di,0x20
+        jl .v
+        LVES
+        and byte [es:LV_FLAGS],~F_VRES & 0xFF
+        jmp restore_keys
+
+restore_keys:
+        push si
+        mov ax,0x0700
+        call gotoxy
+        push ds
+        push word 0x4DD2
+        FCALL 0xB1B1,0x005B
+        add sp,4
+        FCALL 0xC303,0x0F62
+        LVES
+        pop si
+        ret
+
+pad_info:
+        push es
+        push cx
+        xor ah,ah
+        push ax
+        FCALL 0xD9F2,0x000C
+        add sp,2
+        xor ah,ah
+        mov cx,0x18
+        mul cx
+        les bx,[0xE5F9]
+        add bx,ax
+        sub bx,0x30A
+        mov dx,es
+        pop cx
+        pop es
+        ret
+
+pad_text:
+        push ax
+        mov ah,al
+        shr al,4
+        add al,'A'
+        stosb
+        mov al,ah
+        and al,0x0F
+        inc al
+        aam
+        add ax,0x3030
+        xchg al,ah
+        stosw
+        pop ax
+        ret
+
+build_texts:
+        push si
+        push di
+        push cx
+        cld
+        mov di,LV_T0
+        mov al,[es:LV_ERR]
+        test al,al
+        jz .ok
+        cmp al,6
+        ja .off
+        dec al
+        mov ah,7
+        mul ah
+        mov si,txt_err
+        add si,ax
+        jmp short .cp
+.ok:    test byte [es:LV_FLAGS],F_TAKEOK
+        jz .off
+        mov al,[es:LV_PAD]
+        call pad_text
+        mov ax,' O'
+        stosw
+        mov ax,'K '
+        stosw
+        jmp short .t1
+.off:   mov si,txt_off
+.cp:    mov cx,7
+.c:     mov al,[cs:si]
+        stosb
+        inc si
+        loop .c
+.t1:    mov byte [es:LV_T0+7],0
+        mov di,LV_T1
+        mov al,[es:LV_PAD]
+        call pad_text
+        mov al,' '
+        stosb
+        mov al,[es:LV_STATE]
+        mov si,txt_rdy
+        cmp al,ST_WAIT
+        je .s
+        mov si,txt_rec
+        cmp al,ST_REC
+        je .s
+        mov si,txt_bsy
+        cmp al,ST_OPEN
+        je .s
+        cmp al,ST_BUSY
+        je .s
+        mov si,txt_sp
+.s:     mov cx,3
+.c2:    mov al,[cs:si]
+        stosb
+        inc si
+        loop .c2
+        mov byte [es:LV_T1+7],0
+        pop cx
+        pop di
+        pop si
+        ret
+
+post_dirty:
+        or byte [es:LV_FLAGS],F_DIRTY
+        mov byte [0xD6AB],0x50
+        ret
+
+async_draw:
+        test byte [es:LV_FLAGS],F_INMAIN
+        jz .r
+        test byte [es:LV_FLAGS],F_DIRTY
+        jz .r
+        cmp byte [0xD6A8],0
+        jne .r
+        and byte [es:LV_FLAGS],~F_DIRTY & 0xFF
+        cmp byte [es:LV_STATE],ST_OFF
+        jne .b
+        mov byte [es:LV_FVAL],0
+.b:     call build_texts
+        push bp
+        mov bp,sp
+        sub sp,4
+        push ss
+        lea ax,[bp-2]
+        push ax
+        push ss
+        lea ax,[bp-1]
+        push ax
+        FCALL 0xB1B1,0x0081
+        LVES
+        add sp,8
+        mov ax,0x031D
+        call gotoxy
+        mov ax,LV_T0
+        cmp byte [es:LV_FVAL],0
+        je .t
+        mov ax,LV_T1
+.t:     push es
+        push ax
+        FCALL 0xB1B1,0x005B
+        LVES
+        add sp,4
+        mov ah,[bp-2]
+        mov al,[bp-1]
+        call gotoxy
+        mov sp,bp
+        pop bp
+.r:     ret
+
+gotoxy:
+        push ax
+        xor dx,dx
+        mov dl,al
+        push dx
+        mov dl,ah
+        push dx
+        FCALL 0xB1B1,0x0026
+        LVES
+        add sp,4
+        pop ax
+        ret
+
+print_cs:
+        push cs
+        push si
+        FCALL 0xB1B1,0x005B
+        LVES
+        add sp,4
+        ret
+
+txt_trk: db '==== Track Data ==== ',0
+txt_lbl: db 'REC ARM:',0
+txt_eq:  db ' ===',0
+opt_tab: dw LV_T0, LVSEG, LV_T1, LVSEG, LV_T1, LVSEG, 0, 0
+txt_off: db 'OFF    '
+txt_err: db 'NO PAD '
+         db 'NO MEM '
+         db 'DIGITAL'
+         db 'NO SLOT'
+         db 'LOOP?  '
+         db 'TOO LNG'
+txt_rdy: db 'RDY'
+txt_rec: db 'REC'
+txt_bsy: db '...'
+txt_sp:  db '   '
+ns_end:
