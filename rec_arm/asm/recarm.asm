@@ -1,4 +1,4 @@
-[map symbols recarm_ns14.map]
+[map symbols recarm_ns15.map]
 
         bits 16
         cpu 186
@@ -32,6 +32,8 @@ LV_PKT   equ 0x3A
 LV_NCNT  equ LV_SCAN
 
 F2_NOTE  equ 0x01
+LV_LEDK  equ 0x3F
+LEDT     equ 5
 WARM     equ 100
 LATE     equ 8
 
@@ -77,7 +79,7 @@ v_valloc:   jmp near h_valloc
 v_release:  jmp near h_release
 v_es:       jmp near stub
 v_inloop:   jmp near h_inloop
-version:    db 'RNK-RECARM-NS14',0
+version:    db 'RNK-RECARM-NS15',0
 stub:       retf
 
 h_field_reg:
@@ -269,7 +271,16 @@ engine:
         cmp ax,[es:LV_PASS]
         jb .nn
         call note_release
-.nn:    mov al,[es:LV_STATE]
+.nn:    test byte [es:LV_FLAGS],F_VRES
+        jz .nl
+        mov al,[0xD69F]
+        sub al,[es:LV_LEDK]
+        cmp al,LEDT
+        jb .nl
+        mov al,[0xD69F]
+        mov [es:LV_LEDK],al
+        call led_refresh
+.nl:    mov al,[es:LV_STATE]
         cmp al,ST_WAIT
         je .wait
         cmp al,ST_OPEN
@@ -424,6 +435,31 @@ note_release:
         mov al,0x80
         jmp send_note
 .no:    popf
+        ret
+
+led_refresh:
+        pusha
+        mov ah,[0x89F2]
+        mov al,1
+        int 0x46
+        mov ah,[0x974C]
+        mov al,2
+        int 0x46
+        mov ah,[0xA7B6]
+        mov al,3
+        int 0x46
+        mov ah,[0xA7B7]
+        mov al,4
+        int 0x46
+        mov ah,[0x974D]
+        mov al,5
+        int 0x46
+        cmp byte [0x974D],0
+        jne .r
+        push es
+        FCALL 0xDCA2,0x0371
+        pop es
+.r:     popa
         ret
 
 rec_mode:
