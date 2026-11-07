@@ -1,4 +1,4 @@
-[map symbols recarm_ns9.map]
+[map symbols recarm_ns10.map]
 
         bits 16
         cpu 186
@@ -23,10 +23,6 @@ LV_PASS  equ 0x28
 LV_N     equ 0x2A
 LV_SA    equ 0x2E
 LV_S9    equ 0x30
-LV_LEDK  equ 0x32
-LV_LEDN  equ 0x34
-LEDT     equ 4
-LEDAFTER equ 125
 WARM     equ 100
 LATE     equ 8
 
@@ -41,6 +37,7 @@ F_DIRTY  equ 0x04
 F_TAKEOK equ 0x08
 F_LATCH  equ 0x10
 F_SAVED  equ 0x20
+F_SEM    equ 0x40
 F_INMAIN equ 0x80
 
 E_NOPAD  equ 1
@@ -69,7 +66,7 @@ v_valloc:   jmp near h_valloc
 v_release:  jmp near h_release
 v_es:       jmp near stub
 v_inloop:   jmp near h_inloop
-version:    db 'RNK-RECARM-NS9',0
+version:    db 'RNK-RECARM-NS10',0
 stub:       retf
 
 h_field_reg:
@@ -570,7 +567,6 @@ build_name:
         ret
 
 ns_poll:
-        call led_guard
         mov al,[es:LV_STATE]
         cmp al,ST_OPEN
         je .go
@@ -583,13 +579,19 @@ ns_poll:
         cmp ax,[es:LV_TICK]
         je .r
         mov [es:LV_TICK],ax
+
+        cmp byte [es:LV_STATE],ST_REC
+        jne .nocall
         mov al,[0xD6A8]
         push ax
         mov byte [0xD6A8],1
 
+        call dsp_lock
         FCALL 0xC6C2,0x1362
+        call dsp_unlock
         pop ax
         mov [0xD6A8],al
+.nocall:
         LVES
         cmp byte [es:LV_STATE],ST_OPEN
         jne .rr
@@ -674,10 +676,13 @@ ns_take:
         mov byte [0x85A9],0
         mov [0x85AA],cx
         inc byte [0x9757]
+        call dsp_lock
         FCALL 0xD90C,0x01AD
         push dx
         push ax
+        call dsp_unlock
         call dma_pos
+        mov [0x5641],ax
         push ax
         push word [es:LV_LPOS]
         FCALL 0xC6C2,0x0D24
@@ -757,7 +762,6 @@ ns_finish:
         mov byte [es:LV_STATE],ST_OFF
         call restore_user
         call punch_out
-        call led_after
         jmp post_dirty
 
 ns_cancel:
@@ -778,7 +782,6 @@ ns_cancel:
         mov byte [es:LV_STATE],ST_OFF
         mov byte [es:LV_FVAL],0
         call restore_user
-        call led_after
         jmp post_dirty
 
 ns_exit:
@@ -933,42 +936,31 @@ build_texts:
         pop si
         ret
 
-led_guard:
-        mov al,[es:LV_STATE]
-        cmp al,ST_OPEN
-        je .on
-        cmp al,ST_WAIT
-        je .on
-        cmp al,ST_REC
-        je .on
-        cmp al,ST_OFF
-        jne .r
-        cmp byte [es:LV_LEDN],0
+dsp_lock:
+        LVES
+        and byte [es:LV_FLAGS],~F_SEM & 0xFF
+        FCALL 0xFB00,0x0552
+        push ds
+        push word 0xA850
+        pop ds
+        cmp al,[0x0008]
+        pop ds
         je .r
-.on:    mov ax,[0xD69F]
-        mov dx,ax
-        sub ax,[es:LV_LEDK]
-        cmp ax,LEDT
-        jb .r
-        mov [es:LV_LEDK],dx
-        cmp byte [es:LV_STATE],ST_OFF
-        jne led_sync
-        dec byte [es:LV_LEDN]
-        jmp short led_sync
+        FCALL 0xD1F7,0x0126
+        LVES
+        test ax,ax
+        jnz .r
+        or byte [es:LV_FLAGS],F_SEM
 .r:     ret
 
-led_after:
-        mov byte [es:LV_LEDN],LEDAFTER
-        mov ax,[0xD69F]
-        mov [es:LV_LEDK],ax
-led_sync:
-        mov ah,[0xA7B6]
-        mov al,3
-        int 0x46
-        mov ah,[0xA7B7]
-        mov al,4
-        int 0x46
-        ret
+dsp_unlock:
+        LVES
+        test byte [es:LV_FLAGS],F_SEM
+        jz .r
+        and byte [es:LV_FLAGS],~F_SEM & 0xFF
+        FCALL 0xD1F7,0x012F
+        LVES
+.r:     ret
 
 post_dirty:
         or byte [es:LV_FLAGS],F_DIRTY
