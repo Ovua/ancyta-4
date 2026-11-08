@@ -36,6 +36,17 @@ F2_CANC  equ 0x02
 F2_HOLD  equ 0x04
 LV_HOLDAT equ LV_PIDX
 
+LV_D     equ LV_PTICK
+LV_PLO   equ LV_WST
+LV_PHI   equ 0x05
+LV_F3    equ 0x3F
+F3_CNT   equ 0x01
+F3_ERAS  equ 0x02
+F3_SEEN  equ 0x04
+F3_FOUND equ 0x08
+F3_POUT  equ 0x10
+F3_PREQ  equ 0x20
+F3_BUSY  equ F3_CNT|F3_POUT|F3_PREQ
 WARM     equ 100
 LATE     equ 8
 
@@ -81,7 +92,8 @@ v_valloc:   jmp near h_valloc
 v_release:  jmp near h_release
 v_es:       jmp near stub
 v_inloop:   jmp near h_inloop
-version:    db 'RNK-RECARM-NS18',0
+v_erase:    jmp near erase_hook
+version:    db 'RNK-RECARM-NS19',0
 stub:       retf
 
 h_field_reg:
@@ -92,6 +104,8 @@ h_field_reg:
         cld
         cmp byte [es:LV_STATE],ST_OFF
         jne .k
+        test byte [es:LV_F3],F3_BUSY
+        jnz .k
         cmp byte [es:LV_FLAGS],F_TAKEOK|F_INMAIN
         je .k0
         mov bl,[es:LV_PAD]
@@ -198,6 +212,7 @@ h_main_exit:
         cld
         mov byte [es:LV_ERR],0
         call ns_cancel
+        call pass_end_now
         and byte [es:LV_FLAGS],F_VRES
         pop es
         popa
@@ -266,9 +281,12 @@ engine:
         mov ds,ax
         mov ax,LVSEG
         mov es,ax
-        test byte [es:LV_F2],F2_NOTE
+        test byte [es:LV_F3],F3_CNT
         jz .nn
-        inc word [es:LV_NCNT]
+        test byte [es:LV_F3],F3_SEEN
+        jnz .sn
+        call note_seen
+.sn:    inc word [es:LV_NCNT]
         mov ax,[es:LV_NCNT]
         test byte [es:LV_F2],F2_HOLD
         jnz .nh
@@ -282,7 +300,12 @@ engine:
         jmp .nn
 .nh:    cmp ax,[es:LV_PASS]
         jb .nn
+        and byte [es:LV_F3],~(F3_CNT|F3_ERAS) & 0xFF
         call note_release
+        test byte [es:LV_F3],F3_POUT
+        jz .nn
+        or byte [es:LV_F3],F3_PREQ
+        mov byte [0xD6AB],0x50
 .nn:    mov al,[es:LV_STATE]
         cmp al,ST_WAIT
         je .wait
@@ -308,6 +331,8 @@ engine:
         jmp .post
 .wait:  test byte [es:LV_FLAGS],F_LATCH
         jnz .post
+        test byte [es:LV_F3],F3_CNT
+        jnz .r
         test byte [es:LV_F2],F2_CANC
         jnz .post
 
@@ -355,6 +380,8 @@ engine:
 
         mov [es:LV_PASS],cx
         mov word [es:LV_NCNT],0
+        call calc_d
+        push ax
         mov al,0x90
         call send_note
         or byte [es:LV_F2],F2_NOTE
@@ -362,6 +389,23 @@ engine:
         mov [es:LV_LPOS],ax
         mov ax,[es:LV_PTICK]
         mov [es:LV_LTICK],ax
+        pop ax
+        mov [es:LV_D],ax
+
+        mov bl,F3_CNT
+        mov dx,ax
+        test dx,dx
+        jns .dp
+        neg dx
+.dp:    mov ax,cx
+        shr ax,2
+        cmp dx,ax
+        jae .de
+        or bl,F3_ERAS
+        test byte [es:LV_D+1],0x80
+        jz .de
+        sub cx,dx
+.de:    mov [es:LV_F3],bl
         push cx
         call get_tenths
         LVES
@@ -454,6 +498,139 @@ send_note:
         add sp,6
         LVES
         popa
+        ret
+
+calc_d:
+        push bx
+        push cx
+        xor ax,ax
+        mov bx,[0x89FD]
+        test bx,bx
+        jz .r
+        mov cx,[0x89F9]
+        cmp bx,cx
+        je .r
+        cmp byte [0x89F7],1
+        je .bk
+        cmp byte [0x89F7],0
+        jne .r
+        cmp bx,cx
+        jb .f1
+        mov al,[0x89F5]
+        sub ax,bx
+        jmp short .r
+.f1:    mov ax,cx
+        sub ax,bx
+        jmp short .r
+.bk:    cmp bx,cx
+        jb .b1
+        mov ax,cx
+        sub ax,bx
+        jmp short .r
+.b1:    sub ax,bx
+.r:     pop cx
+        pop bx
+        ret
+
+note_seen:
+        push ax
+        push bx
+        push dx
+        mov bl,[es:LV_PKT+2]
+        xor bh,bh
+        cmp byte [0xA6D4+bx],0xFE
+        jne .r
+        shl bx,2
+        mov ax,[0xA256+bx]
+        mov dx,ax
+        shl ax,4
+        shr dx,12
+        add ax,[0xA254+bx]
+        adc dx,0
+        mov [es:LV_PLO],ax
+        mov [es:LV_PHI],dl
+        or byte [es:LV_F3],F3_SEEN
+.r:     pop dx
+        pop bx
+        pop ax
+        ret
+
+erase_hook:
+        push ax
+        push es
+        mov ax,LVSEG
+        mov es,ax
+        test byte [es:LV_F3],F3_ERAS
+        jz .os
+        cmp di,0x9208
+        jne .os
+        mov al,[0xE760]
+        cmp al,[es:LV_PKT+2]
+        jne .os
+        mov al,[0xE75F]
+        cmp al,[es:LV_PKT+1]
+        jne .os
+        call erase_decide
+        jc .del
+.os:    pop es
+        pop ax
+        cmp byte [0xA7B4],0
+        je .n
+        jmp 0xDCF0:0x03A3
+.n:     jmp 0xDCF0:0x03CF
+.del:   pop es
+        pop ax
+        jmp 0xDCF0:0x000C
+
+erase_decide:
+        push bx
+        push dx
+        test byte [es:LV_F3],F3_SEEN
+        jz .nm
+        mov ax,[0x76FA]
+        mov dx,ax
+        shl ax,4
+        shr dx,12
+        add ax,[0x76F8]
+        adc dx,0
+        add ax,4
+        adc dx,0
+        cmp ax,[es:LV_PLO]
+        jne .nm
+        cmp dl,[es:LV_PHI]
+        jne .nm
+        or byte [es:LV_F3],F3_FOUND
+        jmp short .keep
+.nm:    mov bx,[es:LV_PASS]
+        mov ax,[es:LV_D]
+        test ax,ax
+        jns .e
+        add bx,ax
+.e:     mov ax,[es:LV_NCNT]
+        cmp ax,bx
+        jb .del
+        test byte [es:LV_F3],F3_FOUND
+        jnz .del
+        cmp ax,bx
+        jne .keep
+        or byte [es:LV_F3],F3_FOUND
+.keep:  clc
+        jmp short .x
+.del:   stc
+.x:     pop dx
+        pop bx
+        ret
+
+pass_end_now:
+        pushf
+        cli
+        test byte [es:LV_F3],F3_BUSY
+        jz .no
+        and byte [es:LV_F3],~(F3_BUSY|F3_ERAS) & 0xFF
+        popf
+        call note_release
+        jmp punch_out
+.no:    popf
         ret
 
 note_release:
@@ -563,8 +740,12 @@ field_change:
         jnz .on
         mov byte [es:LV_ERR],0
         and byte [es:LV_FLAGS],~F_TAKEOK & 0xFF
-        jmp short .draw
-.on:    test byte [es:LV_FLAGS],F_TAKEOK
+        jmp .draw
+.on:    test byte [es:LV_F3],F3_BUSY
+        jz .on2
+        mov byte [es:LV_FVAL],0
+        jmp .draw
+.on2:   test byte [es:LV_FLAGS],F_TAKEOK
         jz .arm
         cmp byte [es:LV_PAD],0x3F
         jae .arm
@@ -616,6 +797,7 @@ ns_arm:
         jmp .err0
 .lp:    and byte [es:LV_FLAGS],~(F_SCAN|F_LATCH|F_MUTED) & 0xFF
         mov byte [es:LV_F2],0
+        mov byte [es:LV_F3],0
         mov byte [es:LV_STATE],ST_BUSY
         call build_texts
         push byte 0x13
@@ -768,7 +950,14 @@ build_name:
         ret
 
 ns_poll:
-        test byte [es:LV_F2],F2_CANC
+        test byte [es:LV_F3],F3_PREQ
+        jz .np
+        pushf
+        cli
+        and byte [es:LV_F3],~(F3_PREQ|F3_POUT) & 0xFF
+        popf
+        call punch_out
+.np:    test byte [es:LV_F2],F2_CANC
         jz .nc
         and byte [es:LV_F2],~F2_CANC & 0xFF
         jmp ns_cancel
@@ -995,7 +1184,6 @@ ns_finish:
         LVES
         call ns_exit
         call seq_resume
-        call hold_release
         mov al,[es:LV_PAD]
         call pad_info
         mov cl,[0x563D]
@@ -1009,8 +1197,17 @@ ns_finish:
         mov byte [es:LV_FVAL],0
         mov byte [es:LV_STATE],ST_OFF
         call restore_user
+        pushf
+        cli
+        test byte [es:LV_F3],F3_CNT
+        jz .now
+        or byte [es:LV_F3],F3_POUT
+        popf
+        jmp short .go
+.now:   popf
         call note_release
         call punch_out
+.go:    call hold_release
         jmp post_dirty
 
 ns_cancel:
@@ -1025,6 +1222,7 @@ ns_cancel:
 .c:     mov byte [es:LV_STATE],ST_BUSY
         and byte [es:LV_FLAGS],~F_LATCH & 0xFF
         mov byte [0x5640],0
+        and byte [es:LV_F3],0
         inc byte [0x9757]
         call dsp_quiet
         call note_release
