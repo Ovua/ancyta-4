@@ -97,7 +97,9 @@ v_inloop:   jmp near h_inloop
 v_erase:    jmp near erase_hook
 v_wbatch:   jmp near wbatch
 v_tune:     jmp near tune_play
-version:    db 'RNK-RECARM-NS24',0
+v_help:     jmp near h_help
+v_rec:      jmp near h_rec
+version:    db 'RNK-RECARM-NS25',0
 stub:       retf
 
 h_field_reg:
@@ -168,6 +170,8 @@ h_field:
 h_main_loop:
         pusha
         push es
+        call uc_load
+        call uc_flush
         call lves_ax
         cld
         call ns_poll
@@ -212,6 +216,7 @@ h_main_exit:
         mov byte [es:LV_ERR],0
         call ns_cancel
         call pass_end_now
+        call uc_flush
         and byte [es:LV_FLAGS],F_VRES
         pop es
         popa
@@ -278,7 +283,10 @@ engine:
         push ds
         mov ax,DSEG
         mov ds,ax
-        call lves_ax
+        call uc_ok
+        jne .nu
+        call UCSEG:0x0010
+.nu:    call lves_ax
         test byte [es:LV_F3],F3_CNT
         jz .nn
         test byte [es:LV_F3],F3_SEEN
@@ -566,17 +574,21 @@ erase_hook:
         push ax
         push es
         call lves_ax
-        test byte [es:LV_F3],F3_ERAS
-        jz .os
         cmp di,0x9208
         jne .os
+        test byte [es:LV_F3],F3_ERAS
+        jz .ud
         mov al,[0xE760]
         cmp al,[es:LV_PKT+2]
-        jne .os
+        jne .ud
         mov al,[0xE75F]
         cmp al,[es:LV_PKT+1]
-        jne .os
+        jne .ud
         call erase_decide
+        jc .del
+.ud:    call uc_ok
+        jne .os
+        call UCSEG:0x0019
         jc .del
 .os:    pop es
         pop ax
@@ -1974,6 +1986,74 @@ ncall_ax:
         push ax
         retf
 .b:     ret
+
+UCSEG    equ 0x6F14
+UC_MAGIC equ 0x4E55
+
+uc_ok:
+        push es
+        push ax
+        mov ax,UCSEG
+        mov es,ax
+        cmp word [es:0],UC_MAGIC
+        pop ax
+        pop es
+        ret
+
+uc_load:
+        call uc_ok
+        je .r
+        pusha
+        push ds
+        push es
+        pushf
+        cli
+        mov dx,0xFF3A
+        mov ax,0x002A
+        out dx,ax
+        mov ax,0x7400
+        mov ds,ax
+        mov ax,UCSEG
+        mov es,ax
+        xor si,si
+        xor di,di
+        mov cx,0x400
+        cld
+        rep movsw
+        mov ax,0x003D
+        out dx,ax
+        popf
+        pop es
+        pop ds
+        popa
+.r:     ret
+
+uc_flush:
+        call uc_ok
+        jne .r
+        call UCSEG:0x001C
+.r:     ret
+
+h_help:
+        cmp si,0x48
+        je .u
+        mov bx,si
+        cmp bx,0x65
+        jmp 0xC303:0x0933
+.u:     pusha
+        push es
+        call uc_ok
+        jne .x
+        call UCSEG:0x0016
+.x:     pop es
+        popa
+        jmp 0xC303:0x0BBD
+
+h_rec:
+        call uc_ok
+        jne .j
+        call UCSEG:0x0013
+.j:     jmp 0xDD46:0x0011
 
 txt_rdy: db 'RDY'
 txt_rec: db 'REC'
