@@ -47,6 +47,11 @@ F3_FOUND equ 0x08
 F3_POUT  equ 0x10
 F3_PREQ  equ 0x20
 F3_BUSY  equ F3_CNT|F3_POUT|F3_PREQ
+F3_DROP  equ 0x40
+
+TBSEG    equ 0x6FD4
+TB_NEWB  equ 0x140
+TB_NEWT  equ 0x142
 WARM     equ 100
 LATE     equ 8
 
@@ -93,7 +98,7 @@ v_release:  jmp near h_release
 v_es:       jmp near stub
 v_inloop:   jmp near h_inloop
 v_erase:    jmp near erase_hook
-version:    db 'RNK-RECARM-NS20',0
+version:    db 'RNK-RECARM-NS21',0
 stub:       retf
 
 h_field_reg:
@@ -300,8 +305,12 @@ engine:
         jmp .nn
 .nh:    cmp ax,[es:LV_PASS]
         jb .nn
-        and byte [es:LV_F3],~(F3_CNT|F3_ERAS) & 0xFF
         call note_release
+        call win_end
+        cmp [es:LV_NCNT],ax
+        jbe .nn
+        call tbl_commit
+        and byte [es:LV_F3],~(F3_CNT|F3_ERAS) & 0xFF
         test byte [es:LV_F3],F3_POUT
         jz .nn
         or byte [es:LV_F3],F3_PREQ
@@ -406,6 +415,11 @@ engine:
         jz .de
         sub cx,dx
 .de:    mov [es:LV_F3],bl
+        push ds
+        mov ax,TBSEG
+        mov ds,ax
+        mov word [TB_NEWB],0
+        pop ds
         push cx
         call get_tenths
         LVES
@@ -585,8 +599,9 @@ erase_hook:
 erase_decide:
         push bx
         push dx
+        push si
         test byte [es:LV_F3],F3_SEEN
-        jz .nm
+        jz .t
         mov ax,[0x76FA]
         mov dx,ax
         shl ax,4
@@ -596,29 +611,104 @@ erase_decide:
         add ax,4
         adc dx,0
         cmp ax,[es:LV_PLO]
-        jne .nm
+        jne .t
         cmp dl,[es:LV_PHI]
-        jne .nm
-        or byte [es:LV_F3],F3_FOUND
+        je .new
+.t:     test byte [es:LV_F3],F3_FOUND
+        jnz .old
+        mov bx,[es:LV_PASS]
+        add bx,[es:LV_D]
+        cmp bx,[es:LV_NCNT]
+        jne .old
+.new:   or byte [es:LV_F3],F3_FOUND
+        mov bx,[0x9240]
+        mov dx,[0x923C]
+        inc bx
+        push ds
+        mov ax,TBSEG
+        mov ds,ax
+        mov [TB_NEWB],bx
+        mov [TB_NEWT],dx
+        pop ds
         jmp short .keep
-.nm:    mov bx,[es:LV_PASS]
-        mov ax,[es:LV_D]
-        test ax,ax
-        jns .e
-        add bx,ax
-.e:     mov ax,[es:LV_NCNT]
-        cmp ax,bx
-        jb .del
-        test byte [es:LV_F3],F3_FOUND
-        jnz .del
-        cmp ax,bx
+.old:   test byte [es:LV_F3],F3_DROP
+        jnz .keep
+        cmp byte [es:LV_PAD],64
+        jae .keep
+        cmp byte [0xE761],0x7F
         jne .keep
-        or byte [es:LV_F3],F3_FOUND
-.keep:  clc
+        cmp byte [0xE762],0x40
+        jne .keep
+        mov bx,[0x9240]
+        inc bx
+        mov dx,[0x923C]
+        mov al,5
+        mul byte [es:LV_PAD]
+        mov si,ax
+        mov ah,[0xE75F]
+        push ds
+        push ax
+        mov ax,TBSEG
+        mov ds,ax
+        pop ax
+        cmp [si],bx
+        jne .no
+        cmp [si+2],dx
+        jne .no
+        cmp [si+4],ah
+        jne .no
+        pop ds
+        or byte [es:LV_F3],F3_DROP
+        stc
         jmp short .x
-.del:   stc
-.x:     pop dx
+.no:    pop ds
+.keep:  clc
+.x:     pop si
+        pop dx
         pop bx
+        ret
+
+win_end:
+        mov ax,[es:LV_PASS]
+        test byte [es:LV_F3],F3_ERAS
+        jz .m
+        add ax,[es:LV_D]
+        mov dx,[es:LV_PASS]
+        dec dx
+        cmp ax,dx
+        jge .r
+.m:     mov ax,[es:LV_PASS]
+        dec ax
+.r:     ret
+
+tbl_commit:
+        push ax
+        push bx
+        push cx
+        push dx
+        push ds
+        cmp byte [es:LV_PAD],64
+        jae .x
+        mov al,5
+        mul byte [es:LV_PAD]
+        mov bx,ax
+        mov cl,[es:LV_PKT+1]
+        mov ax,TBSEG
+        mov ds,ax
+        xor ax,ax
+        xor dx,dx
+        test byte [es:LV_F3],F3_FOUND
+        jz .w
+        mov ax,[TB_NEWB]
+        mov dx,[TB_NEWT]
+.w:     mov [bx],ax
+        mov [bx+2],dx
+        mov [bx+4],cl
+.x:     pop ds
+        pop dx
+        pop cx
+        pop bx
+        pop ax
         ret
 
 pass_end_now:
@@ -626,7 +716,10 @@ pass_end_now:
         cli
         test byte [es:LV_F3],F3_BUSY
         jz .no
-        and byte [es:LV_F3],~(F3_BUSY|F3_ERAS) & 0xFF
+        test byte [es:LV_F3],F3_CNT
+        jz .c
+        call tbl_commit
+.c:     and byte [es:LV_F3],~(F3_BUSY|F3_ERAS) & 0xFF
         popf
         call note_release
         jmp punch_out
