@@ -98,7 +98,8 @@ v_release:  jmp near h_release
 v_es:       jmp near stub
 v_inloop:   jmp near h_inloop
 v_erase:    jmp near erase_hook
-version:    db 'RNK-RECARM-NS21',0
+v_wbatch:   jmp near wbatch
+version:    db 'RNK-RECARM-NS22',0
 stub:       retf
 
 h_field_reg:
@@ -1651,6 +1652,315 @@ txt_err: db 'NO PAD '
          db 'LOOP?  '
          db 'TOO LNG'
          db 'MISSED '
+
+%macro NCALL 1
+        push cs
+        push %%back
+        push word 0xE6E6
+        push word 0xF080
+        push word %1
+        retf
+%%back:
+%endmacro
+
+WC_SEG   equ 0x7800
+WB_MAX   equ 64
+
+wbatch:
+        pusha
+        push es
+        NCALL 0x1486
+        cmp word [bp-0x4e],0
+        jne .draw
+        call wb_need
+        jnc .draw
+        call wb_run
+.draw:  NCALL 0x163F
+        pop es
+        popa
+        retf
+
+wb_need:
+        push cx
+        push si
+        xor si,si
+.l:     cmp si,[bp-0x14]
+        jae .no
+        cmp si,WB_MAX
+        jae .no
+        mov al,[ss:bp+si-0x100]
+        call wb_cached
+        jc .yes
+        inc si
+        jmp short .l
+.no:    clc
+        jmp short .x
+.yes:   stc
+.x:     pop si
+        pop cx
+        ret
+
+wb_cached:
+        push ax
+        push bx
+        push cx
+        push dx
+        push si
+        push di
+        push ds
+        push es
+        xor ah,ah
+        mov bx,0x24
+        mul bx
+        add ax,0x4800
+        mov si,ax
+        mov ax,0xA2AE
+        mov ds,ax
+        cmp byte [si],0
+        je .ok
+        mov ax,[si+0x1C]
+        mov dx,[si+0x1E]
+        mov cx,ax
+        or cx,dx
+        jz .ok
+        cmp dx,0x100
+        jae .ok
+        cmp word [si+0x22],0x100
+        jae .ok
+        mov ax,WC_SEG
+        mov es,ax
+        mov di,0x40
+        mov cx,64
+.e:     mov ax,[es:di]
+        cmp ax,0xFFFF
+        je .nx
+        and ax,0x7FFF
+        cmp ax,si
+        jne .nx
+        push cx
+        push si
+        push di
+        add di,2
+        mov cx,8
+        cld
+        repe cmpsw
+        pop di
+        pop si
+        pop cx
+        jne .nx
+        mov ax,[si+0x1C]
+        cmp ax,[es:di+0x12]
+        jne .nx
+        cmp ax,[es:di+0x20]
+        jne .nx
+        mov ax,[si+0x1E]
+        cmp ax,[es:di+0x14]
+        jne .nx
+        cmp ax,[es:di+0x22]
+        jne .nx
+        mov ax,[si+0x20]
+        cmp ax,[es:di+0x16]
+        jne .nx
+        mov ax,[si+0x22]
+        cmp ax,[es:di+0x18]
+        jne .nx
+        xor ax,ax
+        cmp byte [si+0x13],0
+        je .st
+        inc ax
+.st:    cmp ax,[es:di+0x1A]
+        jne .nx
+        cmp word [es:di+0x1C],0
+        jne .nx
+        cmp word [es:di+0x1E],0
+        jne .nx
+        jmp short .ok
+.nx:    add di,0x1FC
+        loop .e
+        stc
+        jmp short .x
+.ok:    clc
+.x:     pop es
+        pop ds
+        pop di
+        pop si
+        pop dx
+        pop cx
+        pop bx
+        pop ax
+        ret
+
+wb_run:
+        push word [bp-0x12]
+        push word [bp-0x56]
+        mov word [bp-0x56],0
+        inc byte [0x9757]
+        call 0xCFC6:0x0D93
+        xor si,si
+.l:     cmp si,[bp-0x14]
+        jae .end
+        cmp si,WB_MAX
+        jae .end
+        mov al,[ss:bp+si-0x100]
+        call wb_cached
+        jnc .nx
+        push si
+        call wb_save
+        mov [bp-0x12],si
+        NCALL 0x09E8
+        cmp word [bp-0x1a],0
+        jne .rs
+        cmp word [bp-0x6c],0
+        je .rs
+        call wb_proc
+.rs:    call wb_restore
+        pop si
+        cmp word [bp-0x4e],0
+        jne .end
+        cmp word [bp-0x50],0
+        jne .end
+.nx:    inc si
+        jmp short .l
+.end:   pushf
+        cli
+        dec byte [0x9757]
+        jnz .bk
+        mov word [0xFFA6],1
+.bk:    popf
+        pop word [bp-0x56]
+        pop word [bp-0x12]
+        mov word [bp-0x50],0
+        NCALL 0x09E8
+        NCALL 0x1DEE
+        ret
+
+wb_proc:
+        mov cx,20
+.a:     push cx
+        call 0xD1F7:0x0126
+        pop cx
+        or ax,ax
+        jnz .x
+        push cx
+        call 0xCFC6:0x0D75
+        pop cx
+        or ax,ax
+        jz .go
+        push cx
+        call 0xD1F7:0x012F
+        call wb_tick
+        pop cx
+        loop .a
+        ret
+.go:    NCALL 0xE70B
+        cmp word [bp-0x50],0
+        jne .e
+        cmp word [bp-0x4e],0
+        jne .e
+        cmp word [bp-0x1e],0xEC
+        jne .e
+        NCALL 0x0D70
+        mov word [bp-0x6c],0
+        mov word [bp-0x116],0
+.e:     mov word [bp-0x56],0
+        call 0xD1F7:0x00E3
+        call 0xD1F7:0x012F
+.x:     ret
+
+wb_tick:
+        mov ax,[0xD69F]
+.w:     cmp ax,[0xD69F]
+        je .w
+        ret
+
+WB_SAVE  equ 0x150
+wb_save:
+        push ax
+        push bx
+        push cx
+        push si
+        push di
+        push ds
+        push es
+        mov cl,al
+        mov ax,TBSEG
+        mov es,ax
+        mov [es:WB_SAVE],cl
+        xor ch,ch
+        mov bx,cx
+        shr bx,3
+        mov ax,WC_SEG
+        mov ds,ax
+        mov al,[bx+0x7FEC]
+        mov [es:WB_SAVE+1],al
+        mov al,cl
+        xor ah,ah
+        mov bx,0x24
+        mul bx
+        add ax,0x4812
+        mov si,ax
+        mov ax,0xA2AE
+        mov ds,ax
+        mov di,WB_SAVE+2
+        mov cx,10
+        cld
+        rep movsb
+        pop es
+        pop ds
+        pop di
+        pop si
+        pop cx
+        pop bx
+        pop ax
+        ret
+
+wb_restore:
+        push ax
+        push bx
+        push cx
+        push si
+        push di
+        push ds
+        push es
+        mov ax,TBSEG
+        mov ds,ax
+        mov cl,[WB_SAVE]
+        xor ch,ch
+        mov bx,cx
+        shr bx,3
+        mov al,1
+        and cl,7
+        shl al,cl
+        test [WB_SAVE+1],al
+        jnz .x
+        mov ax,WC_SEG
+        mov es,ax
+        mov al,[WB_SAVE+1]
+        mov [es:bx+0x7FEC],al
+        mov al,[WB_SAVE]
+        xor ah,ah
+        mov bx,0x24
+        mul bx
+        add ax,0x4812
+        mov di,ax
+        mov ax,0xA2AE
+        mov es,ax
+        mov si,WB_SAVE+2
+        mov cx,10
+        cld
+        pushf
+        cli
+        rep movsb
+        popf
+.x:     pop es
+        pop ds
+        pop di
+        pop si
+        pop cx
+        pop bx
+        pop ax
+        ret
+
 txt_rdy: db 'RDY'
 txt_rec: db 'REC'
 txt_bsy: db '...'
