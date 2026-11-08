@@ -99,7 +99,8 @@ v_es:       jmp near stub
 v_inloop:   jmp near h_inloop
 v_erase:    jmp near erase_hook
 v_wbatch:   jmp near wbatch
-version:    db 'RNK-RECARM-NS22',0
+v_tune:     jmp near tune_play
+version:    db 'RNK-RECARM-NS23',0
 stub:       retf
 
 h_field_reg:
@@ -1674,6 +1675,7 @@ wbatch:
         jne .draw
         call wb_need
         jnc .draw
+        NCALL 0x163F
         call wb_run
 .draw:  NCALL 0x163F
         pop es
@@ -1960,6 +1962,20 @@ wb_restore:
         pop bx
         pop ax
         ret
+
+tune_play:
+        mov al,[es:bx+0x12]
+        cbw
+        cmp word [bp-0x118],1
+        jne .r
+        add ax,[bp-0x12C]
+        cmp ax,0x78
+        jle .a
+        mov ax,0x78
+.a:     cmp ax,-0x78
+        jge .r
+        mov ax,-0x78
+.r:     retf
 
 txt_rdy: db 'RDY'
 txt_rec: db 'REC'
