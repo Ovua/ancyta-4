@@ -1,4 +1,4 @@
-[map symbols recarm_ns15.map]
+[map symbols recarm_ns16.map]
 
         bits 16
         cpu 186
@@ -32,8 +32,7 @@ LV_PKT   equ 0x3A
 LV_NCNT  equ LV_SCAN
 
 F2_NOTE  equ 0x01
-LV_LEDK  equ 0x3F
-LEDT     equ 5
+F2_CANC  equ 0x02
 WARM     equ 100
 LATE     equ 8
 
@@ -79,7 +78,7 @@ v_valloc:   jmp near h_valloc
 v_release:  jmp near h_release
 v_es:       jmp near stub
 v_inloop:   jmp near h_inloop
-version:    db 'RNK-RECARM-NS15',0
+version:    db 'RNK-RECARM-NS16',0
 stub:       retf
 
 h_field_reg:
@@ -271,16 +270,7 @@ engine:
         cmp ax,[es:LV_PASS]
         jb .nn
         call note_release
-.nn:    test byte [es:LV_FLAGS],F_VRES
-        jz .nl
-        mov al,[0xD69F]
-        sub al,[es:LV_LEDK]
-        cmp al,LEDT
-        jb .nl
-        mov al,[0xD69F]
-        mov [es:LV_LEDK],al
-        call led_refresh
-.nl:    mov al,[es:LV_STATE]
+.nn:    mov al,[es:LV_STATE]
         cmp al,ST_WAIT
         je .wait
         cmp al,ST_OPEN
@@ -304,6 +294,8 @@ engine:
         jb .r
         jmp .post
 .wait:  test byte [es:LV_FLAGS],F_LATCH
+        jnz .post
+        test byte [es:LV_F2],F2_CANC
         jnz .post
 
         call rec_mode
@@ -338,7 +330,15 @@ engine:
         jmp short .r
 .stop:  and byte [es:LV_FLAGS],~F_SCAN & 0xFF
         jmp short .r
-.trig:
+.trig:  push cx
+        call calc_take
+        pop cx
+        jnc .tok
+        mov byte [es:LV_ERR],E_LONG
+        and byte [es:LV_FLAGS],~F_SCAN & 0xFF
+        or byte [es:LV_F2],F2_CANC
+        jmp .post
+.tok:
 
         mov [es:LV_PASS],cx
         mov word [es:LV_NCNT],0
@@ -435,31 +435,6 @@ note_release:
         mov al,0x80
         jmp send_note
 .no:    popf
-        ret
-
-led_refresh:
-        pusha
-        mov ah,[0x89F2]
-        mov al,1
-        int 0x46
-        mov ah,[0x974C]
-        mov al,2
-        int 0x46
-        mov ah,[0xA7B6]
-        mov al,3
-        int 0x46
-        mov ah,[0xA7B7]
-        mov al,4
-        int 0x46
-        mov ah,[0x974D]
-        mov al,5
-        int 0x46
-        cmp byte [0x974D],0
-        jne .r
-        push es
-        FCALL 0xDCA2,0x0371
-        pop es
-.r:     popa
         ret
 
 rec_mode:
@@ -714,6 +689,7 @@ ns_arm:
         pop si
         leave
         call pass_ticks
+        jcxz .lok
         call calc_take
         jnc .lok
         mov byte [es:LV_ERR],E_LONG
@@ -761,7 +737,11 @@ build_name:
         ret
 
 ns_poll:
-        mov al,[es:LV_STATE]
+        test byte [es:LV_F2],F2_CANC
+        jz .nc
+        and byte [es:LV_F2],~F2_CANC & 0xFF
+        jmp ns_cancel
+.nc:    mov al,[es:LV_STATE]
         cmp al,ST_OPEN
         je .go
         cmp al,ST_WAIT
