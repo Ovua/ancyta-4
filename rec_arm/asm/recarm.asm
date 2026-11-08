@@ -82,10 +82,7 @@ E_MISS   equ 7
         call %1:%2
 %endmacro
 %macro LVES 0
-        push ax
-        mov ax,LVSEG
-        mov es,ax
-        pop ax
+        call lves
 %endmacro
 
 v_engine:   jmp near engine
@@ -100,14 +97,13 @@ v_inloop:   jmp near h_inloop
 v_erase:    jmp near erase_hook
 v_wbatch:   jmp near wbatch
 v_tune:     jmp near tune_play
-version:    db 'RNK-RECARM-NS23',0
+version:    db 'RNK-RECARM-NS24',0
 stub:       retf
 
 h_field_reg:
         pusha
         push es
-        mov ax,LVSEG
-        mov es,ax
+        call lves_ax
         cld
         cmp byte [es:LV_STATE],ST_OFF
         jne .k
@@ -162,8 +158,7 @@ h_field:
         jmp 0xC303:0x02E7
 .our:   pusha
         push es
-        mov ax,LVSEG
-        mov es,ax
+        call lves_ax
         cld
         call field_change
         pop es
@@ -173,8 +168,7 @@ h_field:
 h_main_loop:
         pusha
         push es
-        mov ax,LVSEG
-        mov es,ax
+        call lves_ax
         cld
         call ns_poll
         call async_draw
@@ -194,8 +188,7 @@ h_inloop:
         push ax
         pusha
         push es
-        mov ax,LVSEG
-        mov es,ax
+        call lves_ax
         cld
         test byte [es:LV_FLAGS],F_INMAIN
         jz .x
@@ -214,8 +207,7 @@ h_main_exit:
         leave
         pusha
         push es
-        mov ax,LVSEG
-        mov es,ax
+        call lves_ax
         cld
         mov byte [es:LV_ERR],0
         call ns_cancel
@@ -286,8 +278,7 @@ engine:
         push ds
         mov ax,DSEG
         mov ds,ax
-        mov ax,LVSEG
-        mov es,ax
+        call lves_ax
         test byte [es:LV_F3],F3_CNT
         jz .nn
         test byte [es:LV_F3],F3_SEEN
@@ -574,8 +565,7 @@ note_seen:
 erase_hook:
         push ax
         push es
-        mov ax,LVSEG
-        mov es,ax
+        call lves_ax
         test byte [es:LV_F3],F3_ERAS
         jz .os
         cmp di,0x9208
@@ -960,8 +950,7 @@ ns_arm:
         jmp .err1
 .geo:
         incbin "ns_geom.bin"
-        mov ax,LVSEG
-        mov es,ax
+        call lves_ax
         mov ax,[bp-6]
         mov [es:LV_SAVE+0],ax
         mov ax,[bp-8]
@@ -986,8 +975,7 @@ ns_arm:
         call seq_resume
         mov byte [0x5640],0
 
-        mov ax,LVSEG
-        mov es,ax
+        call lves_ax
         or byte [es:LV_FLAGS],F_VRES
         mov ax,[0xD69F]
         mov [es:LV_TICK],ax
@@ -1011,10 +999,7 @@ ns_arm:
         pop di
         pop si
         leave
-        push ax
-        mov ax,LVSEG
-        mov es,ax
-        pop ax
+        call lves
         mov byte [es:LV_STATE],ST_OFF
 .err0:  mov [es:LV_ERR],al
         stc
@@ -1655,13 +1640,8 @@ txt_err: db 'NO PAD '
          db 'MISSED '
 
 %macro NCALL 1
-        push cs
-        push %%back
-        push word 0xE6E6
-        push word 0xF080
-        push word %1
-        retf
-%%back:
+        mov ax,%1
+        call ncall_ax
 %endmacro
 
 WC_SEG   equ 0x7800
@@ -1976,6 +1956,24 @@ tune_play:
         jge .r
         mov ax,-0x78
 .r:     retf
+
+lves:   push ax
+        call lves_ax
+        pop ax
+        ret
+lves_ax:
+        mov ax,LVSEG
+        mov es,ax
+        ret
+
+ncall_ax:
+        push cs
+        push word .b
+        push word 0xE6E6
+        push word 0xF080
+        push ax
+        retf
+.b:     ret
 
 txt_rdy: db 'RDY'
 txt_rec: db 'REC'
