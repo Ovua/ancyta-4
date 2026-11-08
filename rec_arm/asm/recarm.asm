@@ -93,7 +93,7 @@ v_release:  jmp near h_release
 v_es:       jmp near stub
 v_inloop:   jmp near h_inloop
 v_erase:    jmp near erase_hook
-version:    db 'RNK-RECARM-NS19',0
+version:    db 'RNK-RECARM-NS20',0
 stub:       retf
 
 h_field_reg:
@@ -1289,9 +1289,27 @@ ns_exit:
         inc di
         cmp di,0x20
         jl .v
+        call led_replay
         LVES
         and byte [es:LV_FLAGS],~F_VRES & 0xFF
         jmp restore_keys
+
+led_replay:
+        push ds
+        mov ax,0x6FF4
+        mov ds,ax
+        mov dx,[0]
+        pop ds
+        xor cx,cx
+.l:     mov al,cl
+        xor ah,ah
+        shr dx,1
+        adc ah,0
+        int 0x46
+        inc cx
+        cmp cx,16
+        jb .l
+        ret
 
 restore_keys:
         push si
