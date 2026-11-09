@@ -55,6 +55,7 @@ flush:
         call cp8
 .l:     cmp byte [es:D_NDEL],0
         je .done
+        inc byte [es:D_DCNT]
         mov si,D_DEL
         call erase_one
         call del_rm
@@ -100,6 +101,7 @@ erase_one:
         jz .x
         cmp al,0xFF
         je .x
+        mov byte [es:D_DIDX],0
         mov bx,1
 .t:     cmp [0x924A+bx],al
         je .tf
@@ -107,7 +109,8 @@ erase_one:
         cmp bx,100
         jb .t
         jmp short .x
-.tf:    mov di,D_BLK
+.tf:    mov [es:D_DIDX],bl
+        mov di,D_BLK
         push ax
         xor ax,ax
         mov cx,32

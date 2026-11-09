@@ -107,7 +107,7 @@ v_rec:      jmp near h_rec
 v_extra:    jmp near h_extra
 v_ns295:    jmp near h_ns295
 v_fhelp:    jmp near h_fhelp
-version:    db 'RNK-RECARM-NS29',0
+version:    db 'RNK-RECARM-NS30',0
 stub:       retf
 
 h_field_reg:
@@ -209,7 +209,8 @@ h_inloop:
         jz .x
         call ns_poll
         call async_draw
-.x:     pop es
+.x:     call diag_poll
+        pop es
         popa
         pop ax
         pop bp
@@ -222,6 +223,9 @@ h_main_exit:
         leave
         pusha
         push es
+        mov ax,UDSEG
+        mov es,ax
+        mov byte [es:D_DSHOW],0
         call lves_ax
         cld
         mov byte [es:LV_ERR],0
@@ -2024,6 +2028,19 @@ h_help:
         push es
         mov ax,UDSEG
         mov es,ax
+        mov al,[es:D_NLOG]
+        mov [es:D_DSNAP],al
+        mov al,[0xA7AE]
+        mov [es:D_DSNAP+1],al
+        mov al,[0x9208]
+        mov [es:D_DSNAP+2],al
+        mov ax,0xFFFF
+        mov [es:D_DSNAP+3],ax
+        mov [es:D_DSNAP+5],ax
+        mov [es:D_DSNAP+7],al
+        mov byte [es:D_DIDX],0xEE
+        mov byte [es:D_DCNT],0
+        mov byte [es:D_DSHOW],1
         pushf
         cli
         mov al,[es:D_NLOG]
@@ -2049,6 +2066,13 @@ h_help:
         cld
         rep movsw
         pop ds
+        mov ax,[es:di-2]
+        mov [es:D_DSNAP+3],ax
+        mov al,[es:di-6]
+        mov [es:D_DSNAP+5],al
+        mov ax,[es:di-4]
+        mov [es:D_DSNAP+6],ah
+        mov [es:D_DSNAP+7],al
         inc byte [es:D_NDEL]
 .n:     popf
         pop es
@@ -2067,6 +2091,100 @@ h_fhelp:
         jmp 0xB060:0x06AD
 .hlp:   jmp 0xB060:0x0428
 .no:    jmp 0xB060:0x0459
+
+%macro DFLD 2
+        mov al,%1
+        stosb
+        mov al,[%2]
+        call dhex
+        mov al,' '
+        stosb
+%endmacro
+diag_poll:
+        push es
+        mov ax,UDSEG
+        mov es,ax
+        mov al,[es:D_DSHOW]
+        cmp al,1
+        jb .x
+        cmp al,3
+        jae .x
+        cmp byte [0xD6AB],0
+        jne .x
+        inc byte [es:D_DSHOW]
+        cmp al,2
+        jne .x
+        call diag_draw
+.x:     pop es
+        ret
+
+diag_draw:
+        push bp
+        mov bp,sp
+        sub sp,44
+        push ss
+        lea ax,[bp-2]
+        push ax
+        push ss
+        lea ax,[bp-1]
+        push ax
+        FCALL 0xB1B1,0x0081
+        add sp,8
+        push ds
+        mov ax,UDSEG
+        mov ds,ax
+        push ss
+        pop es
+        lea di,[bp-44]
+        cld
+        DFLD 'L',D_DSNAP
+        DFLD 'M',D_DSNAP+1
+        DFLD 'S',D_DSNAP+2
+        DFLD 'N',D_DSNAP+3
+        DFLD 'K',D_DSNAP+4
+        DFLD 'B',D_DSNAP+5
+        mov al,'P'
+        stosb
+        mov al,[D_DSNAP+6]
+        call dhex
+        mov al,[D_DSNAP+7]
+        call dhex
+        mov al,' '
+        stosb
+        DFLD 'I',D_DIDX
+        mov al,'E'
+        stosb
+        mov al,[D_DCNT]
+        call dhex
+        mov al,0
+        stosb
+        pop ds
+        mov ax,0x0700
+        call gotoxy
+        push ss
+        lea ax,[bp-44]
+        push ax
+        FCALL 0xB1B1,0x005B
+        add sp,4
+        mov ah,[bp-2]
+        mov al,[bp-1]
+        call gotoxy
+        mov sp,bp
+        pop bp
+        ret
+
+dhex:
+        push ax
+        shr al,4
+        call .n
+        pop ax
+        and al,0x0F
+.n:     add al,'0'
+        cmp al,'9'
+        jbe .s
+        add al,7
+.s:     stosb
+        ret
 
 h_rec:
         push ax

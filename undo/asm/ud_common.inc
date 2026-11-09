@@ -8,6 +8,11 @@ D_NEWP   equ 0x009
 D_NLOG   equ 0x00A
 D_NDEL   equ 0x00B
 D_NPEND  equ 0x00C
+D_DIDX   equ 0x00D
+D_DCNT   equ 0x00E
+D_DSHOW  equ 0x00F
+D_DSNAP  equ 0x018
+
 D_SAVE   equ 0x010
 D_PEND   equ 0x020
 PEND_MAX equ 16
