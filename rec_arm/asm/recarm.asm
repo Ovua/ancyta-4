@@ -34,6 +34,9 @@ LV_NCNT  equ LV_SCAN
 F2_NOTE  equ 0x01
 F2_CANC  equ 0x02
 F2_HOLD  equ 0x04
+F2_GEO   equ 0x08
+LIVE_ON  equ 0x8634
+
 LV_HOLDAT equ LV_PIDX
 
 LV_D     equ LV_PTICK
@@ -101,11 +104,17 @@ v_wbatch:   jmp near wbatch
 v_tune:     jmp near tune_play
 v_help:     jmp near h_help
 v_rec:      jmp near h_rec
-version:    db 'RNK-RECARM-NS26',0
+v_extra:    jmp near h_extra
+v_ns295:    jmp near h_ns295
+version:    db 'RNK-RECARM-NS27',0
 stub:       retf
 
 h_field_reg:
-        pusha
+        cmp byte [LIVE_ON],0
+        jne .on
+        FCALL 0xC303,0x0FD2
+        retf
+.on:    pusha
         push es
         call lves_ax
         cld
@@ -957,9 +966,14 @@ ns_arm:
         je .err1
         mov al,E_NOMEM
         jmp .err1
-.geo:
-        incbin "ns_geom.bin"
+.geo:   push es
+        call lves
+        or byte [es:LV_F2],F2_GEO
+        pop es
+        jmp 0xC6C2:0x00BF
+..@geo_back:
         call lves_ax
+        and byte [es:LV_F2],~F2_GEO & 0xFF
         mov ax,[bp-6]
         mov [es:LV_SAVE+0],ax
         mov ax,[bp-8]
@@ -2064,6 +2078,39 @@ u_drop:
 .x:     pop es
         popa
         ret
+
+h_ns295:
+        push ax
+        push es
+        call lves_ax
+        test byte [es:LV_F2],F2_GEO
+        pop es
+        pop ax
+        jz .nat
+        jmp ..@geo_back
+.nat:   push byte 0
+        push byte 1
+        FCALL 0xB1B1,0x0026
+        jmp 0xC6C2:0x029E
+
+h_extra:
+        mov ax,0x0716
+        call gotoxy
+        push byte 3
+        push ds
+        push byte 0x20
+        push ds
+        push word LIVE_ON
+        push cs
+        push word txt_live
+        FCALL 0xB354,0x01C6
+        add sp,14
+        push byte 0
+        push byte 7
+        FCALL 0xB1B1,0x0026
+        add sp,4
+        retf
+txt_live: db 'Live sampling:',0
 
 txt_rdy: db 'RDY'
 txt_rec: db 'REC'
