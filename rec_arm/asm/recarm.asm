@@ -106,7 +106,7 @@ v_help:     jmp near h_help
 v_rec:      jmp near h_rec
 v_extra:    jmp near h_extra
 v_ns295:    jmp near h_ns295
-version:    db 'RNK-RECARM-NS27',0
+version:    db 'RNK-RECARM-NS28',0
 stub:       retf
 
 h_field_reg:
@@ -1678,7 +1678,6 @@ wbatch:
         jne .draw
         call wb_need
         jnc .draw
-        NCALL 0x163F
         call wb_run
 .draw:  NCALL 0x163F
         pop es
@@ -1817,7 +1816,9 @@ wb_run:
         jne .rs
         cmp word [bp-0x6c],0
         je .rs
+        NCALL 0x163F
         call wb_proc
+
 .rs:    call wb_restore
         pop si
         cmp word [bp-0x4e],0
