@@ -106,7 +106,8 @@ v_help:     jmp near h_help
 v_rec:      jmp near h_rec
 v_extra:    jmp near h_extra
 v_ns295:    jmp near h_ns295
-version:    db 'RNK-RECARM-NS28',0
+v_fhelp:    jmp near h_fhelp
+version:    db 'RNK-RECARM-NS29',0
 stub:       retf
 
 h_field_reg:
@@ -1795,7 +1796,21 @@ wb_cached:
         ret
 
 wb_run:
-        push word [bp-0x12]
+        cmp byte [0x9208],0
+        jnl .st
+        mov al,[0x8C8C]
+        cbw
+        push ax
+        call 0xE0AA:0x000A
+        add sp,2
+.st:    mov cx,50
+.sw:    cmp byte [0xA7AE],0
+        jne .sn
+        test byte [0xA7AF],0x3F
+        jz .sk
+.sn:    call wb_tick
+        loop .sw
+.sk:    push word [bp-0x12]
         push word [bp-0x56]
         mov word [bp-0x56],0
         inc byte [0x9757]
@@ -2040,6 +2055,18 @@ h_help:
         popa
         call U_FLUSH
         jmp 0xC303:0x0BBD
+
+h_fhelp:
+        cmp byte [bp-1],0x48
+        jne .no
+        cmp word [bp+2],0x0922
+        jne .hlp
+        cmp word [bp+4],0xC303
+        jne .hlp
+        mov si,0x0048
+        jmp 0xB060:0x06AD
+.hlp:   jmp 0xB060:0x0428
+.no:    jmp 0xB060:0x0459
 
 h_rec:
         push ax
