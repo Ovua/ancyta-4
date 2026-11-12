@@ -5,7 +5,7 @@
         call %1:%2
 %endmacro
 entry:  jmp near song_page
-        db 'RKSONG00'
+        db 'RKSONG0B'
 
 song_page:
         push bp
@@ -15,6 +15,8 @@ song_page:
         push di
         FCALL 0xB060,0x000D
         call cls
+        xor ax,ax
+        call gotorow
         push cs
         push word t_title
         FCALL 0xEBFF,0x0000
@@ -116,6 +118,6 @@ prnum2:
         pop bp
         ret
 
-t_title: db 'SONG - TAPPA 0',0
+t_title: db 'SONG - TAPPA 0B',0
 t_sp:    db '  ',0
 t_foot:  db 'PROVA: MAIN o altri modi per uscire',0
