@@ -1,0 +1,39 @@
+bits 16
+cpu 186
+org 5
+pushf
+pusha
+push ds
+push es
+cld
+mov ax,0xa800
+mov ds,ax
+xor si,si
+mov ax,0x06df
+mov es,ax
+xor di,di
+mov cx,4083
+rep movsb
+mov ax,0xa900
+mov ds,ax
+xor si,si
+mov ax,0x07df
+mov es,ax
+xor di,di
+mov cx,7988
+rep movsb
+mov ax,0xc000
+mov ds,ax
+xor si,si
+mov ax,0x09df
+mov es,ax
+xor di,di
+mov cx,SONG_LEN
+rep movsb
+pop es
+pop ds
+popa
+popf
+mov ax,0
+mov ds,ax
+jmp 0xfac0:0x94
