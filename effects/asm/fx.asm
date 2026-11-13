@@ -4,7 +4,8 @@
         jmp near tsproc
         db 'RKFX02'
         jmp near fxsel
-        jmp near hmemend
+        jmp near playhook
+        jmp near bpmshow
 
 %include "ts.inc"
 %include "fx2.inc"

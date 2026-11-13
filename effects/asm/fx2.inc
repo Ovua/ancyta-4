@@ -8,9 +8,13 @@ m_cs:   dw 0
 fxsel:  pop word [cs:m_ip]
         pop word [cs:m_cs]
         mov ax,[bp-0x31c]
-        cmp ax,7
+        or ax,ax
+        jnz .s
+        mov ax,9
+        jmp short .p
+.s:     cmp ax,7
         jb .o
-        push bx
+.p:     push bx
         push cx
         push dx
         push si
@@ -38,6 +42,17 @@ RVF:    dw l_size,  2,12, 0,100, 60,0, 86
         dw l_damp,  2,22, 0,100, 40,0, 86
         dw l_pre, 122,22, 0, 40, 10,0,206
         dw l_mix,   2,32, 0,100, 30,0, 86
+TSF:    dw l_from,  2,12,40,240,120,0, 86
+        dw l_to,    2,22,40,240,120,0, 86
+        dw l_q,     2,32, 0,  1,  1,6, 86
+l_from: db 'FROM BPM',0
+l_to:   db 'TO BPM',0
+l_q:    db 'QUALITY',0
+s_fast: db 'FAST',0
+s_high: db 'HIGH',0
+s_ts:   db 'TIME STRETCH',0
+s_sbpm: db 'SET BPM 40-240',0
+s_rng:  db 'RANGE 50-200%',0
 l_size: db 'SIZE',0
 l_decay: db 'DECAY',0
 l_damp: db 'DAMP',0
@@ -53,7 +68,6 @@ s_err:  db 'NOT ENOUGH MEMORY',0
 s_nos:  db 'NO SOUND',0
 s_busy: db 'STOP AUDIO FIRST',0
 s_cncl: db 'CANCELLED',0
-s_pv:   db 'PREVIEW',0
 
 kind:   dw 0
 fsel:   dw 0
@@ -73,9 +87,13 @@ page:   mov [cs:kind],ax
         mov word [cs:ftab],RVF
         mov word [cs:nfld],5
         mov word [cs:cw],118
-        or ax,ax
-        jz .k
+        cmp ax,1
+        jne .r
         jmp eqpage
+.r:     jb .k
+        mov word [cs:ftab],TSF
+        mov word [cs:nfld],3
+        call tsinit
 .k:     mov word [cs:fsel],0
         mov word [cs:msg],0
         mov word [cs:pct],-1
@@ -100,10 +118,7 @@ page:   mov [cs:kind],ax
         jmp .loop
 .k2:    cmp al,0x78
         jne .k3
-        call 0xCFC6:0x0D93
-        call freetmp
-        mov byte [cs:full],1
-        call run
+        call process
         jmp .loop
 .k3:    mov bx,[cs:fsel]
         cmp al,0x3C
@@ -125,15 +140,15 @@ page:   mov [cs:kind],ax
         cmp al,0x2D
         je .chg
         jmp .key
-.up:    sub bx,2
-        cmp word [cs:kind],0
+.up:    dec bx
+        cmp word [cs:kind],2
         je .fs
-        sub bx,2
+        dec bx
         jmp short .fs
-.dn:    add bx,2
-        cmp word [cs:kind],0
+.dn:    inc bx
+        cmp word [cs:kind],2
         je .fs
-        add bx,2
+        inc bx
         jmp short .fs
 .prv:   dec bx
         jmp short .fs
@@ -182,8 +197,82 @@ freetmp:
         mov word [cs:tslot],-1
 .x:     ret
 
-preview:
+ph_ip:  dw 0
+ph_cs:  dw 0
+playhook:
+        add sp,4
+        push bp
+        mov bp,sp
+        cmp word [bp+2],0x125C
+        jne .org
+        cmp word [bp+4],0x7400
+        jne .org
+        mov bp,[bp]
+        cmp word [bp-0x274],2
+        jb .org0
+        cmp word [bp-0x31a],-1
+        jne .org0
+        pop bp
+        pusha
+        push ds
+        push es
+        C74 0x12CE
+        call 0xF800:0x2797
+        call 0xB99A:0x0013
+        mov [bp-0x2c4],ax
+        cmp word [bp-0x2dc],0
+        jne .np
+        mov ax,[bp-0x31a]
+        cmp ax,-1
+        je .np
+        push ax
+        push cs
+        call orgplay
+        add sp,2
+.np:    pop es
+        pop ds
+        popa
+        pop word [cs:ph_ip]
+        pop word [cs:ph_cs]
+        add sp,2
+        push word [cs:ph_cs]
+        push word 0x12BA
+        retf
+.org0:  pop bp
+        jmp short orgplay
+.org:   pop bp
+
+orgplay:
+        push bp
+        mov bp,sp
+        sub sp,0x24
+        jmp 0xCFC6:0x0CEF
+
+process:
+        cmp word [cs:kind],2
+        jne .e
+        jmp tskeep
+.e:     call 0xCFC6:0x0D93
         cmp byte [cs:dirty],0
+        jne .c
+        mov ax,[cs:tslot]
+        cmp ax,-1
+        je .c
+        mov [cs:slot],ax
+        mov word [cs:tslot],-1
+        call run.kp
+        jmp short .x
+.c:     call freetmp
+        mov byte [cs:full],1
+        call run
+.x:     mov byte [cs:dirty],1
+        ret
+
+preview:
+        cmp word [cs:kind],2
+        jne .e
+        jmp tsplay
+.e:     cmp byte [cs:dirty],0
         jne .calc
         cmp word [cs:tslot],-1
         jne .play
@@ -301,20 +390,27 @@ fval:   push bx
         ja .t
         call num
         ret
-.t:     ret
+.t:     mov si,s_fast
+        or ax,ax
+        jz .x
+        mov si,s_high
+.x:     ret
 
-draw:   cmp word [cs:kind],0
-        je .r
+draw:   cmp word [cs:kind],1
+        jne .r
         jmp eqdraw
 .r:     call 0xF080:0xE6E3
         mov si,s_rv
+        mov cx,60
         cmp word [cs:kind],0
         je .t
-        mov si,s_eq
+        mov si,s_ts
+        mov cx,84
 .t:     mov bx,4
         xor dx,dx
+        push cx
         call txt
-        mov bx,60
+        pop bx
         mov si,[cs:msg]
         or si,si
         jz .nm
@@ -445,53 +541,20 @@ run:    mov word [cs:pct],-1
         mov ax,[es:si+0x1e]
         mov [cs:srRhi],ax
         pop es
-        cmp word [cs:kind],0
-        je .src
-        mov ax,[cs:hbl]
-        mov dx,[cs:hbh]
-        add ax,HDR
-        adc dx,0
-        add ax,[bp-0x2a]
-        adc dx,[bp-0x28]
-        mov [cs:srclo],ax
-        mov [cs:srchi],dx
-.src:
         mov al,0
         cmp word [bp-0x1c],0
         je .m
         mov al,1
 .m:     mov [cs:sst],al
-        cmp byte [cs:full],0
-        jne .l
-        cmp word [cs:kind],0
-        je .rvc
-        cmp word [cs:inhi],0
-        jne .c2
-        cmp word [cs:inlo],22050
-        jbe .l
-.c2:    mov word [cs:inlo],22050
-        mov word [cs:inhi],0
-        jmp .l
-.rvc:
-        cmp word [cs:inhi],1
-        jb .l
-        ja .cut
-        cmp word [cs:inlo],0x5888
-        jbe .l
-.cut:   mov word [cs:inlo],0x5888
-        mov word [cs:inhi],1
-.l:     mov ax,[cs:inlo]
+        mov ax,[cs:inlo]
         mov dx,[cs:inhi]
         mov cl,[cs:sst]
         cmp word [cs:kind],0
         jne .eq
         add ax,44100
         adc dx,0
-        cmp byte [cs:full],0
-        je .t1
         add ax,44100
         adc dx,0
-.t1:
         add ax,1
         adc dx,0
         and al,0xFE
@@ -522,11 +585,7 @@ run:    mov word [cs:pct],-1
         jmp .rel
 .b2:    MSG s_calc
         mov word [cs:pct],0
-        cmp byte [cs:full],0
-        jne .b3
-        MSG s_pv
-        mov word [cs:pct],-1
-.b3:    call draw
+        call draw
         call 0xD0C0:0x086F
         call 0xD0C0:0x084D
         or ax,ax
@@ -598,26 +657,20 @@ run:    mov word [cs:pct],-1
         call outblk
         add [cs:posl],cx
         adc word [cs:posh],0
-        cmp byte [cs:full],0
-        jne .fl
-        call getkey
-        jz .bl
-        mov [cs:pk],al
-        push word 0
-        push word 0
-        push word [cs:slot]
-        call 0xD0C0:0x0B19
-        add sp,6
-        MSG 0
-        jmp .rel
-.fl:    inc word [cs:fxnb]
-        test word [cs:fxnb],31
+        inc word [cs:fxnb]
+        test word [cs:fxnb],7
         jnz .bl
         call getkey
         jz .pg
-        cmp al,0x75
+        cmp byte [cs:full],0
+        jne .fl
+        cmp al,0x7A
+        je .ab
+        mov [cs:pk],al
+        jmp short .ab
+.fl:    cmp al,0x75
         jne .pg
-        push word 0
+.ab:    push word 0
         push word 0
         push word [cs:slot]
         call 0xD0C0:0x0B19
@@ -625,7 +678,9 @@ run:    mov word [cs:pct],-1
         MSG s_cncl
         mov word [cs:pct],-1
         jmp .rel
-.pg:    call .pg2
+.pg:    test word [cs:fxnb],31
+        jnz .bl
+        call .pg2
         jmp .bl
 .pg2:   mov ax,[cs:posl]
         mov dx,[cs:posh]
@@ -640,7 +695,7 @@ run:    mov word [cs:pct],-1
         inc bx
         div bx
         mov [cs:pct],ax
-        call draw
+        call pdraw
         ret
 .end:   push es
         mov ax,DLS
@@ -671,7 +726,7 @@ run:    mov word [cs:pct],-1
         MSG 0
         jmp short .rel
 .new:   call .rel
-        MSG s_done
+.kp:    MSG s_done
         mov ax,[cs:slot]
         call 0xF080:0xE6F7
         mov ax,[cs:slot]
@@ -683,21 +738,51 @@ run:    mov word [cs:pct],-1
         call 0xD1F7:0x012F
         ret
 
+pdraw:  push es
+        push ss
+        pop es
+        lea di,[bp-0xC80]
+        mov cx,9*30/2
+        xor ax,ax
+        cld
+        rep stosw
+        pop es
+        mov si,s_rv
+        mov bx,4
+        mov cx,60
+        cmp word [cs:kind],1
+        jb .t
+        mov si,s_ts
+        mov cx,84
+        ja .t
+        mov si,s_eq
+        xor bx,bx
+        mov cx,30
+.t:     xor dx,dx
+        push cx
+        call txt
+        pop bx
+        xor dx,dx
+        mov si,[cs:msg]
+        call txt
+        mov ax,[cs:pct]
+        or ax,ax
+        js .f
+        xor cl,cl
+        call num
+        call txt
+        mov al,'%'
+        call 0xF080:0xE6E7
+.f:     call 0xF080:0xE6F3
+        ret
+
 mkname: push es
         push ds
         push cs
         pop es
         mov di,nmb
         cld
-        cmp byte [cs:full],0
-        jne .n
-        push cs
-        pop ds
-        mov si,s_pv
-        mov cx,7
-        rep movsb
-        jmp short .tr
-.n:     mov ax,DLS
+        mov ax,DLS
         mov ds,ax
         mov si,[bp-0x16]
         mov cx,11
@@ -727,7 +812,9 @@ mkname: push es
         stosb
         mov [cs:dgp],di
         mov word [cs:dgn],1
-.try:   mov di,[cs:dgp]
+.try:   push cs
+        pop es
+        mov di,[cs:dgp]
         mov ax,[cs:dgn]
         mov bl,10
         div bl
@@ -858,7 +945,7 @@ sat32:  push bx
 .x:     ret
 
 CBb:    dw 1116,1188,1277,1356
-APb:    dw 278,220,289,232
+APb:    dw 139,110,144,116
 cpt:    times 4 dw 0
 cbs:    times 4 dw 0
 cen:    times 4 dw 0
@@ -871,15 +958,11 @@ pdb:    dw 0
 pde:    dw 0
 fb:     dw 0
 dmp:    dw 0
-dmp1:   dw 0
 wet:    dw 0
 dry:    dw 0
 inp:    dw 0
 acc:    dw 0
-d0l:    dw 0
-d0h:    dw 0
-d1l:    dw 0
-d1h:    dw 0
+xd:     times 8 dw 0
 wp:     dw 0,0
 
 rvinit: mov ax,[cs:RVF+FV]
@@ -893,7 +976,7 @@ rvinit: mov ax,[cs:RVF+FV]
         push bx
         mov bx,100
         div bx
-        shr ax,1
+        shr ax,2
         pop bx
         mov [cs:cbs+bx],di
         mov [cs:cpt+bx],di
@@ -917,7 +1000,7 @@ rvinit: mov ax,[cs:RVF+FV]
         mov [cs:pdb],di
         mov [cs:pdp],di
         mov ax,[cs:RVF+3*FSZ+FV]
-        imul ax,ax,44
+        imul ax,ax,22
         add di,ax
         mov [cs:pde],di
         push es
@@ -937,9 +1020,6 @@ rvinit: mov ax,[cs:RVF+FV]
         mov ax,[cs:RVF+2*FSZ+FV]
         imul ax,ax,131
         mov [cs:dmp],ax
-        mov bx,32767
-        sub bx,ax
-        mov [cs:dmp1],bx
         mov ax,[cs:RVF+4*FSZ+FV]
         imul ax,ax,327
         mov [cs:wet],ax
@@ -954,18 +1034,20 @@ rvinit: mov ax,[cs:RVF+FV]
 
 %macro COMB 1
         mov di,[cs:cpt+%1]
-        mov ax,[di]
-        add bp,ax
+        mov cx,[di]
+        add bp,cx
         SATF bp
-        imul word [cs:dmp1]
-        mov cx,ax
-        mov bx,dx
         mov ax,[cs:cfl+%1]
+        sar ax,1
+        mov bx,cx
+        sar bx,1
+        sub ax,bx
         imul word [cs:dmp]
-        add ax,cx
-        adc dx,bx
         shl ax,1
         rcl dx,1
+        shl ax,1
+        rcl dx,1
+        add dx,cx
         mov [cs:cfl+%1],dx
         mov ax,dx
         imul word [cs:fb]
@@ -997,13 +1079,43 @@ rvinit: mov ax,[cs:RVF+FV]
         mov di,[cs:abs_+%1]
 %%w:    mov [cs:apt+%1],di
 %endmacro
-%macro MIX 3
+%macro MIX 2
         imul word [cs:wet]
-        add ax,[cs:%2]
-        adc dx,[cs:%3]
+        add ax,[cs:xd+%2]
+        adc dx,[cs:xd+%2+2]
         shl ax,1
         rcl dx,1
         mov [es:si+%1],dx
+%endmacro
+
+%macro WOUT 2
+        add ax,ax
+        SATF ax
+        mov bx,ax
+        sar bx,1
+        mov dx,[cs:wp+%2]
+        sar dx,1
+        sub bx,dx
+        sar bx,1
+        mov cx,[cs:wp+%2]
+        mov [cs:wp+%2],ax
+        push ax
+        mov ax,cx
+        add ax,bx
+        SATF ax
+        mov cx,ax
+        MIX %1,0
+        mov ax,cx
+        add ax,bx
+        SATF ax
+        mov cx,ax
+        MIX %1+2,4
+        mov ax,cx
+        add ax,bx
+        SATF ax
+        MIX %1+4,8
+        pop ax
+        MIX %1+6,12
 %endmacro
 
 rvblk:  push ds
@@ -1012,34 +1124,43 @@ rvblk:  push ds
         mov ds,ax
         mov ax,IOS
         mov es,ax
-        inc cx
-        shr cx,1
+        add cx,3
+        shr cx,2
         xor si,si
 .s:     push cx
-        mov ax,[es:si]
-        mov bx,[es:si+2]
+        xor cx,cx
         cmp byte [cs:sst],0
-        je .m
+        jne .st
+%assign j 0
+%rep 4
+        mov ax,[es:si+j*2]
+        mov bx,ax
+        sar bx,2
+        add cx,bx
+        imul word [cs:dry]
+        mov [cs:xd+j*4],ax
+        mov [cs:xd+j*4+2],dx
+%assign j j+1
+%endrep
+        jmp .im
+.st:
+%assign j 0
+%rep 4
+        mov ax,[es:si+j*2]
         sar ax,1
-        mov dx,[es:si+0x200]
+        mov dx,[es:si+j*2+0x200]
         sar dx,1
         add ax,dx
-        sar bx,1
-        mov dx,[es:si+0x202]
-        sar dx,1
-        add bx,dx
-.m:     push ax
+        mov bx,ax
+        sar bx,2
+        add cx,bx
         imul word [cs:dry]
-        mov [cs:d0l],ax
-        mov [cs:d0h],dx
-        mov ax,bx
-        imul word [cs:dry]
-        mov [cs:d1l],ax
-        mov [cs:d1h],dx
-        pop ax
-        sar ax,1
-        sar bx,1
-        add ax,bx
+        mov [cs:xd+j*4],ax
+        mov [cs:xd+j*4+2],dx
+%assign j j+1
+%endrep
+.im:
+        mov ax,cx
         mov di,[cs:pdp]
         cmp di,[cs:pde]
         je .np
@@ -1060,36 +1181,12 @@ rvblk:  push ds
         mov ax,bp
         AP 0
         AP 2
-        add ax,ax
-        SATF ax
-        mov bx,ax
-        sar bx,1
-        mov dx,[cs:wp]
-        sar dx,1
-        add bx,dx
-        mov [cs:wp],ax
-        push ax
-        mov ax,bx
-        MIX 0x400,d0l,d0h
-        pop ax
-        MIX 0x402,d1l,d1h
+        WOUT 0x400,0
         mov ax,[cs:acc]
         AP 4
         AP 6
-        add ax,ax
-        SATF ax
-        mov bx,ax
-        sar bx,1
-        mov dx,[cs:wp+2]
-        sar dx,1
-        add bx,dx
-        mov [cs:wp+2],ax
-        push ax
-        mov ax,bx
-        MIX 0x600,d0l,d0h
-        pop ax
-        MIX 0x602,d1l,d1h
-        add si,4
+        WOUT 0x600,2
+        add si,8
         pop cx
         dec cx
         jz .x
@@ -1098,5 +1195,191 @@ rvblk:  push ds
         pop ds
         ret
 
-%include "eq4.inc"
-%include "hs.inc"
+tsinit: mov word [bp-0x274],0
+        mov word [bp-0x266],0
+        mov word [bp-0x31a],-1
+        mov word [bp-0x318],0
+        mov word [bp-0x2da],0
+        mov word [bp-0x2c4],0
+        mov word [bp-0x2d6],0
+        mov word [bp-0x264],1
+        push es
+        mov ax,0x7800
+        mov es,ax
+        xor ax,ax
+        mov al,[es:0xB]
+        pop es
+        call bpmadj
+        or ax,ax
+        jz .x
+        cmp ax,40
+        jae .a
+        mov ax,40
+.a:     cmp ax,240
+        jbe .b
+        mov ax,240
+.b:     mov [cs:TSF+FV],ax
+        mov [cs:TSF+FSZ+FV],ax
+.x:     ret
+
+bpmadj: or ax,ax
+        jz .x
+        cmp ax,130
+        jbe .p
+        shr ax,1
+.p:     push bx
+        push cx
+        push dx
+        mov bx,ax
+        call getP
+        mov cx,dx
+        mul bx
+        add ax,0x8000
+        adc dx,0
+        mov ax,cx
+        mov cx,dx
+        mul bx
+        add ax,cx
+        pop dx
+        pop cx
+        pop bx
+.x:     ret
+
+getP:   push bx
+        push es
+        mov ax,DLS
+        mov es,ax
+        mov bx,[bp-0x16]
+        mov al,[es:bx+0x12]
+        pop es
+        cbw
+        xor dx,dx
+        or ax,ax
+        jns .p
+        add ax,120
+        dec dx
+.p:     cmp ax,120
+        jb .t
+        sub ax,120
+        inc dx
+.t:     mov bx,ax
+        shl bx,1
+        mov ax,[cs:PT+bx]
+        mov bx,dx
+        mov dx,1
+        cmp bx,0
+        je .x
+        jl .h
+        shl ax,1
+        rcl dx,1
+        jmp short .x
+.h:     shr dx,1
+        rcr ax,1
+.x:     pop bx
+        ret
+PT:     dw 0,380,761,1146,1532,1920,2311,2704,3099,3497,3897,4299,4704,5111,5520,5932,6346,6762,7181,7602,8026,8452,8880,9312,9745,10181,10620,11061,11505,11951,12400,12851,13305,13762,14222,14684,15148,15616,16086,16559
+        dw 17034,17513,17994,18477,18964,19454,19946,20441,20939,21440,21944,22451,22961,23473,23989,24507,25029,25554,26081,26612,27146,27683,28223,28766,29312,29862,30414,30970,31529,32092,32657,33226,33798,34373,34952,35534,36120,36709,37301,37897
+        dw 38496,39099,39705,40314,40928,41544,42165,42788,43416,44047,44682,45320,45963,46609,47258,47912,48569,49230,49895,50563,51236,51912,52593,53277,53965,54658,55354,56054,56759,57467,58179,58896,59617,60342,61071,61805,62542,63284,64031,64781
+
+bpmshow:
+        xor ax,ax
+        mov al,[es:0xB]
+        call bpmadj
+        retf
+
+ts_msg: cmp ax,0xFFFE
+        jne .1
+        MSG s_sbpm
+        ret
+.1:     cmp ax,0xFFFD
+        jne .2
+        MSG s_rng
+        ret
+.2:     cmp ax,0xFFFC
+        jne .3
+        MSG s_nos
+        ret
+.3:     cmp ax,0xFFFB
+        jne .4
+        MSG s_busy
+        ret
+.4:     cmp ax,0xFFF6
+        jb .5
+        cmp ax,0xFFFA
+        ja .5
+        MSG s_err
+        ret
+.5:     MSG s_cncl
+        ret
+
+tscalc: call 0xCFC6:0x0D93
+        mov ax,[bp-0x16]
+        mov [bp-0x2d4],ax
+        mov ax,[cs:TSF+FV]
+        mov [bp-0x320],ax
+        mov ax,[cs:TSF+FSZ+FV]
+        mov [bp-0x31e],ax
+        mov ax,[cs:TSF+2*FSZ+FV]
+        shl ax,1
+        mov [bp-0x25e],ax
+        mov word [bp-0x264],1
+        mov word [bp-0x274],0
+        mov word [bp-0x31a],-1
+        call getP
+        mov [cs:rsPl],ax
+        mov [cs:rsPh],dx
+        MSG s_calc
+        mov word [cs:pct],-1
+        call draw
+        push cs
+        call tsproc
+        mov word [cs:pct],-1
+        or ax,ax
+        jz .ok
+        call ts_msg
+        stc
+        ret
+.ok:    mov ax,[bp-0x31a]
+        mov word [bp-0x31a],-1
+        clc
+        ret
+tsplay: cmp byte [cs:dirty],0
+        jne .c
+        cmp word [cs:tslot],-1
+        jne .pl
+.c:     call freetmp
+        mov byte [cs:tsnew],0
+        call tscalc
+        jc .x
+        mov [cs:tslot],ax
+        mov byte [cs:dirty],0
+        MSG 0
+.pl:    push word [cs:tslot]
+        call 0xCFC6:0x0CE9
+        add sp,2
+.x:     ret
+tskeep: call 0xCFC6:0x0D93
+        cmp byte [cs:dirty],0
+        jne .c
+        mov ax,[cs:tslot]
+        cmp ax,-1
+        je .c
+        mov word [cs:tslot],-1
+        call tscur
+        jmp short .d
+.c:     call freetmp
+        mov byte [cs:tsnew],1
+        call tscalc
+        jc .x
+.d:     MSG s_done
+.x:     mov byte [cs:dirty],1
+        ret
+
+tscur:  push ax
+        call 0xF080:0xE6F7
+        pop ax
+        mov dx,[bp-0x31e]
+        call 0xF080:0x371B
+        ret
+
+%include "eq5.inc"
