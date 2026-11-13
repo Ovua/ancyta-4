@@ -222,7 +222,7 @@ qcp:    dw 0
 qfp:    dw 0
 qf:     dw 0
 qLo:    dw 0
-QT:     dw 256,16,16,32,8,256,  512,16,32,128,8,1024,  512,8,32,256,4,1024
+QT:     dw 256,16,16,32,8,256,  512,8,32,256,4,1024
 esp_:   dw 0
 tl:     dw 0
 TLL:    times XF dw 0
@@ -239,7 +239,7 @@ engine: mov [cs:esp_],sp
         mov [cs:ohi],ax
         mov [cs:tl],ax
         mov bx,[bp-0x25e]
-        cmp bx,2
+        cmp bx,1
         jbe .q
         mov bx,1
 .q:     imul bx,bx,12

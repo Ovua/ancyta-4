@@ -611,7 +611,7 @@ edb:    push bx
         mov bx,[cs:di+8]
         mov bl,[cs:QG+bx]
         xor bh,bh
-        imul bx,bx,240
+        imul bx,bx,120
         add bx,BL0
         mov ax,[cs:di+2]
         cmp ax,2
@@ -626,7 +626,7 @@ edb:    push bx
         je .hs
         mov si,dx
 .sh:    add si,119
-        shr si,1
+        shr si,2
         mov al,[cs:SHF+si]
         xor ah,ah
         imul word [cs:di+6]
@@ -639,7 +639,7 @@ edb:    push bx
         or si,si
         jns .b1
         neg si
-.b1:    shr si,1
+.b1:    shr si,2
         mov al,[cs:bx+si]
         xor ah,ah
         imul word [cs:di+6]
@@ -649,16 +649,16 @@ edb:    push bx
         or si,si
         jns .n1
         neg si
-.n1:    shr si,1
-        mov al,[cs:bx+si+60]
+.n1:    shr si,2
+        mov al,[cs:bx+si+30]
         cbw
         shl ax,2
         jmp short .add
 .lc:    neg dx
 .hc:    mov si,dx
         add si,119
-        shr si,1
-        mov al,[cs:bx+si+120]
+        shr si,2
+        mov al,[cs:bx+si+60]
         cbw
         shl ax,2
 .add:   add [cs:esum],ax

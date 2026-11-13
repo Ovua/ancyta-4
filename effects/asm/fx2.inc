@@ -1320,7 +1320,6 @@ tscalc: call 0xCFC6:0x0D93
         mov ax,[cs:TSF+FSZ+FV]
         mov [bp-0x31e],ax
         mov ax,[cs:TSF+2*FSZ+FV]
-        shl ax,1
         mov [bp-0x25e],ax
         mov word [bp-0x264],1
         mov word [bp-0x274],0
@@ -1337,10 +1336,18 @@ tscalc: call 0xCFC6:0x0D93
         or ax,ax
         jz .ok
         call ts_msg
+        cmp word [cs:msg],s_cncl
+        je .c
         stc
         ret
 .ok:    mov ax,[bp-0x31a]
-        mov word [bp-0x31a],-1
+        cmp ax,-1
+        jne .r
+        MSG s_cncl
+.c:     call getkey
+        stc
+        ret
+.r:     mov word [bp-0x31a],-1
         clc
         ret
 tsplay: cmp byte [cs:dirty],0
