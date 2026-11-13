@@ -6,6 +6,9 @@
         jmp near fxsel
         jmp near playhook
         jmp near bpmshow
+lpfsc:  db 0
+        jmp near lpfedit
 
 %include "ts.inc"
 %include "fx2.inc"
+%include "lpfx.inc"
