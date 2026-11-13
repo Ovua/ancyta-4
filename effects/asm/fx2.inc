@@ -62,6 +62,8 @@ l_no:   db 0
 s_rv:   db 'REVERB',0
 s_eq:   db 'EQ',0
 s_keys: db 'PROCESS',0,0,'PLAY/STOP',0,'BACK',0
+s_keyk: db 'PROCESS',0,'KEEP',0,'PLAY/STOP',0,'BACK',0
+s_res:  db 'PLAY:RESULT  KEEP:NEW SOUND',0
 s_calc: db 'CALCULATING ',0
 s_done: db 'NEW SOUND CREATED',0
 s_err:  db 'NOT ENOUGH MEMORY',0
@@ -105,9 +107,14 @@ page:   mov [cs:kind],ax
         jne .k1
         call 0xCFC6:0x0D93
         call freetmp
-        ret
+.kx:    ret
 .k1:    mov word [cs:msg],0
-        cmp al,0x7A
+        cmp word [cs:kind],2
+        jne .k1b
+        call tskey
+        jc .kx
+        jz .loop
+.k1b:   cmp al,0x7A
         jne .k2
         call 0xCFC6:0x0D75
         or ax,ax
@@ -166,6 +173,7 @@ page:   mov [cs:kind],ax
         jg .key
         mov [cs:si+FV],ax
         mov byte [cs:dirty],1
+        call tsdirty
         jmp .loop
 
 getkey: xor ax,ax
@@ -465,6 +473,16 @@ draw:   cmp word [cs:kind],1
         jmp .fl
 .fe:
 .sk:    mov si,s_keys
+        cmp word [cs:kind],2
+        jne .s0
+        cmp word [cs:tslot],-1
+        je .s0
+        mov si,s_res
+        mov bx,4
+        mov dx,44
+        call txt
+        mov si,s_keyk
+.s0:
         xor bx,bx
 .s1:    push bx
         mov dx,0x37
@@ -1350,7 +1368,8 @@ tscalc: call 0xCFC6:0x0D93
 .r:     mov word [bp-0x31a],-1
         clc
         ret
-tsplay: cmp byte [cs:dirty],0
+tsplay: call tsclamp
+        cmp byte [cs:dirty],0
         jne .c
         cmp word [cs:tslot],-1
         jne .pl
@@ -1361,25 +1380,100 @@ tsplay: cmp byte [cs:dirty],0
         mov [cs:tslot],ax
         mov byte [cs:dirty],0
         MSG 0
-.pl:    push word [cs:tslot]
+.pl:    mov ax,[0xD69F]
+.w:     cmp ax,[0xD69F]
+        je .w
+        push word [cs:tslot]
         call 0xCFC6:0x0CE9
         add sp,2
 .x:     ret
+
 tskeep: call 0xCFC6:0x0D93
+        call tsclamp
         cmp byte [cs:dirty],0
         jne .c
-        mov ax,[cs:tslot]
-        cmp ax,-1
-        je .c
-        mov word [cs:tslot],-1
-        call tscur
-        jmp short .d
+        cmp word [cs:tslot],-1
+        jne .x
 .c:     call freetmp
-        mov byte [cs:tsnew],1
+        mov byte [cs:tsnew],0
         call tscalc
         jc .x
-.d:     MSG s_done
-.x:     mov byte [cs:dirty],1
+        mov [cs:tslot],ax
+        mov byte [cs:dirty],0
+        MSG 0
+.x:     ret
+
+tsdirty:
+        cmp word [cs:kind],2
+        jne .x
+        mov byte [cs:tsdg],0
+        call 0xCFC6:0x0D93
+        call freetmp
+.x:     ret
+tsdg:   db 0
+
+tskey:  mov bx,[cs:fsel]
+        cmp al,0x30
+        jb .e
+        cmp al,0x39
+        ja .e
+        cmp bx,2
+        jae .e
+        call fadr
+        sub al,0x30
+        xor ah,ah
+        cmp byte [cs:tsdg],0
+        je .d1
+        xchg ax,[cs:si+FV]
+        imul ax,ax,10
+        add [cs:si+FV],ax
+        jmp short .d2
+.d1:    mov [cs:si+FV],ax
+.d2:    inc byte [cs:tsdg]
+        cmp byte [cs:tsdg],3
+        jb .dd
+        call tsclamp
+.dd:    mov byte [cs:dirty],1
+        call 0xCFC6:0x0D93
+        call freetmp
+        jmp short .z
+.e:     push ax
+        call tsclamp
+        pop ax
+        cmp al,0x0D
+        je .z
+        cmp al,0x79
+        jne .o
+        cmp word [cs:tslot],-1
+        je .z
+        call 0xCFC6:0x0D93
+        mov ax,[cs:tslot]
+        mov dx,[cs:TSF+FSZ+FV]
+        mov word [cs:tslot],-1
+        call 0xF080:0x3715
+        or ax,ax
+        jz .lv
+        cmp ax,0x75
+        je .lv
+.z:     xor ax,ax
+        ret
+.lv:    stc
+        ret
+.o:     or al,al
+        ret
+tsclamp:
+        mov byte [cs:tsdg],0
+        mov si,TSF
+        call .c
+        mov si,TSF+FSZ
+.c:     mov ax,[cs:si+FV]
+        cmp ax,40
+        jge .a
+        mov ax,40
+.a:     cmp ax,240
+        jle .b
+        mov ax,240
+.b:     mov [cs:si+FV],ax
         ret
 
 tscur:  push ax
