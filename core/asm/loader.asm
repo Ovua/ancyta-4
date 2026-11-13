@@ -30,6 +30,14 @@ mov es,ax
 xor di,di
 mov cx,SONG_LEN
 rep movsb
+mov ax,0xc400
+mov ds,ax
+xor si,si
+mov ax,0x11df
+mov es,ax
+xor di,di
+mov cx,FX_LEN
+rep movsb
 pop es
 pop ds
 popa

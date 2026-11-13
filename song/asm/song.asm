@@ -13,7 +13,12 @@ entry:  jmp near song_page
         jmp near rec_pb3
         jmp near rec_pb1
         jmp near play_gate
-        db 'RKSONG03'
+        jmp near wproc
+        jmp near wkey
+        jmp near wdraw
+        jmp near wprev
+        jmp near walloc
+        db 'RKSONG04'
 %include "undo_fix.inc"
 %include "c3_data.inc"
 %include "old_seq.inc"
@@ -26,6 +31,7 @@ entry:  jmp near song_page
 %include "c3_ui.inc"
 %include "c3_page.inc"
 %include "c3_hooks.inc"
+%include "c4_wave.inc"
 %if ($-$$) > 0x4000
 %error "codice oltre 0x4000"
 %endif
