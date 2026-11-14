@@ -24,6 +24,10 @@
         jmp near efxsk
         jmp near efxkey
         jmp near mixkey
+        jmp near fl1
+        jmp near fl2
+        jmp near fltsk
+        jmp near gkret
 
 PAR     equ 0x8630
 NSC     equ 32
@@ -37,7 +41,7 @@ getkey:
         call fxsync
         mov cl,[0xD6AB]
         or cl,cl
-        jnz .r
+        jnz .k
         cmp byte [cs:kqn],0
         je .r
         push bx
@@ -48,8 +52,209 @@ getkey:
         dec byte [cs:kqn]
         mov [0xD6AB],cl
         pop bx
-        or cl,cl
+.k:     or cl,cl
 .r:     retf
+
+gkret:  call navfix
+        mov al,cl
+        xor ah,ah
+        les bx,[bp+6]
+        retf
+
+navfix: cmp byte [cs:navpg],0
+        je .r0
+        push ax
+        mov al,[0x7D79]
+        cmp cl,0x21
+        jne .up
+        or al,al
+        jnz .d1
+        mov ah,3
+        jmp short .left
+.d1:    cmp al,1
+        jne .d2
+        mov ah,2
+        jmp short .left
+.d2:    mov ah,5
+        cmp byte [cs:navpg],1
+        je .d3
+        mov ah,8
+        cmp al,ah
+        jb .e
+        cmp al,9
+        ja .e
+        jmp short .d4
+.d3:    cmp al,ah
+        jb .e
+        add ah,2
+        cmp al,ah
+        ja .e
+.d4:
+        mov ah,2
+        jmp short .left
+.up:    cmp cl,0x5E
+        jne .e
+        cmp al,2
+        jb .u1
+        cmp al,4
+        ja .e
+        mov ah,1
+        jmp short .left
+.u1:    cmp al,1
+        jne .e
+        mov ah,6
+        cmp byte [cs:navpg],1
+        je .left
+        mov ah,9
+.left:  mov [0x7D79],ah
+        mov cl,0x3C
+.e:     pop ax
+.r0:    ret
+
+fl1:    mov byte [cs:navpg],1
+.l:     push 0x82
+        call 0xB060:0x035D
+        add sp,2
+        cmp ax,0x79
+        jne .r
+        call freset
+        jmp short .l
+.r:     mov byte [cs:navpg],0
+        retf
+fl2:    mov byte [cs:navpg],2
+        push 0x82
+        call 0xB060:0x035D
+        add sp,2
+        mov byte [cs:navpg],0
+        retf
+
+freset: push si
+        push di
+        push es
+        mov ax,0x11DF
+        mov es,ax
+        mov cl,[es:0x12]
+        sub cl,98
+        xor si,si
+.p:     mov al,[cs:frel+si]
+        cbw
+        mov di,ax
+        sub di,0x30A
+        mov dl,[cs:fdefv+si]
+        mov ch,1
+        or cl,cl
+        jg .g
+        les bx,[0xE5F9]
+        mov al,[bp-3]
+        mov ah,0x18
+        mul ah
+        add bx,ax
+        add bx,di
+        mov [es:bx],dl
+        jmp short .n
+.g:     push cx
+        call wgroup
+        pop cx
+.n:     mov al,[cs:fdefv+si]
+        push di
+        mov bl,[cs:floc+si]
+        mov bh,0
+        mov di,bp
+        sub di,bx
+        mov [ss:di],al
+        pop di
+        inc si
+        cmp si,6
+        jb .p
+        mov si,2
+.f:     push si
+        call 0xB060:0x0AD9
+        add sp,2
+        inc si
+        cmp si,8
+        jb .f
+        pop es
+        pop di
+        pop si
+        ret
+
+frel:   db 0x0E, 0x16, 0x0F, 0x10, 0x11, 0x12
+fdefv:  db 100, 0, 0, 0, 0, 0
+floc:   db 4, 5, 6, 7, 8, 9
+
+fltsk:  push si
+        mov si,sk_flt
+        call skline
+        pop si
+        retf
+
+skline: push di
+        push es
+        push cs
+        pop es
+        mov di,skbuf
+        mov cx,40
+        mov al,' '
+        rep stosb
+        mov byte [cs:skbuf+40],0
+        xor bx,bx
+.k:     push si
+        mov si,[cs:si+bx]
+        or si,si
+        jz .n
+        push si
+        xor cx,cx
+.len:   cmp byte [cs:si],0
+        je .l2
+        inc si
+        inc cx
+        jmp short .len
+.l2:    pop si
+        mov al,[cs:skc+bx]
+        mov ah,0
+        mov dx,cx
+        shr dx,1
+        sub ax,dx
+        jns .c1
+        xor ax,ax
+.c1:    mov dx,40
+        sub dx,cx
+        cmp ax,dx
+        jbe .c2
+        mov ax,dx
+.c2:    mov di,skbuf
+        add di,ax
+        rep cs movsb
+.n:     pop si
+        add bx,2
+        cmp bx,8
+        jb .k
+        push cs
+        push skbuf
+        call 0xB1B1:0x005B
+        add sp,4
+        pop es
+        pop di
+        ret
+skc:    dw 5, 16, 26, 36
+skp:    dw 0,0,0,0
+sk_oth: dw k_ip, k_r16, k_inf, k_anc
+sk_efx: dw 0, k_tmp, 0, 0
+sk_anc: dw k_ext, 0, 0, 0
+sk_fx:  dw k_bck, k_apl, 0, 0
+sk_flt: dw k_ply, k_rst, 0, 0
+k_ip:   db '<Init PAR>',0
+k_r16:  db '<Rec 16 Chs>',0
+k_inf:  db '<Info>',0
+k_anc:  db '<Ancyta>',0
+k_fx:   db '<FX=   >',0
+k_tmp:  db '<Tempo>',0
+k_ext:  db '<Extra>',0
+k_bck:  db '<Back>',0
+k_apl:  db '<Apply>',0
+k_ply:  db '<Play>',0
+k_rst:  db '<Reset>',0
+skbuf:  times 41 db 0
 
 poll:   call fxsync
         cmp byte [0xD6AB],0
@@ -70,10 +275,10 @@ poll:   call fxsync
 .r:     retf
 
 othlbl:
-        push cs
-        push s_oth
-        call 0xB1B1:0x005B
-        add sp,4
+        push si
+        mov si,sk_oth
+        call skline
+        pop si
         retf
 
 unpack:
@@ -226,10 +431,10 @@ ancyta:
         push 7
         call 0xB1B1:0x0026
         add sp,4
-        push cs
-        push s_ask
-        call 0xB1B1:0x005B
-        add sp,4
+        push si
+        mov si,sk_anc
+        call skline
+        pop si
 .loop:  push 1
         call 0xB060:0x035D
         add sp,2
@@ -252,19 +457,22 @@ mainsk:
         call 0xB1B1:0x005B
         add sp,4
         retf
-.sc:    call unpack
+.sc:    push si
+        call unpack
         xor si,si
 .l:     mov bl,[cs:v_f+si]
         mov bh,0
-        imul bx,bx,11
-        add bx,t_lab
-        push cs
-        push bx
-        call 0xB1B1:0x005B
-        add sp,4
+        shl bx,1
+        mov ax,[cs:t_labp+bx]
+        mov bx,si
+        shl bx,1
+        mov [cs:skp+bx],ax
         inc si
         cmp si,4
         jb .l
+        mov si,skp
+        call skline
+        pop si
         retf
 
 solosk:
@@ -780,8 +988,16 @@ dnote:  cmp bx,2
         and al,15
         ret
 
-efxsk:  push cs
-        push s_efx
+efxsk:  push si
+        mov si,sk_efx
+        call skline
+        pop si
+        push 0
+        push 7
+        call 0xB1B1:0x0026
+        add sp,4
+        push cs
+        push k_fx
         call 0xB1B1:0x005B
         add sp,4
         retf
@@ -900,10 +1116,10 @@ fxpage: push si
         push 7
         call 0xB1B1:0x0026
         add sp,4
-        push cs
-        push s_fxk
-        call 0xB1B1:0x005B
-        add sp,4
+        push si
+        mov si,sk_fx
+        call skline
+        pop si
 .loop:  push 2
         call 0xB060:0x035D
         add sp,2
@@ -1000,6 +1216,7 @@ v_sy:   db 0
 v_dl:   db 0,0,0
 v_pr:   db 1
 fxret:  db '5'
+navpg:  db 0
 ltmp:   dw 0
 lptr:   dw 0,0
 v_f:    db 0,0,0,0
@@ -1037,38 +1254,70 @@ seq0:     db 0x4C,0x32,0x79,0x00,0x00,0x00,0x00,0x00
         db 0x4F,0x00,0x00,0x00,0x00,0x00,0x00,0x00
         db 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
 
-t_lab:  db '<MuteGrp> ',0
-        db '<Assign>  ',0
-        db '<Envelope>',0
-        db '<Filter>  ',0
-        db '<Sample>  ',0
-        db '<EditSnd> ',0
-        db '<Chop>    ',0
-        db '<ChManual>',0
-        db '<ChTrans> ',0
-        db '<LazyChop>',0
-        db '<BpmChop> ',0
-        db '<Regions> ',0
-        db '<Effects> ',0
-        db '<TimeStr> ',0
-        db '<Reverb>  ',0
-        db '<EQ>      ',0
-        db '<D-Filter>',0
-        db '<Compress>',0
-        db '<Mixer>   ',0
-        db '<Faders>  ',0
-        db '<FX Tempo>',0
-        db '<Song>    ',0
-        db '<StepEdit>',0
-        db '<SeqEdit> ',0
-        db '<TimCorr> ',0
-        db '<Locate>  ',0
-        db '<Erase>   ',0
-        db '<Loop>    ',0
-        db '<Disk>    ',0
-        db '<Tempo>   ',0
-        db '<Other>   ',0
-        db '          ',0
+t_labp: dw l0
+        dw l1
+        dw l2
+        dw l3
+        dw l4
+        dw l5
+        dw l6
+        dw l7
+        dw l8
+        dw l9
+        dw l10
+        dw l11
+        dw l12
+        dw l13
+        dw l14
+        dw l15
+        dw l16
+        dw l17
+        dw l18
+        dw l19
+        dw l20
+        dw l21
+        dw l22
+        dw l23
+        dw l24
+        dw l25
+        dw l26
+        dw l27
+        dw l28
+        dw l29
+        dw l30
+        dw l31
+l0:    db '<MuteGrp>',0
+l1:    db '<Assign>',0
+l2:    db '<Envelope>',0
+l3:    db '<Filter>',0
+l4:    db '<Sample>',0
+l5:    db '<EditSnd>',0
+l6:    db '<Chop>',0
+l7:    db '<ChManual>',0
+l8:    db '<ChTrans>',0
+l9:    db '<LazyChop>',0
+l10:   db '<BpmChop>',0
+l11:   db '<Regions>',0
+l12:   db '<Effects>',0
+l13:   db '<TimeStr>',0
+l14:   db '<Reverb>',0
+l15:   db '<EQ>',0
+l16:   db '<D-Filter>',0
+l17:   db '<Compress>',0
+l18:   db '<Mixer>',0
+l19:   db '<Faders>',0
+l20:   db '<FX Tempo>',0
+l21:   db '<Song>',0
+l22:   db '<StepEdit>',0
+l23:   db '<SeqEdit>',0
+l24:   db '<TimCorr>',0
+l25:   db '<Locate>',0
+l26:   db '<Erase>',0
+l27:   db '<Loop>',0
+l28:   db '<Disk>',0
+l29:   db '<Tempo>',0
+l30:   db '<Other>',0
+l31:   db '',0
 
 %macro FP 1
         dw %1, 0x15DF
@@ -1148,7 +1397,6 @@ c28:   db 'DISK',0
 c29:   db 'TEMPO',0
 c30:   db 'OTHER',0
 c31:   db 'NONE',0
-s_oth:  db '<Init PAR><Rec 16 Chs> <Info>   <Ancyta>',0
 s_ttl:  db 'Ancyta',0
 l_ms:   db 'MAIN screen:',0
 l_sc:   db 'Shortcuts on MAIN F1-F4:',0
@@ -1157,7 +1405,6 @@ l_f2:   db 'F2:',0
 l_f3:   db 'F3:',0
 l_f4:   db 'F4:',0
 s_hint: db '(NONE = the original soft key)',0
-s_ask:  db '<Extra>',0
 s_dash: times 40 db '-'
         db 0
 s_rr:   db '------------- Record ready -------------',0
@@ -1169,7 +1416,6 @@ s_ppe:  db ') =========',0
 s_apl:  db 'Apply to:',0
 s_sp2:  db '  ',0
 s_tx:   db 'BANK A  ',0,'BANK B  ',0,'BANK C  ',0,'BANK D  ',0,'ALL PADS',0,'ALL PGMS',0
-s_efx:  db '<FX=   > <Tempo>                        ',0
 s_fxt:  db 'Delay tempo / presets',0
 l_sy:   db 'Delay times from the tempo:',0
 l_d1:   db 'D1:',0
@@ -1177,7 +1423,6 @@ l_d2:   db 'D2:',0
 l_d3:   db 'D3:',0
 s_fxh:  db '(OFF = the time in ms, Effects page)',0
 l_pr:   db 'Preset:',0
-s_fxk:  db '<Back>    <Apply>',0
 
 nfac:   db 0, 6, 8, 12, 16, 18, 24, 32, 36, 48, 72, 96, 144, 192
 t_nt:   FP n0
