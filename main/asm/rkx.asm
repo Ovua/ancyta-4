@@ -1618,3 +1618,6 @@ ppf:    db 0x0B,4,1,0, 0x14,5,1,0, 0x09,0x0E,2,0, 0x0C,6,1,0
         db 0x15,7,1,0, 0x06,8,1,0, 0x0D,9,1,0, 0x13,0x0A,1,0
 mbar:   incbin 'mbar.bin'
 mbar2:  incbin 'mbar2.bin'
+
+        times 0x3800-($-$$) db 0
+twin:   incbin 'winh.bin'
