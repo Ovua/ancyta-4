@@ -28,6 +28,7 @@
         jmp near fl2
         jmp near fltsk
         jmp near gkret
+        jmp near mixbar2
 
 PAR     equ 0x8630
 NSC     equ 32
@@ -197,7 +198,28 @@ skline: push di
         mov al,' '
         rep stosb
         mov byte [cs:skbuf+40],0
+        mov word [cs:skend],skbuf
+        mov byte [cs:skgap],0
         xor bx,bx
+        mov dx,-1
+.t:     push si
+        mov si,[cs:si+bx]
+        or si,si
+        jz .t3
+.t1:    cmp byte [cs:si],0
+        je .t2
+        inc si
+        inc dx
+        jmp short .t1
+.t2:    inc dx
+.t3:    pop si
+        add bx,2
+        cmp bx,8
+        jb .t
+        cmp dx,40
+        jg .t4
+        mov byte [cs:skgap],1
+.t4:    xor bx,bx
 .k:     push si
         mov si,[cs:si+bx]
         or si,si
@@ -224,7 +246,29 @@ skline: push di
         mov ax,dx
 .c2:    mov di,skbuf
         add di,ax
-        rep cs movsb
+        mov dx,[cs:skend]
+        cmp dx,skbuf
+        je .c5
+        add dl,[cs:skgap]
+        adc dh,0
+.c5:    cmp di,dx
+        jae .c6
+        mov di,dx
+.c6:    mov dx,skbuf+40
+        sub dx,cx
+        cmp di,dx
+        jbe .c7
+        mov di,dx
+.c7:    cmp di,[cs:skend]
+        jae .c3
+        mov di,[cs:skend]
+.c3:    mov dx,skbuf+40
+        sub dx,di
+        cmp cx,dx
+        jbe .c4
+        mov cx,dx
+.c4:    rep cs movsb
+        mov [cs:skend],di
 .n:     pop si
         add bx,2
         cmp bx,8
@@ -236,7 +280,9 @@ skline: push di
         pop es
         pop di
         ret
-skc:    dw 5, 16, 26, 36
+skend:  dw 0
+skgap:  db 0
+skc:    dw 5, 15, 25, 35
 skp:    dw 0,0,0,0
 sk_oth: dw k_ip, k_r16, k_inf, k_anc
 sk_efx: dw 0, k_tmp, 0, 0
@@ -443,8 +489,11 @@ ancyta:
         call pack
         jmp short .loop
 .key:   cmp ax,K_F1
-        jne .ret
+        jne .k2
         call 0xC84C:0x02A7
+        jmp short .ret
+.k2:    call okkey
+        jnz .loop
 .ret:   pop di
         pop si
         retf
@@ -862,13 +911,17 @@ wone:   cmp ch,2
 
 mixbar: dec word [0xF816]
         push si
-        push di
+        mov si,mbar
+        jmp short mixb
+mixbar2:dec word [0xF816]
+        push si
+        mov si,mbar2
+mixb:   push di
         push cx
         push es
         push ds
         pop es
         mov di,0x1591+55*30
-        mov si,mbar
         mov cx,9*30/2
         rep cs movsw
         pop es
@@ -1132,15 +1185,37 @@ fxpage: push si
         call preset
         jmp .draw
 .k1:    cmp ax,0x78
-        jne .ret
+        jne .k2
         mov al,[cs:fxret]
         mov [cs:kq],al
         mov byte [cs:kqn],1
         mov byte [cs:kqi],0
         mov ax,0x4A
+        jmp short .ret
+.k2:    call okkey
+        jnz .loop
 .ret:   pop di
         pop si
         ret
+
+okkey:  push di
+        push cx
+        push es
+        push cs
+        pop es
+        mov di,t_okk
+        mov cx,t_okkn
+        cld
+        repne scasb
+        pop es
+        pop cx
+        pop di
+        jne .x
+        or ah,ah
+.x:     ret
+t_okk:  db 0x01,0x20,0x2F,0x41,0x42,0x45,0x46,0x47,0x4A,0x4B,0x4C,0x4D,0x4F
+        db 0x52,0x53,0x55,0x62,0x69,0x6C,0x73,0x74
+t_okkn  equ $-t_okk
 
 fxsave: mov al,[cs:v_dl+1]
         shl al,4
@@ -1500,3 +1575,4 @@ prs:    DL 0,50,333,0,0
 ppf:    db 0x0B,4,1,0, 0x14,5,1,0, 0x09,0x0E,2,0, 0x0C,6,1,0
         db 0x15,7,1,0, 0x06,8,1,0, 0x0D,9,1,0, 0x13,0x0A,1,0
 mbar:   incbin 'mbar.bin'
+mbar2:  incbin 'mbar2.bin'
