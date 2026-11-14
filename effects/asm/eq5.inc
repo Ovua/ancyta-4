@@ -56,9 +56,15 @@ eqpage: mov word [cs:msg],0
 .pl:    call preview
         jmp .loop
 .k2:    cmp al,0x78
-        jne .k3
+        jne .k2b
         call process
         jmp .loop
+.k2b:   cmp al,0x79
+        jne .k3
+        call fxkeep
+        jc .kx
+        jmp .loop
+.kx:    ret
 .k3:    cmp al,0x31
         jb .k4
         cmp al,0x35
@@ -149,6 +155,7 @@ eqpage: mov word [cs:msg],0
         jg .key
         mov [cs:si+2],ax
 .chd:   mov byte [cs:dirty],1
+        call tsdirty
         jmp .loop
 
 gtxt:   push ax
@@ -490,7 +497,12 @@ eqdraw: call 0xF080:0xE6E3
         div si
         mov si,ax
         mov si,[cs:SKT+si]
-        pop dx
+        cmp si,k2buf
+        jne .s2
+        cmp word [cs:tslot],-1
+        je .s2
+        mov si,s_k2k
+.s2:    pop dx
         add bx,3
         inc dx
         call txt
@@ -531,6 +543,7 @@ s_10k:  db '10k',0
 s_k1:   db 'PROCESS',0
 s_k3:   db 'PLAY/STOP',0
 s_k4:   db 'BACK',0
+s_k2k:  db 'KEEP',0
 SKT:    dw s_k1,k2buf,s_k3,s_k4
 
 nbx:    dw 0

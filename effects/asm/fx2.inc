@@ -65,7 +65,6 @@ s_keys: db 'PROCESS',0,0,'PLAY/STOP',0,'BACK',0
 s_keyk: db 'PROCESS',0,'KEEP',0,'PLAY/STOP',0,'BACK',0
 s_res:  db 'PLAY:RESULT  KEEP:NEW SOUND',0
 s_calc: db 'CALCULATING ',0
-s_done: db 'NEW SOUND CREATED',0
 s_err:  db 'NOT ENOUGH MEMORY',0
 s_nos:  db 'NO SOUND',0
 s_busy: db 'STOP AUDIO FIRST',0
@@ -114,7 +113,12 @@ page:   mov [cs:kind],ax
         call tskey
         jc .kx
         jz .loop
-.k1b:   cmp al,0x7A
+.k1b:   cmp al,0x79
+        jne .k1c
+        call fxkeep
+        jc .kx
+        jmp .loop
+.k1c:   cmp al,0x7A
         jne .k2
         call 0xCFC6:0x0D75
         or ax,ax
@@ -263,17 +267,36 @@ process:
 .e:     call 0xCFC6:0x0D93
         cmp byte [cs:dirty],0
         jne .c
-        mov ax,[cs:tslot]
-        cmp ax,-1
-        je .c
-        mov [cs:slot],ax
-        mov word [cs:tslot],-1
-        call run.kp
-        jmp short .x
+        cmp word [cs:tslot],-1
+        jne .r
 .c:     call freetmp
-        mov byte [cs:full],1
+        mov byte [cs:full],2
         call run
-.x:     mov byte [cs:dirty],1
+        cmp word [cs:tslot],-1
+        je .x
+        mov byte [cs:dirty],0
+.r:     cmp word [cs:kind],1
+        jne .x
+        mov word [cs:msg],s_res
+.x:     ret
+
+fxkeep: cmp byte [cs:dirty],0
+        jne .n
+        cmp word [cs:tslot],-1
+        je .n
+        call 0xCFC6:0x0D93
+        mov ax,[cs:tslot]
+        mov word [cs:tslot],-1
+        mov byte [cs:dirty],1
+        mov dx,[bp-0x31e]
+        call 0xF080:0x3715
+        or ax,ax
+        jz .lv
+        cmp ax,0x75
+        je .lv
+.n:     clc
+        ret
+.lv:    stc
         ret
 
 preview:
@@ -290,6 +313,9 @@ preview:
         cmp word [cs:tslot],-1
         je .x
         mov byte [cs:dirty],0
+        cmp word [cs:kind],1
+        jne .play
+        mov word [cs:msg],s_res
 .play:  push word [cs:tslot]
         call 0xCFC6:0x0CE9
         add sp,2
@@ -473,8 +499,6 @@ draw:   cmp word [cs:kind],1
         jmp .fl
 .fe:
 .sk:    mov si,s_keys
-        cmp word [cs:kind],2
-        jne .s0
         cmp word [cs:tslot],-1
         je .s0
         mov si,s_res
@@ -737,20 +761,9 @@ run:    mov word [cs:pct],-1
         mov [es:bx+0x1a],ax
         pop es
         mov word [cs:pct],-1
-        cmp byte [cs:full],0
-        jne .new
         mov ax,[cs:slot]
         mov [cs:tslot],ax
         MSG 0
-        jmp short .rel
-.new:   call .rel
-.kp:    MSG s_done
-        mov ax,[cs:slot]
-        call 0xF080:0xE6F7
-        mov ax,[cs:slot]
-        mov dx,[bp-0x31e]
-        call 0xF080:0x371B
-        ret
 .rel:   call 0xD1F7:0x00E3
         dec byte [0x9757]
         call 0xD1F7:0x012F
@@ -803,7 +816,7 @@ mkname: push es
         mov ax,DLS
         mov ds,ax
         mov si,[bp-0x16]
-        mov cx,11
+        mov cx,10
 .c:     lodsb
         or al,al
         jz .e
@@ -834,6 +847,12 @@ mkname: push es
         pop es
         mov di,[cs:dgp]
         mov ax,[cs:dgn]
+        mov bl,100
+        div bl
+        add al,'0'
+        stosb
+        mov al,ah
+        xor ah,ah
         mov bl,10
         div bl
         add ax,'00'
@@ -846,7 +865,7 @@ mkname: push es
         cmp ax,-4
         je .ok
         inc word [cs:dgn]
-        cmp word [cs:dgn],99
+        cmp word [cs:dgn],999
         jbe .try
         stc
         pop es
@@ -1404,8 +1423,6 @@ tskeep: call 0xCFC6:0x0D93
 .x:     ret
 
 tsdirty:
-        cmp word [cs:kind],2
-        jne .x
         mov byte [cs:tsdg],0
         call 0xCFC6:0x0D93
         call freetmp
