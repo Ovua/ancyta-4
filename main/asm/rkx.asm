@@ -29,6 +29,8 @@
         jmp near fltsk
         jmp near gkret
         jmp near mixbar2
+        jmp near rnone
+        jmp near stkey
 
 PAR     equ 0x8630
 NSC     equ 32
@@ -43,6 +45,7 @@ getkey:
         mov cl,[0xD6AB]
         or cl,cl
         jnz .k
+
         cmp byte [cs:kqn],0
         je .r
         push bx
@@ -57,7 +60,33 @@ getkey:
 .r:     retf
 
 gkret:  call navfix
-        mov al,cl
+        cmp cl,0x48
+        jne .g
+        cmp byte [0xD7CB],0x53
+        jne .g
+        pusha
+        push es
+        mov si,bp
+        mov cx,5
+.w:     cmp word [ss:si+4],0xCC81
+        jne .w1
+        cmp word [ss:si+2],0x0185
+        je .w2
+.w1:    mov si,[ss:si]
+        loop .w
+        pop es
+        popa
+        jmp short .g
+.w2:
+        push 1
+        push word [0xFA65]
+        push 0x0100
+        call 0xCC81:0x07E1
+        add sp,6
+        pop es
+        popa
+        mov byte [cs:reloc],1
+.g:     mov al,cl
         xor ah,ah
         les bx,[bp+6]
         retf
@@ -1199,6 +1228,17 @@ fxpage: push si
 .ret:   pop di
         pop si
         ret
+
+reloc:  db 0
+rnone:  retf
+
+stkey:  cmp byte [cs:reloc],0
+        je .k
+        mov byte [cs:reloc],0
+        mov ax,0x53
+.k:     mov [bp-2],ax
+        or ax,ax
+        retf
 
 okkey:  push di
         push cx
