@@ -642,6 +642,8 @@ trkbn:  test byte [PAR],2
         jmp short keep2
 nowbn:  test byte [PAR],2
         jz .o
+        cmp byte [0xD7CB],0x4D
+        jne .o
         push cs
         push s_now
         jmp short .r
