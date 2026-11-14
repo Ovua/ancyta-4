@@ -1388,22 +1388,18 @@ tscalc: call 0xCFC6:0x0D93
         clc
         ret
 tsplay: call tsclamp
-        cmp byte [cs:dirty],0
-        jne .c
         cmp word [cs:tslot],-1
-        jne .pl
-.c:     call freetmp
-        mov byte [cs:tsnew],0
-        call tscalc
-        jc .x
-        mov [cs:tslot],ax
-        mov byte [cs:dirty],0
-        MSG 0
-.pl:    mov ax,[0xD69F]
-.w:     cmp ax,[0xD69F]
-        je .w
-        push word [cs:tslot]
-        call 0xCFC6:0x0CE9
+        je .n
+        cmp byte [cs:dirty],0
+        je .pl
+        call freetmp
+.n:     mov ax,[cs:TSF+FV]
+        cmp ax,[cs:TSF+FSZ+FV]
+        jne .x
+        push word [bp-0x16]
+        jmp short .go
+.pl:    push word [cs:tslot]
+.go:    call 0xCFC6:0x0CE9
         add sp,2
 .x:     ret
 
