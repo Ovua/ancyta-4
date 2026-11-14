@@ -38,17 +38,14 @@ mov es,ax
 xor di,di
 mov cx,FX_LEN
 rep movsb
-mov dx,0xff62
-mov ax,0x24
-out dx,ax
+mov ax,0xc800
+mov ds,ax
 xor si,si
 mov ax,0x15df
 mov es,ax
 xor di,di
 mov cx,X_LEN
 rep movsb
-mov ax,0x23
-out dx,ax
 pop es
 pop ds
 popa
