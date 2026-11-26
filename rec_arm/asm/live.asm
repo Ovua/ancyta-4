@@ -1,6 +1,6 @@
         bits 16
         cpu 186
-        org 0x2100
+        org 0x21D0
 live:   push 3
         push ds
         push 0x20
