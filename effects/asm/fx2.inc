@@ -77,6 +77,7 @@ ftab:   dw 0
 msg:    dw 0
 pct:    dw -1
 tslot:  dw -1
+tpv:    db 0
 dirty:  db 1
 
 fadr:   mov si,bx
@@ -207,8 +208,15 @@ freetmp:
         call 0xD0C0:0x0B19
         add sp,6
         mov word [cs:tslot],-1
+        mov byte [cs:tpv],0
 .x:     ret
 
+PVSEG   equ 0x0DDF
+PV_C    equ 0x0004
+PV_S    equ 0x0006
+PV_B    equ 0x0008
+PVNLO   equ 0xB110
+PVNHI   equ 0x0002
 ph_ip:  dw 0
 ph_cs:  dw 0
 playhook:
@@ -221,23 +229,41 @@ playhook:
         jne .org
         mov bp,[bp]
         cmp word [bp-0x274],2
-        jb .org0
+        jb .org
         cmp word [bp-0x31a],-1
-        jne .org0
-        pop bp
+        je .calc
+        cmp word [bp-0x266],0
+        je .org
+        call pvdrop
+.calc:  pop bp
         pusha
         push ds
         push es
-        C74 0x12CE
-        call 0xF800:0x2797
-        call 0xB99A:0x0013
-        mov [bp-0x2c4],ax
+        call r55pv
         cmp word [bp-0x2dc],0
         jne .np
         mov ax,[bp-0x31a]
         cmp ax,-1
         je .np
-        push ax
+        push es
+        mov bx,PVSEG
+        mov es,bx
+        mov [es:PV_S],ax
+        mov [es:PV_B],bp
+        mov bx,DLS
+        mov es,bx
+        mov bx,0x24
+        mul bx
+        mov bx,ax
+        cmp word [es:bx+0x4800+0x1A],PVNHI
+        jb .e4
+        ja .e3
+        cmp word [es:bx+0x4800+0x18],PVNLO
+        jbe .e4
+.e3:    mov word [es:bx+0x4800+0x18],PVNLO
+        mov word [es:bx+0x4800+0x1A],PVNHI
+.e4:    pop es
+        push word [bp-0x31a]
         push cs
         call orgplay
         add sp,2
@@ -250,9 +276,77 @@ playhook:
         push word [cs:ph_cs]
         push word 0x12BA
         retf
-.org0:  pop bp
-        jmp short orgplay
 .org:   pop bp
+        jmp orgplay
+
+pvm:    db 0
+r55pv:  mov byte [cs:pvm],1
+        jmp short r55pr
+r55all: mov byte [cs:pvm],0
+r55pr:  push es
+        mov ax,PVSEG
+        mov es,ax
+        mov al,[cs:pvm]
+        mov [es:PV_C],al
+        C74 0x12CE
+        call 0xF800:0x2797
+        call 0xB99A:0x0013
+        mov [bp-0x2c4],ax
+        mov ax,PVSEG
+        mov es,ax
+        mov byte [es:PV_C],0
+        pop es
+        ret
+
+pvdrop: pusha
+        push es
+        xor ax,ax
+        push ax
+        push ax
+        push word [bp-0x31a]
+        call 0xD0C0:0x0B19
+        add sp,6
+        mov word [bp-0x31a],-1
+        mov ax,PVSEG
+        mov es,ax
+        mov word [es:PV_S],-1
+        pop es
+        popa
+        ret
+
+keephook:
+        push es
+        push bx
+        mov bx,PVSEG
+        mov es,bx
+        cmp ax,[es:PV_S]
+        jne .o
+        cmp bp,[es:PV_B]
+        jne .o
+        pop bx
+        pop es
+        mov [bp-0x31a],ax
+        call pvdrop
+        pusha
+        push ds
+        push es
+        call r55all
+        pop es
+        pop ds
+        popa
+        cmp word [bp-0x2dc],0
+        jne .no
+        mov ax,[bp-0x31a]
+        cmp ax,-1
+        je .no
+        mov dx,[bp-0x31e]
+        mov word [bp-0x31a],-1
+        jmp 0xC887:0x1C6E
+.no:    mov ax,1
+        retf
+.o:     pop bx
+        pop es
+        jmp 0xC887:0x1C6E
 
 orgplay:
         push bp
@@ -267,6 +361,8 @@ process:
 .e:     call 0xCFC6:0x0D93
         cmp byte [cs:dirty],0
         jne .c
+        cmp byte [cs:tpv],0
+        jne .c
         cmp word [cs:tslot],-1
         jne .r
 .c:     call freetmp
@@ -280,7 +376,10 @@ process:
         mov word [cs:msg],s_res
 .x:     ret
 
-fxkeep: cmp byte [cs:dirty],0
+fxkeep: cmp byte [cs:tpv],0
+        je .k
+        call process
+.k:     cmp byte [cs:dirty],0
         jne .n
         cmp word [cs:tslot],-1
         je .n
@@ -312,6 +411,7 @@ preview:
         call run
         cmp word [cs:tslot],-1
         je .x
+        mov byte [cs:tpv],1
         mov byte [cs:dirty],0
         cmp word [cs:kind],1
         jne .play
@@ -566,7 +666,16 @@ run:    mov word [cs:pct],-1
         jnz .s
 .nos:   MSG s_nos
         ret
-.s:     mov [cs:inlo],ax
+.s:     cmp byte [cs:full],0
+        jne .s1
+        cmp dx,PVNHI
+        jb .s1
+        ja .s0
+        cmp ax,PVNLO
+        jbe .s1
+.s0:    mov ax,PVNLO
+        mov dx,PVNHI
+.s1:    mov [cs:inlo],ax
         mov [cs:inhi],dx
         push es
         mov ax,DLS
@@ -593,11 +702,13 @@ run:    mov word [cs:pct],-1
         mov cl,[cs:sst]
         cmp word [cs:kind],0
         jne .eq
+        cmp byte [cs:full],0
+        je .pve
         add ax,44100
         adc dx,0
         add ax,44100
         adc dx,0
-        add ax,1
+.pve:   add ax,1
         adc dx,0
         and al,0xFE
         mov cl,1
@@ -1497,3 +1608,52 @@ tscur:  push ax
         ret
 
 %include "eq5.inc"
+
+rsf:    db 0
+rsv:    dw 0
+recstop:
+        cmp ax,0x75
+        jne .k
+        call rsback
+        retf
+.k:     cmp ax,0x79
+        jne .l
+        cmp byte [0x5640],2
+        jne .l
+        cmp byte [cs:rsf],0
+        jne .l
+        push ax
+        push bx
+        push dx
+        mov ax,[0x85AA]
+        mov [cs:rsv],ax
+        mov ax,[0xD69F]
+        xor dx,dx
+        mov bx,10
+        div bx
+        or ax,ax
+        jnz .s
+        inc ax
+.s:     cmp ax,[cs:rsv]
+        jae .s2
+        mov [0x85AA],ax
+        mov byte [cs:rsf],1
+.s2:    pop dx
+        pop bx
+        pop ax
+.l:     add sp,4
+        push word 0xC6C2
+        push word 0x115D
+        retf
+
+recend: call 0xC6C2:0x0E4B
+        call rsback
+        retf
+rsback: cmp byte [cs:rsf],0
+        je .x
+        push ax
+        mov ax,[cs:rsv]
+        mov [0x85AA],ax
+        mov byte [cs:rsf],0
+        pop ax
+.x:     ret
