@@ -78,6 +78,7 @@ msg:    dw 0
 pct:    dw -1
 tslot:  dw -1
 tpv:    db 0
+tcl:    db 0
 dirty:  db 1
 
 fadr:   mov si,bx
@@ -213,6 +214,7 @@ freetmp:
 
 PVSEG   equ 0x0DDF
 PV_C    equ 0x0004
+PV_K    equ 0x0005
 PV_S    equ 0x0006
 PV_B    equ 0x0008
 PVNLO   equ 0xB110
@@ -248,6 +250,8 @@ playhook:
         push es
         mov bx,PVSEG
         mov es,bx
+        cmp byte [es:PV_K],0
+        je .e4
         mov [es:PV_S],ax
         mov [es:PV_B],bp
         mov bx,DLS
@@ -314,8 +318,7 @@ pvdrop: pusha
         popa
         ret
 
-keephook:
-        push es
+keephook: push es
         push bx
         mov bx,PVSEG
         mov es,bx
@@ -411,7 +414,8 @@ preview:
         call run
         cmp word [cs:tslot],-1
         je .x
-        mov byte [cs:tpv],1
+        mov al,[cs:tcl]
+        mov [cs:tpv],al
         mov byte [cs:dirty],0
         cmp word [cs:kind],1
         jne .play
@@ -666,7 +670,8 @@ run:    mov word [cs:pct],-1
         jnz .s
 .nos:   MSG s_nos
         ret
-.s:     cmp byte [cs:full],0
+.s:     mov byte [cs:tcl],0
+        cmp byte [cs:full],0
         jne .s1
         cmp dx,PVNHI
         jb .s1
@@ -675,6 +680,7 @@ run:    mov word [cs:pct],-1
         jbe .s1
 .s0:    mov ax,PVNLO
         mov dx,PVNHI
+        mov byte [cs:tcl],1
 .s1:    mov [cs:inlo],ax
         mov [cs:inhi],dx
         push es
@@ -702,8 +708,8 @@ run:    mov word [cs:pct],-1
         mov cl,[cs:sst]
         cmp word [cs:kind],0
         jne .eq
-        cmp byte [cs:full],0
-        je .pve
+        cmp byte [cs:tcl],0
+        jne .pve
         add ax,44100
         adc dx,0
         add ax,44100
@@ -1611,8 +1617,7 @@ tscur:  push ax
 
 rsf:    db 0
 rsv:    dw 0
-recstop:
-        cmp ax,0x75
+recstop: cmp ax,0x75
         jne .k
         call rsback
         retf

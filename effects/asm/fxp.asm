@@ -4,7 +4,7 @@
         jmp near dfl
         db 0
 pv_c:   db 0
-        db 0
+pv_k:   db 0
 pv_s:   dw -1
 pv_b:   dw 0
         jmp near vwrap
@@ -224,6 +224,7 @@ PVNLO   equ 0xB110
 PVNHI   equ 0x0002
 
 vwrap:  call 0x7000:0x0036
+        mov byte [cs:pv_k],0
         cmp byte [cs:pv_c],0
         je .x
         or ax,ax
@@ -235,6 +236,7 @@ vwrap:  call 0x7000:0x0036
         jbe .x
 .c:     mov word [bp-0x312],PVNLO
         mov word [bp-0x310],PVNHI
+        mov byte [cs:pv_k],1
 .x:     retf
 
 procw:  cmp byte [cs:pv_c],0
