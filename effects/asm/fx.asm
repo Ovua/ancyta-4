@@ -12,3 +12,4 @@ lpfsc:  db 0
 %include "ts.inc"
 %include "fx2.inc"
 %include "lpfx.inc"
+%include "dskp.inc"

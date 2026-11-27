@@ -1510,10 +1510,12 @@ tsplay: call tsclamp
         cmp byte [cs:dirty],0
         je .pl
         call freetmp
-.n:     mov ax,[cs:TSF+FV]
-        cmp ax,[cs:TSF+FSZ+FV]
-        jne .x
-        push word [bp-0x16]
+.n:     mov ax,[bp-0x16]
+        sub ax,0x4800
+        mov bl,0x24
+        div bl
+        xor ah,ah
+        push ax
         jmp short .go
 .pl:    push word [cs:tslot]
 .go:    call 0xCFC6:0x0CE9
@@ -1662,3 +1664,10 @@ rsback: cmp byte [cs:rsf],0
         mov byte [cs:rsf],0
         pop ax
 .x:     ret
+
+asgnote: les bx,[bp-0x10]
+        cmp [es:bx],dl
+        je .x
+        mov [es:bx],dl
+        mov byte [es:bx+0x0C],0
+.x:     retf

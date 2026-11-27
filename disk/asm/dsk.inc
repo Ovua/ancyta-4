@@ -1,0 +1,11 @@
+DLS     equ 0xA2AE
+DPVDEL  equ 0x1F3A
+DPREV   equ 0x2238
+dpv     equ 0x207E
+dpvs    equ 0x207F
+VSEG    equ 0x0DDF
+s_ldk   equ 0x03DB
+dpvf    equ 0x0400
+DNAM    equ 0x0410
+DHDR    equ 0x0420
+DMAP    equ 0x0440
