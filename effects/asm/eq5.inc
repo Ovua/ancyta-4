@@ -46,7 +46,15 @@ eqpage: mov word [cs:msg],0
         call freetmp
         ret
 .k1:    mov word [cs:msg],0
-        cmp al,0x7A
+        cmp al,0x80
+        jb .k1p
+        cmp al,0xBF
+        jbe .pd
+        cmp al,0xF3
+        jne .k1p
+.pd:    call 0xCFC6:0x0D93
+        jmp short .pl
+.k1p:   cmp al,0x7A
         jne .k2
         call 0xCFC6:0x0D75
         or ax,ax

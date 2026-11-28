@@ -115,7 +115,18 @@ page:   mov [cs:kind],ax
         call tskey
         jc .kx
         jz .loop
-.k1b:   cmp al,0x79
+.k1b:   cmp word [cs:kind],2
+        jae .k1p
+        cmp al,0x80
+        jb .k1p
+        cmp al,0xBF
+        jbe .pad
+        cmp al,0xF3
+        jne .k1p
+.pad:   call 0xCFC6:0x0D93
+        call preview
+        jmp .loop
+.k1p:   cmp al,0x79
         jne .k1c
         call fxkeep
         jc .kx
