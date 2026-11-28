@@ -16,6 +16,17 @@ TICK    equ 0xD69F
         jmp near kply
         jmp near kphit
         jmp near kttl
+        jmp near krab1
+        jmp near krab2
+        jmp near knav
+        jmp near kunp
+        jmp near kpv
+        jmp near kpa
+        jmp near kpb
+        jmp near kfld
+        jmp near kml
+        jmp near kmk
+        jmp near ksolo
 tms:    dw 0
 tlast:  dw 0
 ttick:  dw 0
@@ -148,6 +159,7 @@ asnd:   db 0
 anote:  db 0
 apad:   db 0
 abank:  db 0
+atick:  dw 0
 kasgo:  mov al,[0xE40A]
         mov [cs:asnd],al
         mov byte [cs:asgp],1
@@ -195,10 +207,18 @@ kakey:  cmp byte [cs:asgp],0
         cmp byte [cs:asgp],2
         je .a
         cmp byte [0xD6AB],0
-        je .n
-        mov byte [cs:asgp],0
+        jne .c
+        cmp byte [cs:asgp],3
+        jne .n
+        mov ax,[0xD69F]
+        sub ax,[cs:atick]
+        cmp ax,200
+        jb .n
+.c:     mov byte [cs:asgp],0
         jmp short .rd
 .a:     mov byte [cs:asgp],3
+        mov ax,[0xD69F]
+        mov [cs:atick],ax
         mov al,[cs:anote]
         sub al,35
         cmp al,64
@@ -217,7 +237,6 @@ kakey:  cmp byte [cs:asgp],0
         call 0xCFC6:0x0CE9
         pop ax
         jmp short .rd
-.c:     mov byte [cs:asgp],0
 .rd:    push cs
         push word .n
         push word RETF_
@@ -275,3 +294,207 @@ tstr:   mov al,[cs:si]
 s_hit:  db 'HIT A PAD TO ASSIGN',0
 s_done: db 'ASSIGNED TO ',0
 s_note: db '  NOTE ',0
+
+krab1:  mov ax,s_l1
+        jmp short krab
+krab2:  mov ax,s_r1
+krab:   test byte [0x8630],2
+        jz .p
+        add ax,s_l2-s_l1
+.p:     push cs
+        push ax
+        call 0xB1B1:0x005B
+        add sp,4
+        push ax
+        mov ax,0x6FF8
+        mov es,ax
+        pop ax
+        retf
+s_l1:   db '============ ',0
+s_r1:   db ' ===========',0
+s_l2:   db '------------ ',0
+s_r2:   db ' -----------',0
+
+knav:   cmp byte [0xD7CB],0x4D
+        jne .x
+        cmp byte [0x8634],0
+        je .x
+        push ax
+        mov al,[0x7D79]
+        cmp cl,0x21
+        jne .u
+        mov ah,18
+        cmp al,7
+        jbe .r
+        mov ah,7
+        cmp al,19
+        je .r
+        mov ah,al
+        dec ah
+        cmp al,12
+        jae .r
+        jmp short .e
+.u:     cmp cl,0x5E
+        jne .e
+        mov ah,4
+        cmp al,19
+        je .r
+        mov ah,18
+        cmp al,8
+        jb .e
+        cmp al,11
+        ja .e
+.r:     push bx
+        push dx
+        push es
+        mov al,ah
+        xor ah,ah
+        push ax
+        call 0xB060:0x006B
+        add sp,2
+        pop es
+        pop dx
+        pop bx
+        mov cl,0x3E
+.e:     pop ax
+.x:     retf
+
+RKXS    equ 0x15DF
+V_F     equ 0x0D5E
+FDEF    equ 0x0D3C
+FKEYS   equ 0x0D38
+LBL32   equ 0x224F
+
+b6:     push cx
+        cmp bl,3
+        jb .a
+        test byte [0x8630],0x08
+        jmp short .x
+.a:     mov cl,bl
+        mov ch,0x20
+        shl ch,cl
+        test [0x8635],ch
+.x:     pop cx
+        ret
+
+kunp:   call b6
+        jz .o
+        add al,32
+        retf
+.o:     push es
+        push word RKXS
+        pop es
+        add al,[es:bx+FDEF]
+        and al,0x1F
+        pop es
+        retf
+
+raw:    push es
+        push word RKXS
+        pop es
+        mov dh,[es:bx+V_F]
+        mov dl,dh
+        sub dl,32
+        cmp dh,32
+        jae .x
+        mov dl,dh
+        sub dl,[es:bx+FDEF]
+        and dl,0x1F
+.x:     pop es
+        ret
+
+kpv:    push dx
+        call raw
+        mov ah,dl
+        push cx
+        cmp bl,3
+        jb .a
+        and al,0xF7
+        cmp dh,32
+        jb .x
+        or al,0x08
+        jmp short .x
+.a:     mov cl,bl
+        mov ch,0x20
+        shl ch,cl
+        not ch
+        and [0x8635],ch
+        not ch
+        cmp dh,32
+        jb .x
+        or [0x8635],ch
+.x:     pop cx
+        pop dx
+        retf
+kpa:    push dx
+        call raw
+        mov al,dl
+        and al,0x0F
+        pop dx
+        retf
+kpb:    push dx
+        inc bx
+        call raw
+        dec bx
+        mov ah,dl
+        and ah,0x0F
+        pop dx
+        retf
+
+kfld:   push bx
+        mov bx,sp
+        mov word [ss:bx+2+12],klist
+        mov word [ss:bx+2+14],cs
+        pop bx
+        jmp 0xB354:0x01C6
+
+kml:    cmp bx,64
+        jae .n
+        push es
+        push word RKXS
+        pop es
+        mov ax,[es:bx+0x0E62]
+        pop es
+        retf
+.n:     mov ax,[cs:bx-64+lbl32]
+        cmp bx,66
+        jne .x
+        cmp byte [0xA75B],0
+        je .x
+        mov ax,LBL32+41
+.x:     retf
+lbl32:  dw LBL32, LBL32+12, LBL32+23, LBL32+32
+
+kmk:    cmp bl,31
+        je .z
+        cmp bl,32
+        jae .o
+        shl bx,3
+        cmp bl,0xFF
+        retf
+.o:     push es
+        push word RKXS
+        pop es
+        mov bl,[es:bx-32+FKEYS]
+        pop es
+        mov si,bx
+        cmp ax,ax
+.z:     retf
+s_c32:  db 'TK ON/OFF',0
+s_c33:  db 'SOLO',0
+s_c34:  db 'TRACK-',0
+s_c35:  db 'TRACK+',0
+klist:  times 32 dd 0
+        dw s_c32, 0x0DDF, s_c33, 0x0DDF, s_c34, 0x0DDF, s_c35, 0x0DDF
+        dd 0
+
+ksolo:  test byte [0x8630],1
+        jnz .s
+        jmp 0x15DF:0x05F8
+.s:     push 0
+        push 7
+        call 0xB1B1:0x0026
+        add sp,4
+        call 0x15DF:0x000F
+        add sp,4
+        retf
