@@ -32,6 +32,7 @@ TICK    equ 0xD69F
         jmp near kekey
         jmp near kvoc
         jmp near knm
+        jmp near kr55
 tms:    dw 0
 tlast:  dw 0
 ttick:  dw 0
@@ -226,7 +227,13 @@ kent:   cmp si,0x75
         repe cmpsb
         pop ds
         jne .ld2
-        xor dh,dh
+        call 0xCFC6:0x0D75
+        or ax,ax
+        jz .pp
+        call 0xCFC6:0x0D93
+        xor ax,ax
+        jmp short .st
+.pp:    xor dh,dh
         push dx
         call 0xCFC6:0x0CE9
         add sp,2
@@ -822,3 +829,79 @@ nmcc:   dw 0
 nmsi:   dw 0
 nmdi:   dw 0
 nmn:    dw 0
+
+kr55:   add sp,4
+        push bp
+        mov bp,sp
+        cmp word [bp+2],0x05CB
+        jne .x
+        cmp word [bp+4],0x7400
+        jne .x
+        push ax
+        push si
+        push di
+        push ds
+        lds si,[bp+6]
+        mov di,si
+.e:     cmp byte [di],0
+        je .f
+        inc di
+        jmp short .e
+.f:     sub di,si
+        cmp di,6
+        jb .y
+        add di,si
+        cmp byte [di-6],'_'
+        jne .y
+        mov al,[di-5]
+        call .up
+        jc .y
+        mov al,[di-4]
+        call .up
+        jc .y
+        mov al,[di-3]
+        call .dg
+        jc .y
+        mov al,[di-2]
+        call .dg
+        jc .y
+        mov al,[di-1]
+        call .dg
+        jc .y
+        sub di,3
+        mov si,di
+        cmp byte [si],'0'
+        jne .c
+        inc si
+        cmp byte [si],'0'
+        jne .c
+        inc si
+.c:     mov al,[si]
+        mov [di],al
+        inc si
+        inc di
+        or al,al
+        jnz .c
+.y:     pop ds
+        pop di
+        pop si
+        pop ax
+.x:     pop bp
+        push bp
+        mov bp,sp
+        sub sp,0x12
+        jmp 0xD0C0:0x0D1C
+.up:    cmp al,'A'
+        jb .n
+        cmp al,'Z'
+        ja .n
+        clc
+        ret
+.dg:    cmp al,'0'
+        jb .n
+        cmp al,'9'
+        ja .n
+        clc
+        ret
+.n:     stc
+        ret

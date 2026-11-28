@@ -940,10 +940,10 @@ mkname: push es
         pop es
         mov di,nmb
         mov si,[bp-0x16]
-        mov ax,'rv'
+        mov ax,'RV'
         cmp word [cs:kind],0
         je .k
-        mov ax,'eq'
+        mov ax,'EQ'
 .k:     call 0x0DDF:0x0648
         pop es
         ret
