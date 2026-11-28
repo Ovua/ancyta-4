@@ -31,6 +31,7 @@ TICK    equ 0xD69F
         jmp near kapl
         jmp near kekey
         jmp near kvoc
+        jmp near knm
 tms:    dw 0
 tlast:  dw 0
 ttick:  dw 0
@@ -726,3 +727,98 @@ kvoc:   cmp word [bp+4],0xDD8A
         jne .go
 .no:    retf
 .go:    jmp 0xCFC6:0x0007
+
+knm:    push ax
+        push bx
+        push cx
+        push dx
+        push si
+        push di
+        push ds
+        mov [cs:nmcc],ax
+        mov [cs:nmsi],si
+        mov [cs:nmdi],di
+        mov word [cs:nmn],1
+.try:   mov ax,[cs:nmn]
+        mov cx,12
+        cmp ax,10
+        jb .s
+        dec cx
+        cmp ax,100
+        jb .s
+        dec cx
+.s:     mov si,[cs:nmsi]
+        mov di,[cs:nmdi]
+        mov bx,0xA2AE
+        mov ds,bx
+        cld
+.c:     lodsb
+        or al,al
+        jz .e
+        cmp al,' '
+        jne .t
+        mov al,'_'
+.t:     stosb
+        loop .c
+.e:     cmp di,[cs:nmdi]
+        jbe .u
+        cmp byte [es:di-1],'_'
+        jne .u
+        dec di
+        jmp short .e
+.u:     mov al,'_'
+        stosb
+        mov ax,[cs:nmcc]
+        stosw
+        mov ax,[cs:nmn]
+        mov bl,100
+        div bl
+        or al,al
+        jz .d2
+        add al,'0'
+        stosb
+        mov al,ah
+        xor ah,ah
+        mov bl,10
+        div bl
+        jmp short .d3
+.d2:    mov al,ah
+        xor ah,ah
+        mov bl,10
+        div bl
+        or al,al
+        jz .d4
+.d3:    add al,'0'
+        stosb
+.d4:    mov al,ah
+        add al,'0'
+        stosb
+        mov byte [es:di],0
+        pop ds
+        push ds
+        push es
+        push es
+        push word [cs:nmdi]
+        call 0xD0C0:0x0D17
+        add sp,4
+        pop es
+        cmp ax,-4
+        je .ok
+        inc word [cs:nmn]
+        cmp word [cs:nmn],999
+        jbe .try
+        stc
+        jmp short .x
+.ok:    clc
+.x:     pop ds
+        pop di
+        pop si
+        pop dx
+        pop cx
+        pop bx
+        pop ax
+        retf
+nmcc:   dw 0
+nmsi:   dw 0
+nmdi:   dw 0
+nmn:    dw 0

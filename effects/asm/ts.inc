@@ -132,7 +132,12 @@ tsproc: cmp word [bp-0x274],2
         ja .a10
         cmp ax,bx
         jb .em
-.a10:   C74 0x0503
+.a10:   push ss
+        pop es
+        lea di,[bp-0x19c]
+        mov si,[bp-0x2d4]
+        mov ax,'ts'
+        call 0x0DDF:0x0648
         jnc .a11
         ERR 0xFFF8
 .em:    ERR 0xFFFA

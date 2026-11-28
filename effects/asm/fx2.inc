@@ -925,73 +925,17 @@ pdraw:  push es
         ret
 
 mkname: push es
-        push ds
         push cs
         pop es
         mov di,nmb
-        cld
-        mov ax,DLS
-        mov ds,ax
         mov si,[bp-0x16]
-        mov cx,10
-.c:     lodsb
-        or al,al
-        jz .e
-        cmp al,' '
-        jne .s
-        mov al,'_'
-.s:     stosb
-        loop .c
-.e:     cmp di,nmb
-        jbe .tr
-        cmp byte [es:di-1],'_'
-        jne .tr
-        dec di
-        jmp short .e
-.tr:    pop ds
-        mov ax,'_R'
-        mov bx,'V'
+        mov ax,'rv'
         cmp word [cs:kind],0
         je .k
-        mov ax,'_E'
-        mov bx,'Q'
-.k:     stosw
-        mov al,bl
-        stosb
-        mov [cs:dgp],di
-        mov word [cs:dgn],1
-.try:   push cs
-        pop es
-        mov di,[cs:dgp]
-        mov ax,[cs:dgn]
-        mov bl,100
-        div bl
-        add al,'0'
-        stosb
-        mov al,ah
-        xor ah,ah
-        mov bl,10
-        div bl
-        add ax,'00'
-        stosw
-        mov byte [es:di],0
-        push cs
-        push word nmb
-        call 0xD0C0:0x0D17
-        add sp,4
-        cmp ax,-4
-        je .ok
-        inc word [cs:dgn]
-        cmp word [cs:dgn],999
-        jbe .try
-        stc
+        mov ax,'eq'
+.k:     call 0x0DDF:0x0648
         pop es
         ret
-.ok:    clc
-        pop es
-        ret
-dgp:    dw 0
-dgn:    dw 0
 
 left:   mov ax,[cs:outlo]
         mov dx,[cs:outhi]
