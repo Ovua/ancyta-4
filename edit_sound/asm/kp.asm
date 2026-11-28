@@ -178,13 +178,15 @@ s_nom:  db 'Preview: no new sound in memory',0
 s_err:  db 'Preview: load error 0 (as F1 Load)',0
 kst:    dw 0
 kstv:   db 0
+kentf:  db 0
 
-kent:   cmp si,0x47
-        je .e
-        cmp si,0x0D
+kent:   cmp si,0x75
         jne .j
-.e:     cmp word [bp-2],0
+        cmp byte [cs:kentf],0
         je .j
+        mov byte [cs:kentf],0
+.e:     cmp word [bp-2],0
+        je .z
         push es
         push bx
         les bx,[bp+6]
@@ -193,7 +195,7 @@ kent:   cmp si,0x47
         cmp byte [es:bx+10],'D'
 .k:     pop bx
         pop es
-        jne .j
+        jne .z
         pusha
         push es
         call 0x11DF:FXDPREV
@@ -202,6 +204,10 @@ kent:   cmp si,0x47
         pop es
         popa
         xor si,si
+        add sp,2
+        push word 0x07C8
+        retf
+.z:     xor si,si
         add sp,2
         push word 0x07C8
         retf
@@ -378,7 +384,17 @@ s_r1:   db ' ===========',0
 s_l2:   db '------------ ',0
 s_r2:   db ' -----------',0
 
-knav:   cmp byte [0xD7CB],0x4D
+knav:   cmp byte [0xD7CB],0x46
+        jne .m
+        cmp byte [0xD7CA],7
+        jne .x
+        mov byte [cs:kentf],0
+        cmp cl,0x0D
+        jne .x
+        mov byte [cs:kentf],1
+        mov cl,0x75
+        retf
+.m:     cmp byte [0xD7CB],0x4D
         jne .x
         cmp byte [0x8634],0
         je .x
