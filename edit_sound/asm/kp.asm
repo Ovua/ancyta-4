@@ -27,6 +27,8 @@ TICK    equ 0xD69F
         jmp near kml
         jmp near kmk
         jmp near ksolo
+        jmp near kfn
+        jmp near kapl
 tms:    dw 0
 tlast:  dw 0
 ttick:  dw 0
@@ -121,17 +123,33 @@ kchg:   cmp byte [cs:tabs],0
         ja .r
         mov al,[cs:ttgt]
         xor ah,ah
-        retf
+        jmp short .s
 .r:     xor ah,ah
         add ax,si
-        jns .e
+        jns .s
         xor ax,ax
-.e:     retf
+.s:     cmp ax,100
+        jbe .k
+        mov ax,100
+.k:     push si
+        push di
+        push es
+        push ax
+        mov si,[bp-0x12]
+        mov al,[ss:bp+si-0x100]
+        call psd
+        pop ax
+        mov [es:di+bx],al
+        cmp bx,0x0C
+        jne .y
+        mov byte [es:di+0x0D],0
+.y:     pop es
+        pop di
+        pop si
+        retf
 
 LDKEY   equ 0x1F85
 kmsg:   cmp word [bp-6],1
-        jne .x
-        cmp byte [0x7CBC],0
         jne .x
         push cs
         push word s_ent
@@ -146,11 +164,17 @@ kent:   cmp si,0x47
         jne .j
 .e:     cmp di,1
         jne .j
-        cmp byte [0x7CBC],0
-        jne .j
         cmp word [bp-2],0
         je .j
-        mov si,0x75
+        pusha
+        push es
+        call 0x11DF:FXDPREV
+        pop es
+        popa
+        xor si,si
+        add sp,2
+        push word 0x07C8
+        retf
 .j:     jmp 0x15DF:LDKEY
 
 RETF_   equ 0x09E7
@@ -231,7 +255,12 @@ kakey:  cmp byte [cs:asgp],0
         cmp [es:bx+0x3E],al
         je .p
         mov [es:bx+0x3E],al
-        mov byte [es:bx+0x3E+0x0C],0
+        push dx
+        mov dl,al
+        add bx,0x3E
+        call apl
+        sub bx,0x3E
+        pop dx
 .p:     cbw
         push ax
         call 0xCFC6:0x0CE9
@@ -498,3 +527,82 @@ ksolo:  test byte [0x8630],1
         call 0x15DF:0x000F
         add sp,4
         retf
+
+kfn:    push cx
+        les di,[0xE5F9]
+        add di,0x3E
+        mov cx,64
+.l:     cmp [es:di],al
+        je .y
+        add di,24
+        loop .l
+        call psd
+.y:     pop cx
+        clc
+        retf
+
+psd:    push ax
+        push bx
+        push cx
+        push dx
+        push ds
+        and ax,0x7F
+        push ax
+        mov cl,0x24
+        mul cl
+        add ax,0x4800+0x1C
+        xchg ax,bx
+        mov ax,0xA2AE
+        mov ds,ax
+        mov cx,[bx]
+        mov dx,[bx+2]
+        pop bx
+        pop ds
+        push cs
+        pop es
+        mov ax,bx
+        mov di,ax
+        add di,ax
+        add di,ax
+        shl bx,2
+        cmp cx,[cs:bx+psig]
+        jne .n
+        cmp dx,[cs:bx+psig+2]
+        jne .n
+        add di,prec-0x0B
+        clc
+        jmp short .x
+.n:     mov [cs:bx+psig],cx
+        mov [cs:bx+psig+2],dx
+        mov word [cs:di+prec],0
+        mov byte [cs:di+prec+2],0
+        add di,prec-0x0B
+        stc
+.x:     pop dx
+        pop cx
+        pop bx
+        pop ax
+        ret
+
+apl:    push ax
+        push di
+        push es
+        push es
+        mov al,dl
+        call psd
+        mov ax,[es:di+0x0B]
+        pop es
+        jc .n
+        mov [es:bx+0x0B],al
+        mov [es:bx+0x0C],ah
+        mov byte [es:bx+0x0D],0
+        jmp short .x
+.n:     mov byte [es:bx+0x0C],0
+.x:     pop es
+        pop di
+        pop ax
+        ret
+kapl:   call apl
+        retf
+prec:   times 128*3 db 0
+psig:   times 128*4 db 0

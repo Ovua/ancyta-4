@@ -1669,5 +1669,5 @@ asgnote: les bx,[bp-0x10]
         cmp [es:bx],dl
         je .x
         mov [es:bx],dl
-        mov byte [es:bx+0x0C],0
+        call 0x0DDF:0x063F
 .x:     retf
