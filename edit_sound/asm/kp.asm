@@ -11,6 +11,11 @@ TICK    equ 0xD69F
         jmp near kchg
         jmp near kmsg
         jmp near kent
+        jmp near kasgo
+        jmp near kakey
+        jmp near kply
+        jmp near kphit
+        jmp near kttl
 tms:    dw 0
 tlast:  dw 0
 ttick:  dw 0
@@ -136,3 +141,137 @@ kent:   cmp si,0x47
         je .j
         mov si,0x75
 .j:     jmp 0x15DF:LDKEY
+
+RETF_   equ 0x09E7
+asgp:   db 0
+asnd:   db 0
+anote:  db 0
+apad:   db 0
+abank:  db 0
+kasgo:  mov al,[0xE40A]
+        mov [cs:asnd],al
+        mov byte [cs:asgp],1
+        jmp 0xF080:0xC286
+
+kply:   cmp byte [cs:asgp],1
+        jne .p
+        cmp word [bp+4],0xDC2D
+        je .x
+.p:     cmp byte [0x7664],0
+.x:     retf
+
+kphit:  pushf
+        mov [0xD6AD],al
+        mov bx,0x12BC
+        cmp byte [cs:asgp],1
+        jne .r
+        cmp word [bp+4],0xDC2D
+        jne .r
+        mov [cs:anote],al
+        mov byte [cs:asgp],2
+        mov bl,[0xD6AC]
+        and bl,0x0F
+        mov [cs:apad],bl
+        mov bl,[0xD6A2]
+        shr bl,4
+        and bl,3
+        mov [cs:abank],bl
+        popf
+        push bp
+        mov bp,sp
+        mov word [bp+2],0x003C
+        pop bp
+        retf
+.r:     popf
+        retf
+
+kakey:  cmp byte [cs:asgp],0
+        je .j
+        pusha
+        push es
+        mov bx,sp
+        cmp word [ss:bx+20],0xF080
+        jne .n
+        cmp byte [cs:asgp],2
+        je .a
+        cmp byte [0xD6AB],0
+        je .n
+        mov byte [cs:asgp],0
+        jmp short .rd
+.a:     mov byte [cs:asgp],3
+        mov al,[cs:anote]
+        sub al,35
+        cmp al,64
+        jae .c
+        mov ah,24
+        mul ah
+        les bx,[0xE5F9]
+        add bx,ax
+        mov al,[cs:asnd]
+        cmp [es:bx+0x3E],al
+        je .p
+        mov [es:bx+0x3E],al
+        mov byte [es:bx+0x3E+0x0C],0
+.p:     cbw
+        push ax
+        call 0xCFC6:0x0CE9
+        pop ax
+        jmp short .rd
+.c:     mov byte [cs:asgp],0
+.rd:    push cs
+        push word .n
+        push word RETF_
+        jmp 0xF080:0x163F
+.n:     pop es
+        popa
+.j:     jmp 0x15DF:0x03BD
+
+kttl:   cmp byte [cs:asgp],1
+        je .h
+        cmp byte [cs:asgp],3
+        je .d
+        mov si,0xEDF4
+        push cs
+        push word .e
+        push word RETF_
+        jmp 0xF080:0x15B8
+.h:     mov si,s_hit
+        call tstr
+        jmp short .e
+.d:     mov si,s_done
+        call tstr
+        mov al,[cs:abank]
+        add al,'A'
+        call tchr
+        mov al,[cs:apad]
+        inc ax
+        call tnum
+        mov si,s_note
+        call tstr
+        mov al,[cs:anote]
+        call tnum
+.e:     retf
+tnum:   xor ah,ah
+        aam
+        push ax
+        mov al,ah
+        add al,'0'
+        call tchr
+        pop ax
+        add al,'0'
+tchr:   push cs
+        push word .r
+        push word RETF_
+        jmp 0xF080:0x15B2
+.r:     add bx,6
+        ret
+tstr:   mov al,[cs:si]
+        inc si
+        or al,al
+        jz .x
+        call tchr
+        jmp short tstr
+.x:     ret
+s_hit:  db 'HIT A PAD TO ASSIGN',0
+s_done: db 'ASSIGNED TO ',0
+s_note: db '  NOTE ',0
