@@ -30,6 +30,7 @@ TICK    equ 0xD69F
         jmp near kfn
         jmp near kapl
         jmp near kekey
+        jmp near kvoc
 tms:    dw 0
 tlast:  dw 0
 ttick:  dw 0
@@ -228,6 +229,8 @@ kasgo:  mov al,[0xE40A]
 kply:   cmp byte [cs:asgp],1
         jne .p
         cmp word [bp+4],0xDC2D
+        jne .p
+        cmp byte [0xA7AE],0
         je .x
 .p:     cmp byte [0x7664],0
 .x:     retf
@@ -238,6 +241,8 @@ kphit:  pushf
         cmp byte [cs:asgp],1
         jne .r
         cmp word [bp+4],0xDC2D
+        jne .r
+        cmp byte [0xA7AE],0
         jne .r
         mov [cs:anote],al
         mov byte [cs:asgp],2
@@ -665,3 +670,22 @@ kekey:  and ax,0xFF
         mov al,0x0D
 .z:     or ax,ax
         retf
+
+kvoc:   cmp word [bp+4],0xDD8A
+        jne .go
+        cmp byte [0xA7AE],0
+        jne .go
+        cmp byte [cs:asgp],1
+        je .no
+        cmp byte [cs:asgp],2
+        jne .go
+        push es
+        push bx
+        les bx,[bp+6]
+        mov bl,[es:bx+2]
+        cmp bl,[cs:anote]
+        pop bx
+        pop es
+        jne .go
+.no:    retf
+.go:    jmp 0xCFC6:0x0007
