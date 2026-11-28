@@ -74,8 +74,8 @@ dprev:  call 0x15DF:0x223E
         mov byte [cs:0x607E],1
         push ds
         lds si,[bp+6]
-        mov di,0x0400
-        mov cx,11
+        mov di,0x04C0
+        mov cx,20
         rep movsb
         pop ds
         xchg ax,bx

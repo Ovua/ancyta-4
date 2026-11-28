@@ -72,7 +72,7 @@ ldpage: push bp
         push VSEG
         pop es
         mov di,dpvf
-        mov cx,11
+        mov cx,20
         cld
         repe cmpsb
         pop di

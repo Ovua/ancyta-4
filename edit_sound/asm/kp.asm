@@ -174,7 +174,7 @@ kmsg:   cmp word [bp-6],1
         add sp,4
 .x:     retf
 s_ent:  db 'Enter : Preview',0
-s_ok:   db 'Preview: playing (F1 Load keeps it)',0
+s_ok:   db 'Enter : Preview',0
 s_nom:  db 'Preview: no new sound in memory',0
 s_err:  db 'Preview: load error 0 (as F1 Load)',0
 kst:    dw 0
@@ -184,22 +184,56 @@ kentf:  db 0
 kent:   cmp si,0x75
         jne .j
         cmp byte [cs:kentf],0
-        je .j
-        mov byte [cs:kentf],0
+        jne .f
+        cmp byte [0x7CBC],0
+        jne .j
+.f:     mov byte [cs:kentf],0
 .e:     cmp word [bp-2],0
         je .z
         push es
-        push bx
-        les bx,[bp+6]
-        cmp word [es:bx+8],'SN'
+        push di
+        push cx
+        push ax
+        les di,[bp+6]
+        mov cx,20
+        xor al,al
+        cld
+        repne scasb
         jne .k
-        cmp byte [es:bx+10],'D'
-.k:     pop bx
+        cmp word [es:di-4],'SN'
+        jne .k
+        cmp byte [es:di-2],'D'
+.k:     pop ax
+        pop cx
+        pop di
         pop es
         jne .z
         pusha
         push es
-        call 0x11DF:FXDPREV
+        push ds
+        push word 0x15DF
+        pop es
+        cmp byte [es:0x207E],1
+        jne .ld
+        mov dl,[es:0x207F]
+        lds si,[bp+6]
+        push cs
+        pop es
+        mov di,0x04C0
+        mov cx,20
+        cld
+        repe cmpsb
+        pop ds
+        jne .ld2
+        xor dh,dh
+        push dx
+        call 0xCFC6:0x0CE9
+        add sp,2
+        xor ax,ax
+        jmp short .st
+.ld:    pop ds
+.ld2:   call 0x11DF:FXDPREV
+.st:
         mov [cs:kst],ax
         mov byte [cs:kstv],1
         pop es
