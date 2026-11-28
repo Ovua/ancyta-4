@@ -221,7 +221,10 @@ anote:  db 0
 apad:   db 0
 abank:  db 0
 atick:  dw 0
-kasgo:  mov al,[0xE40A]
+kasgo:  push si
+        mov si,[bp-0x12]
+        mov al,[ss:bp+si-0x100]
+        pop si
         mov [cs:asnd],al
         mov byte [cs:asgp],1
         jmp 0xF080:0xC286
