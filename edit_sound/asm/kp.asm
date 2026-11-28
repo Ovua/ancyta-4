@@ -29,6 +29,7 @@ TICK    equ 0xD69F
         jmp near ksolo
         jmp near kfn
         jmp near kapl
+        jmp near kekey
 tms:    dw 0
 tlast:  dw 0
 ttick:  dw 0
@@ -151,24 +152,53 @@ kchg:   cmp byte [cs:tabs],0
 LDKEY   equ 0x1F85
 kmsg:   cmp word [bp-6],1
         jne .x
-        push cs
-        push word s_ent
+        mov ax,s_ent
+        cmp byte [cs:kstv],0
+        je .p
+        mov byte [cs:kstv],0
+        mov ax,s_ok
+        cmp word [cs:kst],0
+        je .p
+        mov ax,s_nom
+        cmp word [cs:kst],-1
+        je .p
+        mov ax,[cs:kst]
+        and al,0x0F
+        add al,'0'
+        mov [cs:s_err+20],al
+        mov ax,s_err
+.p:     push cs
+        push ax
         call 0xB1B1:0x005B
         add sp,4
 .x:     retf
 s_ent:  db 'Enter : Preview',0
+s_ok:   db 'Preview: playing (F1 Load keeps it)',0
+s_nom:  db 'Preview: no new sound in memory',0
+s_err:  db 'Preview: load error 0 (as F1 Load)',0
+kst:    dw 0
+kstv:   db 0
 
 kent:   cmp si,0x47
         je .e
         cmp si,0x0D
         jne .j
-.e:     cmp di,1
-        jne .j
-        cmp word [bp-2],0
+.e:     cmp word [bp-2],0
         je .j
+        push es
+        push bx
+        les bx,[bp+6]
+        cmp word [es:bx+8],'SN'
+        jne .k
+        cmp byte [es:bx+10],'D'
+.k:     pop bx
+        pop es
+        jne .j
         pusha
         push es
         call 0x11DF:FXDPREV
+        mov [cs:kst],ax
+        mov byte [cs:kstv],1
         pop es
         popa
         xor si,si
@@ -228,18 +258,22 @@ kakey:  cmp byte [cs:asgp],0
         mov bx,sp
         cmp word [ss:bx+20],0xF080
         jne .n
+        cmp word [bp-0x118],4
+        jne .q
         cmp byte [cs:asgp],2
         je .a
-        cmp byte [0xD6AB],0
-        jne .c
         cmp byte [cs:asgp],3
         jne .n
+        cmp byte [0xD6AB],0
+        jne .c
         mov ax,[0xD69F]
         sub ax,[cs:atick]
         cmp ax,200
         jb .n
 .c:     mov byte [cs:asgp],0
         jmp short .rd
+.q:     mov byte [cs:asgp],0
+        jmp short .n
 .a:     mov byte [cs:asgp],3
         mov ax,[0xD69F]
         mov [cs:atick],ax
@@ -606,3 +640,12 @@ kapl:   call apl
         retf
 prec:   times 128*3 db 0
 psig:   times 128*4 db 0
+
+kekey:  and ax,0xFF
+        cmp al,0x47
+        jne .z
+        cmp word [bp-0x118],4
+        jne .z
+        mov al,0x0D
+.z:     or ax,ax
+        retf

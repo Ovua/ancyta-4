@@ -82,7 +82,12 @@ dprev:  call 0x15DF:0x223E
 .pl:    push ax
         call 0xCFC6:0x0CE9
         add sp,2
-.x:     retf
+        xor ax,ax
+        retf
+.x:     or ax,ax
+        jnz .y
+        dec ax
+.y:     retf
 
 dk_find:  push ds
         push 0x0DDF
