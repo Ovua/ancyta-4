@@ -17,4 +17,4 @@ d_v0    equ 0x041E
 d_v1    equ 0x0422
 d_s1    equ 0x0426
 d_s2    equ 0x042A
-DSEG    equ 0x0DDF
+DSEG    equ KSEG

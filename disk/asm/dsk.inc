@@ -3,7 +3,7 @@ DPVDEL  equ 0x1F3A
 DPREV   equ 0x2238
 dpv     equ 0x207E
 dpvs    equ 0x207F
-VSEG    equ 0x0DDF
+VSEG    equ KSEG
 s_ldk   equ 0x03DB
 dpvf    equ 0x04C0
 DNAM    equ 0x0410

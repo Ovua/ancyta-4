@@ -223,7 +223,7 @@ freetmp:
         mov byte [cs:tpv],0
 .x:     ret
 
-PVSEG   equ 0x0DDF
+PVSEG   equ KSEG
 PV_C    equ 0x0004
 PV_K    equ 0x0005
 PV_S    equ 0x0006
@@ -944,7 +944,7 @@ mkname: push es
         cmp word [cs:kind],0
         je .k
         mov ax,'EQ'
-.k:     call 0x0DDF:0x0648
+.k:     call KSEG:0x0648
         pop es
         ret
 
@@ -1624,5 +1624,5 @@ asgnote: les bx,[bp-0x10]
         cmp [es:bx],dl
         je .x
         mov [es:bx],dl
-        call 0x0DDF:0x063F
+        call KSEG:0x063F
 .x:     retf

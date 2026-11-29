@@ -1,5 +1,5 @@
 dprev:  call 0x15DF:0x223E
-        push 0x0DDF
+        push KSEG
         pop es
         push ds
         lds si,[bp+6]
@@ -20,7 +20,7 @@ dprev:  call 0x15DF:0x223E
         mov si,ax
         push 18
         push si
-        push 0x0DDF
+        push KSEG
         push 0x0420
         call 0xCF0C:0x0073
         add sp,8
@@ -32,7 +32,7 @@ dprev:  call 0x15DF:0x223E
         or ax,ax
         jnz .f
         push ds
-        push 0x0DDF
+        push KSEG
         pop ds
         push ds
         pop es
@@ -90,7 +90,7 @@ dprev:  call 0x15DF:0x223E
 .y:     retf
 
 dk_find:  push ds
-        push 0x0DDF
+        push KSEG
         pop ds
         mov ax,0xA2AE
         mov es,ax
@@ -112,7 +112,7 @@ dk_find:  push ds
 dk_map:   push ds
         mov ax,0xA2AE
         mov ds,ax
-        push 0x0DDF
+        push KSEG
         pop es
         mov si,0x4800
         mov di,0x0440

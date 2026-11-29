@@ -617,7 +617,7 @@ s_c33:  db 'SOLO',0
 s_c34:  db 'TRACK-',0
 s_c35:  db 'TRACK+',0
 klist:  times 32 dd 0
-        dw s_c32, 0x0DDF, s_c33, 0x0DDF, s_c34, 0x0DDF, s_c35, 0x0DDF
+        dw s_c32, KSEG, s_c33, KSEG, s_c34, KSEG, s_c35, KSEG
         dd 0
 
 ksolo:  test byte [0x8630],1
@@ -888,6 +888,18 @@ kpw:    push es
         pop ax
         pop es
         jne .g
+        pusha
+        push es
+        push cs
+        push .r1
+        push 0xE6E6
+        jmp 0xF080:0x1486
+.r1:    push cs
+        push .r2
+        push 0xE6E6
+        jmp 0xF080:0x163F
+.r2:    pop es
+        popa
         retf
 .g:     jmp 0x7000:0x29AE
 

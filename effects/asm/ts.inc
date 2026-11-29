@@ -137,7 +137,7 @@ tsproc: cmp word [bp-0x274],2
         lea di,[bp-0x19c]
         mov si,[bp-0x2d4]
         mov ax,'TS'
-        call 0x0DDF:0x0648
+        call KSEG:0x0648
         jnc .a11
         ERR 0xFFF8
 .em:    ERR 0xFFFA
