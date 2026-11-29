@@ -33,6 +33,7 @@ TICK    equ 0xD69F
         jmp near kvoc
         jmp near knm
         jmp near kr55
+        jmp near krsx
 tms:    dw 0
 tlast:  dw 0
 ttick:  dw 0
@@ -829,6 +830,32 @@ nmcc:   dw 0
 nmsi:   dw 0
 nmdi:   dw 0
 nmn:    dw 0
+
+krsx:   push bx
+        push cx
+        push dx
+        push si
+        mov cx,[bp-0x14]
+        xor si,si
+.l:     cmp si,cx
+        jae .d
+        mov bl,[bp+si-0x100]
+        xor bh,bh
+        mov ax,0x24
+        mul bx
+        add ax,0x4800
+        cmp ax,[bp-0x2D4]
+        je .f
+        inc si
+        jmp short .l
+.f:     mov [bp-0x12],si
+.d:     mov ax,[bp-0x12]
+        add ax,di
+        pop si
+        pop dx
+        pop cx
+        pop bx
+        retf
 
 kr55:   add sp,4
         push bp
