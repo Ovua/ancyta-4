@@ -34,6 +34,8 @@ TICK    equ 0xD69F
         jmp near knm
         jmp near kr55
         jmp near krsx
+        jmp near kwv
+        jmp near kpw
 tms:    dw 0
 tlast:  dw 0
 ttick:  dw 0
@@ -856,6 +858,38 @@ krsx:   push bx
         pop cx
         pop bx
         retf
+
+kwv:    push es
+        push ax
+        mov ax,0x7800
+        mov es,ax
+        cmp byte [es:8],2
+        pop ax
+        pop es
+        je .s
+        cmp word [bp-0x118],6
+        jne .g
+        cmp word [bp-0x274],8
+        je .s
+.g:     pop word [cs:kwr]
+        pop word [cs:kwr+2]
+        push ax
+        mov word [bp-0xC82],0
+        jmp far [cs:kwr]
+.s:     add sp,4
+        jmp 0xF080:0xE70E
+kwr:    dw 0,0
+
+kpw:    push es
+        push ax
+        mov ax,0x7800
+        mov es,ax
+        cmp byte [es:8],2
+        pop ax
+        pop es
+        jne .g
+        retf
+.g:     jmp 0x7000:0x29AE
 
 kr55:   add sp,4
         push bp
