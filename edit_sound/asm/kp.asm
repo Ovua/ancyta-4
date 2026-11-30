@@ -437,7 +437,10 @@ s_r1:   db ' ===========',0
 s_l2:   db '------------ ',0
 s_r2:   db ' -----------',0
 
-knav:   cmp byte [0xD7CB],0x46
+knav:   cmp byte [0xD7CB],0x4C
+        jne .d
+        jmp 0x07DF:0x0B86
+.d:     cmp byte [0xD7CB],0x46
         jne .m
         cmp byte [0xD7CA],7
         jne .x
