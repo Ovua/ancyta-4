@@ -12,6 +12,7 @@ MINLEN  equ 0x1B9
         jmp near k7key
         jmp near k7hint
         jmp near k7nav
+        jmp near rsmsg
 
 k7f:    db 0
 xk:     db 0
@@ -994,5 +995,22 @@ dmx:    jcxz .x
         pop es
         popa
 .x:     ret
+
+rsmsg:  push ax
+        mov si,0x0929
+        mov ax,[bp-0x2C4]
+        cmp ax,0xFFFB
+        jne .a
+        mov si,0x09A7
+        jmp short .x
+.a:     cmp ax,0xFFF6
+        jb .x
+        cmp ax,0xFFFA
+        ja .x
+        mov si,s_nem
+        mov bx,136
+.x:     pop ax
+        ret
+s_nem:  db 'NOT ENOUGH MEMORY',0
 
 %include "msv_coef.inc"
