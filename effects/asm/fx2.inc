@@ -1412,7 +1412,7 @@ ts_msg: cmp ax,0xFFFE
         jne .4
         MSG s_busy
         ret
-.4:     cmp ax,0xFFF6
+.4:     cmp ax,0xFFF4
         jb .5
         cmp ax,0xFFFA
         ja .5
@@ -1439,9 +1439,15 @@ tscalc: call 0xCFC6:0x0D93
         MSG s_calc
         mov word [cs:pct],-1
         call draw
+        call 0xB99A:0x1728
+        or ax,ax
+        jnz .cl
         push cs
         call tsproc
-        mov word [cs:pct],-1
+        push ax
+        call 0xB99A:0x172B
+        pop ax
+.cl:    mov word [cs:pct],-1
         or ax,ax
         jz .ok
         call ts_msg

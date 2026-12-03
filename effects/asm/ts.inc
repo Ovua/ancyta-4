@@ -165,9 +165,9 @@ tsproc: cmp word [bp-0x274],2
         call engine
         cmp word [bp-0x2de],0
         jne .end
-        C74 0x0F20
-        call 0x7400:0x3806
+        call zfill
         C74 0x017C
+
         cmp word [bp-0x2de],0
         jne .end
         mov ax,SB
@@ -210,6 +210,34 @@ tsproc: cmp word [bp-0x274],2
         pop cx
         pop bx
         retf
+
+zfill:  pusha
+        push es
+        mov cx,[bp-0x30e]
+        sub cx,[bp-0x312]
+        jcxz .x
+        mov ax,SB
+        mov es,ax
+        mov di,B_FL
+        push cx
+        xor ax,ax
+        rep stosw
+        pop cx
+        mov ax,[bp-0x312]
+        mov dx,[bp-0x310]
+        add ax,[cs:DBlo]
+        adc dx,[cs:DBhi]
+        mov di,B_FL
+        mov bl,0
+        call dmax
+        cmp byte [cs:ster],0
+        je .x
+        add ax,[cs:DRlo]
+        adc dx,[cs:DRhi]
+        call dmax
+.x:     pop es
+        popa
+        ret
 
 busy:   cmp byte [0x9757],0
         jne busy2.y
