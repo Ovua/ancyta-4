@@ -23,14 +23,14 @@ This repository holds the source of everything ANCYTA adds. The base OS image is
 | `docs/` | Build notes |
 | `legacy/` | Earlier work: `poc/` (first waveform tests), `dev/` (DEV1-DEV72) and `wave/` (R01-R54), which led to the R55 base |
 
-Components are written in C (`c/` folders). The small parts that are only a few lines of V53 code stay in assembly (`asm/` folders in `assign/` and `disk/`) and are assembled with NASM.
+Components are written in C. The small parts that are only a few lines of V53 code stay in assembly (`assign/`, `disk/`) and are assembled with NASM.
 
 ## C sources
 
 ```
-cc -std=c99 -D_DEFAULT_SOURCE -O2 -c effects/*/c/*.c \
-   memory_save/c/*.c main/c/*.c other/c/*.c mixer/c/delay_tempo.c \
-   edit_sound/c/*.c song/c/*.c undo/c/*.c rec_arm/c/*.c core/c/*.c
+cc -std=c99 -D_DEFAULT_SOURCE -O2 -c effects/*/*.c \
+   memory_save/*.c main/*.c other/*.c mixer/delay_tempo.c \
+   edit_sound/*.c song/*.c undo/*.c rec_arm/*.c core/*.c
 ```
 
 ## Compiling the C for the V53

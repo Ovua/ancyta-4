@@ -1,6 +1,6 @@
 #ifndef ANCYTA_SHORTCUTS_H
 #define ANCYTA_SHORTCUTS_H
-#include "../../other/c/settings.h"
+#include "../other/settings.h"
 
 typedef enum { MK_ORIGINAL, MK_KEY_SEQUENCE } main_key_action_t;
 

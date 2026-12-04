@@ -1,5 +1,5 @@
 #include "fx_pages.h"
-#include "../../eq/c/eq.h"
+#include "../eq/eq.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

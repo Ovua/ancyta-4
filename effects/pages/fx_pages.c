@@ -1,5 +1,5 @@
 #include "fx_pages.h"
-#include "../../reverb/c/reverb.h"
+#include "../reverb/reverb.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

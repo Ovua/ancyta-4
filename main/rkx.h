@@ -1,8 +1,8 @@
 #ifndef ANCYTA_RKX_H
 #define ANCYTA_RKX_H
 #include <stdint.h>
-#include "../../other/c/settings.h"
-#include "../../mixer/c/delay_tempo.h"
+#include "../other/settings.h"
+#include "../mixer/delay_tempo.h"
 
 typedef struct {
     uint8_t kq[8], kqn, kqi;
