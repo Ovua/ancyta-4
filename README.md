@@ -52,7 +52,7 @@ See `docs/build.md` for details.
 ```
 cc -std=c99 -D_DEFAULT_SOURCE -O2 -c effects/*/c/*.c \
    memory_save/c/*.c main/c/*.c other/c/*.c \
-   mixer/c/delay_tempo.c edit_sound/c/*.c song/c/*.c undo/c/*.c
+   mixer/c/delay_tempo.c edit_sound/c/*.c song/c/*.c undo/c/*.c rec_arm/c/*.c
 ```
 
 ## Version
