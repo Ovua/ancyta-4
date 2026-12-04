@@ -19,7 +19,6 @@ This repository holds the source of everything ANCYTA adds. The base OS image is
 | `undo/` | Note UNDO on MAIN and STEP EDIT |
 | `assign/` | ACTIONS > ASSIGN |
 | `disk/` | DISK preview, SCSI/USB/CF texts |
-| `names/` | Naming of new sounds (`_CHP1`, `_TS1`, ...) |
 | `core/` | Module loader and RAM-resident support code |
 | `patches/` | Hooks into the base OS (offset + bytes) |
 | `tools/` | Build script |
@@ -52,7 +51,7 @@ See `docs/build.md` for details.
 ```
 cc -std=c99 -D_DEFAULT_SOURCE -O2 -c effects/time_stretch/c/time_stretch.c effects/reverb/c/reverb.c \
    effects/eq/c/eq.c memory_save/c/memory_save.c main/c/shortcuts.c other/c/settings.c \
-   mixer/c/delay_tempo.c names/c/names.c
+   mixer/c/delay_tempo.c edit_sound/c/*.c song/c/*.c undo/c/*.c
 ```
 
 ## Version
