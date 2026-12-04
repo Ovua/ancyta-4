@@ -15,7 +15,7 @@ faf0f950702d29b6cd016c922bbfc0614a50db41a706594d94bc8209c56f2224  R55_MSO.bin
 
 1. Merge the two images; write `os/base.bin` (merged image) and `os/font.bin` (the 5x7 font of the OS, 672 bytes at 0x7FC2E). Two modules include data from these files.
 2. Assemble each module with `nasm -f bin`. Every `asm/` folder is on the include path.
-3. Copy each module to its offset in the merged image (table `MODULES` in `tools/build.py`).
+3. Copy each module to its offset in the merged image (table `MODULES` in `tools/build.c`).
 4. Apply `patches/T4Z2.txt`: one line per hook, `OFFSET HEXBYTES`.
 5. Split into even / odd and check the CRC32.
 

@@ -29,10 +29,11 @@ Each component has an `asm/` folder with the V53 code that runs on the machine. 
 
 ## Build
 
-Requirements: Python 3, NASM 2.15 or newer.
+Requirements: a C compiler, NASM 2.15 or newer.
 
 ```
-python3 tools/build.py R55_LSE.bin R55_MSO.bin
+cc -O2 -o build-rom tools/build.c
+./build-rom R55_LSE.bin R55_MSO.bin
 ```
 
 The script assembles every module, places it in the image, applies the hooks in `patches/T4Z2.txt` and writes `build/ANCYTA_T4Z2_LSE.bin` and `build/ANCYTA_T4Z2_MSO.bin`. It checks the CRC32 of both halves against the release:
