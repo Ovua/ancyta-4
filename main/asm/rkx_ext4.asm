@@ -536,8 +536,7 @@ org 0xAF80
         pop es
         popa
         ret
-        and [bx],ch
-        and [bx+si],al
+        db ' / ',0
         mov word [cs:0x1d30],0x0
         mov word [cs:0x1d32],0x0
         mov word [cs:0x1d38],0x1
