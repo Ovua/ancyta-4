@@ -26,6 +26,7 @@ void reverb_process(const int16_t *xl, const int16_t *xr, size_t n,
     int32_t wp[2] = {0, 0};
     size_t blocks = (n_out + 3) / 4;
     int16_t *tl = malloc(sizeof(int16_t) * blocks * 4), *tr = malloc(sizeof(int16_t) * blocks * 4);
+    // better for loop... Ivan check pls
     for (size_t k = 0; k < blocks; k++) {
         int32_t xs[4];
         for (int j = 0; j < 4; j++) {
