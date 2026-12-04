@@ -831,156 +831,38 @@ org 0x29000
         pop dx
         pop cx
         ret
-        or [bx+si],al
-        or al,0x0
-        adc [bx+si],al
-        push dx
-        inc bp
-        push bx
-        inc cx
-        dec bp
-        push ax
-        dec sp
-        dec cx
-        dec si
-        inc di
-        add [bx+si+0x52],dl
-        inc bp
-        push bx
-        push bx
-        and [bx+si+0x52],dl
-        dec di
-        inc bx
-        inc bp
-        push bx
-        push bx
-        add [bp+si+0x45],dl
-        inc cx
-        inc sp
-        pop cx
-        add [bp+di+0x48],al
-        inc cx
-        dec si
-        inc di
-        inc bp
-        push bx
-        and [bx+si+0x45],dl
-        dec si
-        inc sp
-        dec cx
-        dec si
-        inc di
-        add [bp+0x4f],cl
-        push sp
-        and [bx+si+0x52],dl
-        dec di
-        inc bx
-        inc bp
-        push bx
-        push bx
-        inc bp
-        inc sp
-        add [bp+di+0x4f],dl
-        push bp
-        dec si
-        inc sp
-        add [bp+0x4f],cl
-        and [bp+di+0x4f],dl
-        push bp
-        dec si
-        inc sp
-        add [bp+si+0x41],dl
-        push sp
-        inc bp
-        add [bx+si+0x7a],cl
-        add [bp+si+0x49],al
-        push sp
-        push bx
-        add [bx+si+0x52],dl
-        inc bp
-        push bx
-        inc bp
-        push sp
-        add [di+0x4f],cl
-        inc sp
-        inc bp
-        add [bp+di+0x45],dl
-        push sp
-        push sp
-        dec cx
-        dec si
-        inc di
-        and [bx+0x4e],cl
-        dec sp
-        pop cx
-        add [bx+si+0x49],cl
-        inc di
-        dec ax
-        and [bp+0x49],al
-        inc sp
-        inc bp
-        dec sp
-        dec cx
-        push sp
-        pop cx
-        add [bp+di],ch
-        das
-        sub ax,0x8600
-        or [bp-0x6cf7],cx
-        or [bp+si+0x4d09],bx
-        push ax
-        inc bx
-        xor si,[bx+si]
-        xor [bx+si],dh
-        add [bp+di+0x39],dl
-        xor ax,0x30
-        push bx
-        push ax
-        xor [bp+si],si
-        xor [bx+si],dh
-        add [bp+di+0x55],al
-        push bx
-        push sp
-        dec di
-        dec bp
-        add [bx+di],dh
-        das
-        xor ch,[bx]
-        xor ax,[bx+si]
-        push di
-        inc cx
-        dec cx
-        push sp
-        and [bx],ch
-        and [bp+di+0x54],dl
-        dec di
-        push ax
-        add [bx+si+0x52],dl
-        dec di
-        inc bx
-        inc bp
-        push bx
-        push bx
-        add [bp+di+0x45],cl
-        inc bp
-        push ax
-        add [bx+si+0x4c],dl
-        inc cx
-        pop cx
-        das
-        push bx
-        push sp
-        dec di
-        push ax
-        add [bp+si+0x41],al
-        inc bx
-        dec bx
-        add [0xdd68],cl
-        or [bx+si-0x1a],bp
-        out 0x68,al
-        db 0x80,0xF0,0x68
-        aas
-        push ss
+        db 0x08,0x00,0x0C,0x00,0x10,0x00
+        db 'RESAMPLING',0
+        db 'PRESS PROCESS',0
+        db 'READY',0
+        db 'CHANGES PENDING',0
+        db 'NOT PROCESSED',0
+        db 'SOUND',0
+        db 'NO SOUND',0
+        db 'RATE',0
+        db 'Hz',0
+        db 'BITS',0
+        db 'PRESET',0
+        db 'MODE',0
+        db 'SETTING ONLY',0
+        db 'HIGH FIDELITY',0
+        db '+/-',0
+        db 0x86,0x09,0x8E,0x09,0x93,0x09,0x9A,0x09
+        db 'MPC3000',0
+        db 'S950',0
+        db 'SP1200',0
+        db 'CUSTOM',0
+        db '1/2/3',0
+        db 'WAIT / STOP',0
+        db 'PROCESS',0
+        db 'KEEP',0
+        db 'PLAY/STOP',0
+        db 'BACK',0
+        push cs
+        push word 0x9dd
+        push word 0xe6e6
+        push word 0xf080
+        push word 0x163f
         retf
         retf
         push cs
