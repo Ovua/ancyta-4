@@ -33,6 +33,10 @@ cc -std=c99 -D_DEFAULT_SOURCE -O2 -c effects/*/c/*.c \
    edit_sound/c/*.c song/c/*.c undo/c/*.c rec_arm/c/*.c core/c/*.c
 ```
 
+## Compiling the C for the V53
+
+The C can be ported to the V53 with gcc-ia16 (8086/80186 target). A ROM built this way also needs the `os_*` bindings (far calls into the base OS) and short assembly stubs for the hooks; these are not part of this repository, and the result is a new build, not bit-identical to T4Z2.
+
 ## Building the ROM
 
 The EPROM image is built from the full V53 assembly sources, the hook table and the build tool. They are kept in the history at commit `3e29c0c`:
