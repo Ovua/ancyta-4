@@ -175,39 +175,10 @@ org 0x2AB00
         pop ax
         popf
         retf
-        push si
-        push ds
-        lodsw
-        cmp al,0x56
-        push ds
-        pop cx
-        ror byte [bp-0xa],1
-        cmp ah,[bp+si]
-        db 0x75,0x44
-        cmp ah,[bp+si]
-        cmp al,0xca
-        db 0xda
-        in al,dx
-        add [si],bp
-        add bl,[bx+si+0x1]
-        sub al,0xe2
-        mov dx,0xd51b
-        out 0x10,al
-        out 0x10,al
-        add [bx+si],al
-        xor al,0x1e
-        add [bx+si],al
-        xchg ax,dx
-        adc [bp+di-0x70f2],cl
-        adc bh,cl
-        sub ax,[di-0x4c1c]
-        and bx,[di]
-        push ss
-        mov dh,0x23
-        xchg ax,si
-        adc bx,sp
-        shl byte [di+0x1431],1
-        adc [bx+di+0x431],ch
-        db 0x08
-        cwd
-        db 0xc4
+        dw 7766,15533,7766,-12199,-2482
+        dw 8762,17525,8762,-13764,-4902
+        dw 11265,22530,11265,-17694,-10981
+        dw 4326,4326,0,7732,0
+        dw 4242,3723,4239,11215,-7035
+        dw 9139,5661,9142,4502,-12061
+        dw 12709,4116,12713,2052,-15207

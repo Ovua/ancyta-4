@@ -362,22 +362,12 @@ org 0x29000
         mov ax,[cs:bx+0x41e]
         mov [bp-0x264],ax
         ret
-        add [si],al
-        add [bx+si],ax
-        add ax,[bp+di]
-        add al,[bp+si]
-        add al,0x1
-        add [si],al
-        add al,0x0
-        add ax,[bp+di]
-        add [bp+si],ax
-        add al,0x1
-        inc sp
-        lodsb
-        fcomp qword [bp+di+0x65b8]
-        add al,[bx+si]
-        add [bx+si],ax
-        add [bx+si],ax
+        db 0,4,1,0,3
+        db 3,2,2,4,1
+        db 0,4,4,0,3
+        db 3,1,2,4,1
+        dw 44100,39900,26040
+        dw 2,1,1
         call 0x93ba
         cmp ax,byte +0x3
         db 0x75,0x06
