@@ -149,7 +149,7 @@ static void eqdraw(fx_page_t *p)
         fx_text(EFX[4], 0, d[0] ? "ON" : "OFF");
         fx_inv(EFX[efld] - 1, 0, EFW[efld], 8);
     }
-    char k2[16];
+    char k2[24];
     snprintf(k2, sizeof k2, "OUT %s", gtxt(eqout, b));
     const char *K[4] = {"PROCESS", p->tslot >= 0 ? "KEEP" : k2, "PLAY/STOP", "BACK"};
     for (int i = 0; i < 4; i++) {
