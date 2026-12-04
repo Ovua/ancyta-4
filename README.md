@@ -17,6 +17,7 @@ This repository holds the source of everything ANCYTA adds. The base OS image is
 | `rec_arm/` | REC ARM: one-loop live sampling from MAIN |
 | `song/` | SONG mode, timeline, waveform drawing |
 | `undo/` | Note UNDO on MAIN and STEP EDIT |
+| `chop/` | CHOP: regions, BPM / musical division, lazy chop, manual cuts, transient detection; creates the slices and assigns them to pads |
 | `groups/` | MUTE GROUPS: 16 groups per program, page with ALL / CLEAR / UNDO, voice cut on note on |
 | `assign/` | ACTIONS > ASSIGN |
 | `disk/` | DISK preview, SCSI/USB/CF texts |
@@ -31,7 +32,7 @@ Components are written in C. The small parts that are only a few lines of V53 co
 ```
 cc -std=c99 -D_DEFAULT_SOURCE -O2 -c effects/*/*.c \
    memory_save/*.c main/*.c other/*.c mixer/delay_tempo.c \
-   edit_sound/*.c song/*.c undo/*.c rec_arm/*.c core/*.c groups/*.c
+   edit_sound/*.c song/*.c undo/*.c rec_arm/*.c core/*.c groups/*.c chop/*.c
 ```
 
 ## Compiling the C for the V53
