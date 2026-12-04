@@ -28,7 +28,6 @@ int os_ts_dsp_take(void);
 void os_ts_dsp_release(void);
 uint32_t os_ts_free(void);
 int os_ts_name(const char *src, char out[17]);
-int os_ts_name(const char *src, char out[14]);
 int os_ts_new(const char *name, uint32_t len, int stereo, uint32_t *addr);
 void os_ts_free_slot(int slot);
 void os_ts_dma(uint32_t addr, int16_t *buf, unsigned n, int read);
