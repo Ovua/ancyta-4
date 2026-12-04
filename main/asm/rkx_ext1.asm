@@ -1,0 +1,844 @@
+bits 16
+cpu 386
+org 0x96F4
+        cmp ax,byte +0x79
+        db 0x74,0x0D
+        cmp ax,byte +0x78
+        db 0x75,0x01
+        retf
+        pop bx
+        pop dx
+        push dx
+        push word 0x5a6
+        retf
+        nop
+        nop
+        nop
+        pop ax
+        pop dx
+        push dx
+        push word 0x4bb
+        retf
+        pusha
+        push ds
+        push es
+        cld
+        call 0x9808
+        cmp byte [0xa7ae],0x0
+        db 0x74,0x03
+        jmp 0x97b5
+        cmp byte [0xa7af],0x0
+        db 0x74,0x03
+        jmp 0x97b5
+        mov ax,0x6ff8
+        mov es,ax
+        cmp byte [es:0x0],0x0
+        db 0x75,0x7D
+        call 0x9808
+        mov si,0x18d0
+        mov ax,0x100
+        call 0x9828
+        mov ax,[0xfacc]
+        shl ax,1
+        call 0x983a
+        mov si,0x18f8
+        call 0x982b
+        mov si,0x18e6
+        mov ax,0x200
+        call 0x9828
+        call 0xd0c0:0x236
+        mov cx,0x9
+        shr dx,1
+        rcr ax,1
+        loop 0x9763
+        call 0x983a
+        mov si,0x18fd
+        call 0x982b
+        mov si,0x1902
+        mov ax,0x300
+        call 0x9828
+        mov si,0x1922
+        mov ax,0x400
+        call 0x9828
+        mov si,0x1940
+        mov ax,0x500
+        call 0x9828
+        mov si,0x1951
+        mov ax,0x700
+        call 0x9828
+        call 0x9881
+        cmp al,0x31
+        db 0x74,0x26
+        cmp al,0x32
+        db 0x74,0x28
+        cmp al,0x33
+        db 0x74,0x2A
+        cmp al,0x34
+        db 0x74,0x2C
+        cmp al,0x35
+        db 0x74,0x2E
+        cmp al,0x75
+        db 0x75,0xE5
+        pop es
+        pop ds
+        popa
+        ret
+        mov si,0x1976
+        mov ax,0x200
+        call 0x9828
+        call 0x989e
+        jmp short 0x97b1
+        call 0xa300
+        jmp 0x9738
+        call 0xb0e8
+        jmp 0x9738
+        call 0xaf80
+        jmp 0x9738
+        call 0xafed
+        jmp 0x9738
+        call 0x9808
+        mov si,0x199d
+        mov ax,0x100
+        call 0x9828
+        mov si,0x19aa
+        mov ax,0x200
+        call 0x9828
+        mov si,0x19d0
+        mov ax,0x300
+        call 0x9828
+        mov si,0x19e9
+        mov ax,0x500
+        call 0x9828
+        call 0x989e
+        jmp 0x9738
+        push cs
+        push word 0x18bc
+        call 0xb509:0x2289
+        add sp,byte +0x4
+        ret
+        pusha
+        xor bx,bx
+        mov bl,al
+        push bx
+        mov bl,ah
+        push bx
+        call 0xb1b1:0x26
+        add sp,byte +0x4
+        popa
+        ret
+        call 0x9815
+        pusha
+        push es
+        push cs
+        push si
+        call 0xb1b1:0x5b
+        add sp,byte +0x4
+        pop es
+        popa
+        ret
+        pusha
+        mov di,0x1d09
+        mov byte [cs:di],0x0
+        mov bx,0xa
+        xor dx,dx
+        div bx
+        add dl,0x30
+        dec di
+        mov [cs:di],dl
+        or ax,ax
+        db 0x75,0xF1
+        mov si,di
+        call 0x982b
+        popa
+        ret
+        pusha
+        mov di,0x1d04
+        mov cx,0x4
+        rol ax,byte 0x4
+        mov bl,al
+        and bx,byte +0xf
+        mov dl,[cs:bx+0x1cf4]
+        mov [cs:di],dl
+        inc di
+        loop 0x9862
+        mov byte [cs:di],0x0
+        mov si,0x1d04
+        call 0x982b
+        popa
+        ret
+        push ds
+        push word 0xd69a
+        call 0xd6e0:0x1b
+        add sp,byte +0x4
+        or ax,ax
+        db 0x75,0x0C
+        push byte +0x1
+        call 0xb060:0x0
+        add sp,byte +0x2
+        jmp short 0x9881
+        ret
+        mov si,0x1951
+        mov ax,0x700
+        call 0x9828
+        call 0x9881
+        cmp al,0x75
+        db 0x75,0xF9
+        ret
+        cmp al,0x44
+        imul sp,[bx+di+0x67],word 0x6f6e
+        db 0x73,0x74
+        imul sp,[bp+di+0x3e],word 0x4800
+        inc cx
+        push dx
+        inc sp
+        push di
+        inc cx
+        push dx
+        inc bp
+        and [si+0x49],al
+        inc cx
+        inc di
+        dec si
+        dec di
+        push bx
+        push sp
+        dec cx
+        inc bx
+        add [bp+di+0x41],dl
+        dec bp
+        push ax
+        dec sp
+        inc bp
+        and [bp+si+0x41],dl
+        dec bp
+        and [si+0x45],al
+        push sp
+        inc bp
+        inc bx
+        push sp
+        inc bp
+        inc sp
+        cmp ah,[bx+si]
+        add [bp+di+0x41],dl
+        dec bp
+        push ax
+        dec sp
+        inc bp
+        and [bp+si+0x41],dl
+        dec bp
+        and [bp+0x52],al
+        inc bp
+        inc bp
+        cmp ah,[bx+si]
+        add [bx+si],ah
+        dec bp
+        db 0x69,0x42,0x00,0x20,0x4B
+        db 0x69,0x42,0x00,0x31,0x20
+        inc bx
+        push ax
+        push bp
+        and [bp+si+0x41],dl
+        dec bp
+        and [si+0x45],dl
+        push bx
+        push sp
+        and [bx+si],ah
+        and [bx+si],ah
+        and [bp+si],dh
+        and [bp+di+0x41],dl
+        dec bp
+        push ax
+        dec sp
+        inc bp
+        and [bp+si+0x41],dl
+        dec bp
+        add [bp+di],dh
+        and [bp+di+0x45],cl
+        pop cx
+        push bx
+        and [bx],ch
+        and [bx+si+0x41],dl
+        inc sp
+        push bx
+        and [bx+si],ah
+        and [bx+si],ah
+        and [bx+si],ah
+        xor al,0x20
+        dec sp
+        inc bp
+        inc sp
+        and [si+0x45],dl
+        push bx
+        push sp
+        add [di],dh
+        and [bp+di+0x50],al
+        push bp
+        and [bp+di+0x4c],al
+        dec di
+        inc bx
+        dec bx
+        and [bx+di+0x4e],cl
+        inc si
+        dec di
+        add [bx+si],ah
+        and [bx+si],ah
+        and [bx+si],ah
+        and [bx+si],ah
+        and [bx+si],ah
+        and [bx+si],ah
+        and [bx+si],ah
+        and [bx+si],ah
+        and [bx+si],ah
+        and [bx+si],ah
+        and [bx+si],ah
+        and [bx+si],ah
+        and [bx+si],ah
+        and [bx+si],ah
+        and [bx+si],ah
+        and [si],bh
+        inc dx
+        popa
+        arpl [bp+di+0x3e],bp
+        add [bp+di+0x54],dl
+        dec di
+        push ax
+        and [bx+si+0x4c],dl
+        inc cx
+        pop cx
+        das
+        push dx
+        inc bp
+        inc bx
+        and [bx+di+0x4e],al
+        inc sp
+        and [si+0x49],al
+        push bx
+        inc cx
+        push dx
+        dec bp
+        and [bp+si+0x45],dl
+        inc bx
+        and [bx+di+0x52],al
+        dec bp
+        and [bp+0x49],al
+        push dx
+        push bx
+        push sp
+        add [bp+di+0x50],al
+        push bp
+        cmp ah,[bx+si]
+        dec si
+        inc bp
+        inc bx
+        and [bp+0x35],dl
+        xor ax,[bx+si]
+        dec si
+        dec di
+        dec bp
+        dec cx
+        dec si
+        inc cx
+        dec sp
+        and [bp+di+0x4c],al
+        dec di
+        inc bx
+        dec bx
+        cmp ah,[bx+si]
+        xor [0x4d20],si
+        dec ax
+        db 0x7A,0x20
+        sub [bp+di+0x50],dl
+        inc bp
+        inc bx
+        dec cx
+        inc si
+        dec cx
+        inc bx
+        inc cx
+        push sp
+        dec cx
+        dec di
+        dec si
+        sub [bx+si],ax
+        inc cx
+        inc bx
+        push sp
+        push bp
+        inc cx
+        dec sp
+        and [di+0x48],cl
+        db 0x7A,0x3A
+        and [bp+0x4f],cl
+        push sp
+        and [di+0x45],cl
+        inc cx
+        push bx
+        push bp
+        push dx
+        inc bp
+        inc sp
+        add [bp+0x65],cl
+        db 0x65,0x64,0x73,0x20
+        popa
+        outsb
+        and [bx+di+0x6e],ch
+        db 0x64,0x65,0x70,0x65
+        outsb
+        db 0x64,0x65,0x6E
+        db 0x74,0x20
+        arpl [si+0x6f],bp
+        arpl [bp+di+0x20],bp
+        db 0x72,0x65
+        db 0x66,0x65,0x72,0x65
+        outsb
+        arpl [di+0x2e],sp
+        add [bp+si+0x55],dl
+        dec si
+        dec si
+        dec cx
+        dec si
+        inc di
+        and [di],ch
+        and [bx+si+0x4c],dl
+        inc bp
+        inc cx
+        push bx
+        inc bp
+        and [bx+0x41],dl
+        dec cx
+        push sp
+        add [bx+si+0x41],dl
+        push bx
+        push bx
+        and [di],ch
+        and [si+0x45],dl
+        push bx
+        push sp
+        inc bp
+        inc sp
+        and [bp+si+0x41],dl
+        dec si
+        inc di
+        inc bp
+        and [bx+0x4e],cl
+        dec sp
+        pop cx
+        add [bp+0x41],al
+        dec cx
+        dec sp
+        and [di],ch
+        and [di+0x49],cl
+        push bx
+        dec bp
+        inc cx
+        push sp
+        inc bx
+        dec ax
+        and [si+0x45],al
+        push sp
+        inc bp
+        inc bx
+        push sp
+        inc bp
+        inc sp
+        add [bp+di+0x50],al
+        push bp
+        and [bp+si+0x41],dl
+        dec bp
+        cmp ah,[bx+si]
+        inc si
+        push dx
+        inc bp
+        inc bp
+        and [bx+di+0x52],al
+        inc bp
+        inc cx
+        and [bx+0x4e],cl
+        dec sp
+        pop cx
+        add [si+0x45],dl
+        push bx
+        push sp
+        and [bp+di+0x49],dl
+        pop dx
+        inc bp
+        cmp ah,[bx+si]
+        add [bp+di+0x61],dl
+        insw
+        db 0x70,0x6C
+        and [gs:bp+si+0x41],dl
+        dec bp
+        and [bx],ch
+        and [bx+0x63],ch
+        arpl [di+0x70],si
+        imul sp,[di+0x64],word 0x5220
+        inc cx
+        dec bp
+        and [bp+0x4f],cl
+        push sp
+        and [si+0x45],dl
+        push bx
+        push sp
+        inc bp
+        inc sp
+        add [cs:bp+0x4f],cl
+        push sp
+        and [bp+si+0x55],dl
+        dec si
+        cmp ah,[bx+si]
+        dec bp
+        inc bp
+        dec bp
+        dec di
+        push dx
+        pop cx
+        and [bp+si+0x55],al
+        push bx
+        pop cx
+        and [bx],ch
+        and [bp+si+0x4f],al
+        push bp
+        dec si
+        inc sp
+        push bx
+        and [bx+di+0x4e],cl
+        push si
+        inc cx
+        dec sp
+        dec cx
+        inc sp
+        add [bp+0x41],al
+        dec cx
+        dec sp
+        and [bx+di+0x44],al
+        inc sp
+        push dx
+        inc bp
+        push bx
+        push bx
+        and [bp+di+0x45],dl
+        inc di
+        cmp cl,[bx+0x46]
+        inc si
+        and [bx+si],al
+        dec bp
+        inc cx
+        push dx
+        inc bx
+        dec ax
+        and [bp+di+0x2d],al
+        and [bp+di],ch
+        and [bp+di],dh
+        cmp [bx+si],sp
+        inc si
+        push bp
+        dec sp
+        dec sp
+        sub ax,0x4152
+        dec si
+        inc di
+        inc bp
+        and [bx+si+0x41],dl
+        push sp
+        push sp
+        inc bp
+        push dx
+        dec si
+        push bx
+        add [bp+di+0x45],cl
+        pop cx
+        das
+        push ax
+        inc cx
+        inc sp
+        and [bx+di+0x4e],cl
+        push ax
+        push bp
+        push sp
+        and [di],ch
+        and [bp+si+0x41],dl
+        push di
+        and [di+0x56],al
+        inc bp
+        dec si
+        push sp
+        push bx
+        add [si+0x41],cl
+        push bx
+        push sp
+        and [bp+di+0x4f],al
+        inc sp
+        inc bp
+        and [bx+si],ch
+        dec ax
+        inc bp
+        pop ax
+        sub [bp+si],di
+        and [bx+si],al
+        push ax
+        inc cx
+        inc sp
+        and [bp+di+0x45],dl
+        inc bp
+        dec si
+        and [di+0x41],cl
+        push bx
+        dec bx
+        and [bx+si],ch
+        dec ax
+        inc bp
+        pop ax
+        sub [bp+si],di
+        and [bx+si],al
+        inc bp
+        db 0x76,0x65
+        outsb
+        db 0x74,0x73
+        and [bp+si+0x65],dh
+        arpl [di+0x69],sp
+        db 0x76,0x65
+        cmp sp,[fs:bx+si]
+        outsb
+        outsw
+        and [bx+di+0x75],ah
+        db 0x74,0x6F
+        insw
+        popa
+        db 0x74,0x69
+        arpl [bx+si],sp
+        push ax
+        inc cx
+        push bx
+        push bx
+        add [cs:bx+si+0x61],dl
+        and [fs:bx+si+0x72],dh
+        db 0x65,0x73,0x73
+        db 0x75,0x72
+        gs das
+        db 0x76,0x65
+        insb
+        outsw
+        arpl [bx+di+0x74],bp
+        db 0x79,0x20
+        outsb
+        outsw
+        db 0x74,0x20
+        insw
+        gs popa
+        db 0x73,0x75
+        db 0x72,0x65
+        db 0x64,0x2E,0x00,0x4C,0x45
+        inc sp
+        and [si+0x45],dl
+        push bx
+        push sp
+        and [di],ch
+        and [bp+0x49],dl
+        push bx
+        push bp
+        inc cx
+        dec sp
+        and [bp+di+0x4f],al
+        dec si
+        inc si
+        dec cx
+        push dx
+        dec bp
+        inc cx
+        push sp
+        dec cx
+        dec di
+        dec si
+        add [si+0x45],cl
+        inc sp
+        and [bx+0x55],cl
+        push sp
+        push ax
+        push bp
+        push sp
+        and [bx+di+0x44],cl
+        cmp ah,[bx+si]
+        add [bx+0x6e],cl
+        insb
+        db 0x79,0x20
+        db 0x74,0x68
+        imul si,[bp+di+0x20],word 0x454c
+        inc sp
+        and [bp+di+0x68],dh
+        outsw
+        db 0x75,0x6C
+        and [fs:bp+si+0x65],ah
+        and [bx+di+0x6c],ch
+        insb
+        db 0x75,0x6D
+        imul bp,[bp+0x61],word 0x6574
+        db 0x64,0x2E,0x00,0x3C
+        pop cx
+        db 0x65,0x73,0x3E
+        and [bx+si],ah
+        and [bx+si],ah
+        and [si],bh
+        inc si
+        popa
+        db 0x75,0x6C
+        db 0x74,0x3E
+        and [bx+si],ah
+        and [bx+si],ah
+        cmp al,0x53
+        imul bp,[bx+di+0x70],byte +0x3e
+        and [bx+si],ah
+        and [bx+si],ah
+        and [si],bh
+        inc dx
+        popa
+        arpl [bp+di+0x3e],bp
+        add [bp+di+0x4f],al
+        dec si
+        inc si
+        dec cx
+        push dx
+        dec bp
+        inc bp
+        inc sp
+        and [di+0x41],cl
+        push bx
+        dec bx
+        cmp ah,[bx+si]
+        add [bp+0x41],al
+        push bp
+        dec sp
+        push sp
+        and [di+0x41],cl
+        push bx
+        dec bx
+        cmp ah,[bx+si]
+        and [bx+si],ah
+        and [bx+si],ah
+        add [bp+si+0x65],dl
+        db 0x73,0x75
+        insb
+        db 0x74,0x20
+        arpl [bx+0x6e],bp
+        imul esi,[bp+si+0x6d],dword 0x62206465
+        db 0x79,0x20
+        db 0x75,0x73
+        db 0x65,0x72,0x2C
+        and [bp+0x6f],ch
+        db 0x74,0x20
+        db 0x73,0x65
+        outsb
+        db 0x73,0x65
+        db 0x64,0x2E,0x00,0x6D,0x1C
+        db 0x77,0x1C
+        sbb word [si],0x1c8b
+        cbw
+        sbb al,0xa1
+        sbb al,0xac
+        sbb al,0xb0
+        sbb al,0xb8
+        sbb al,0xbd
+        sbb al,0xc4
+        sbb al,0xcb
+        sbb al,0xd2
+        sbb al,0xd9
+        sbb al,0xe4
+        sbb al,0xee
+        sbb al,0x45
+        inc sp
+        dec cx
+        push sp
+        and [si+0x4f],cl
+        dec di
+        push ax
+        add [bp+di+0x49],dl
+        dec bp
+        push bp
+        dec sp
+        and [bp+di+0x45],dl
+        push cx
+        add [si+0x52],dl
+        inc cx
+        dec si
+        push bx
+        push ax
+        dec di
+        push bx
+        inc bp
+        add [bx+0x41],dl
+        dec cx
+        push sp
+        and [bp+0x4f],al
+        push dx
+        and [bp+di+0x45],cl
+        pop cx
+        add [bp+di+0x4f],al
+        push bp
+        dec si
+        push sp
+        and [bx+di+0x4e],cl
+        add [bx+di+0x55],al
+        push sp
+        dec di
+        and [bx+si+0x55],dl
+        dec si
+        inc bx
+        dec ax
+        add [bp+si+0x45],dl
+        inc bx
+        add [bx+0x56],cl
+        inc bp
+        push dx
+        inc sp
+        push bp
+        inc dx
+        add [bx+si+0x4c],dl
+        inc cx
+        pop cx
+        add [bp+si+0x41],al
+        dec si
+        dec bx
+        db 0x20,0x41,0x00
+        inc dx
+        inc cx
+        dec si
+        dec bx
+        db 0x20,0x42,0x00
+        inc dx
+        inc cx
+        dec si
+        dec bx
+        db 0x20,0x43,0x00
+        inc dx
+        inc cx
+        dec si
+        dec bx
+        db 0x20,0x44,0x00
+        inc si
+        push bp
+        dec sp
+        dec sp
+        and [si+0x45],cl
+        push si
+        inc bp
+        dec sp
+        add [bx+di],dh
+        and [ss:si+0x45],cl
+        push si
+        inc bp
+        dec sp
+        push bx
+        add [bx+di+0x46],al
+        push sp
+        inc bp
+        push dx
+        add [bx+si],dh
+        xor [bp+si],si
+        xor si,[si]
+        xor ax,0x3736
+        cmp [bx+di],bh
+        inc cx
+        inc dx
+        inc bx
+        inc sp
+        inc bp
+        inc si
