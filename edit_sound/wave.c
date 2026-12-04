@@ -91,75 +91,7 @@ static uint8_t *first_note(int sound)
     return NULL;
 }
 
-uint32_t wave_env_samples(uint8_t v)
-{
-    if (v > 100) v = 100;
-    return (uint32_t)envelope_ms[v] * 441 / 10;
-}
 
-int wave_fades(wave_editor_t *ed, uint32_t *fin, uint32_t *fout)
-{
-    *fin = *fout = 0;
-    int s = cur_sound(ed);
-    uint8_t *n = s < 0 ? NULL : first_note(s);
-    if (!n) return 0;
-    *fin = wave_env_samples(n[NOTE_ATTACK]);
-    if (n[NOTE_DECAY_MODE] == 0) *fout = wave_env_samples(n[NOTE_DECAY]);
-    return 1;
-}
-
-void wave_set_notes(wave_editor_t *ed, int off, uint8_t v)
-{
-    int s = cur_sound(ed);
-    if (s < 0) return;
-    for (int i = 0; i < 64; i++) {
-        uint8_t *n = program_notes + 0x3E + i * NOTE_SIZE;
-        if (n[NOTE_SOUND] != (uint8_t)s) continue;
-        n[off] = v;
-        if (off == NOTE_DECAY) n[NOTE_DECAY_MODE] = 0;
-    }
-}
-
-int wave_reverse_find(const wave_editor_t *ed, const reverse_table_t *t)
-{
-    for (int i = 0; i < WAVE_REVN; i++)
-        if (t->used[i] && t->e[i].addr == ed->addr && t->e[i].length == ed->length &&
-            !memcmp(t->e[i].name, ed->name, 16))
-            return i;
-    return -1;
-}
-
-void wave_reverse_add(const wave_editor_t *ed, reverse_table_t *t, uint32_t a, uint32_t b)
-{
-    int i = 0;
-    while (i < WAVE_REVN && t->used[i]) i++;
-    if (i == WAVE_REVN) {
-        i = t->oldest;
-        t->oldest = (uint8_t)((t->oldest + 1) & (WAVE_REVN - 1));
-    }
-    t->used[i] = 1;
-    memcpy(t->e[i].name, ed->name, 16);
-    t->e[i].addr = ed->addr;
-    t->e[i].length = ed->length;
-    t->e[i].a = a;
-    t->e[i].b = b;
-}
-
-static void rev_buf(int16_t *b, unsigned n)
-{
-    for (unsigned i = 0, j = n - 1; i < n / 2; i++, j--) {
-        int16_t x = b[i];
-        b[i] = b[j];
-        b[j] = x;
-    }
-}
-
-static void locked_dma(uint32_t addr, int16_t *buf, unsigned n, int read)
-{
-    os_dma_lock++;
-    os_dma(addr, buf, n, read);
-    os_dma_lock--;
-}
 
 static void rev_channel(uint32_t base, uint32_t a, uint32_t b)
 {
@@ -425,22 +357,3 @@ static void draw_help_more(wave_editor_t *ed)
     text(186, ed->logo_flag ? "HELP~MORE" : "HELP:MORE");
 }
 
-void wave_overlay(wave_editor_t *ed, const reverse_table_t *t)
-{
-    if (ed->sound_present && ed->waveform_pending && !ed->logo_flag && !os_transport && !(os_transport_flags & 0x3F))
-        return;
-    uint32_t fin, fout;
-    int has = wave_fades(ed, &fin, &fout);
-    if (!ed->waveform_pending && !ed->busy && has) draw_fades(ed, fin, fout);
-    if (ed->menu_open) draw_menu(ed, t);
-    else draw_help_more(ed);
-}
-
-void wave_preview_fades(int editor_active, uint8_t sound, uint8_t *voice)
-{
-    if (!editor_active) return;
-    uint8_t *n = first_note(sound);
-    if (!n) return;
-    voice[NOTE_ATTACK] = n[NOTE_ATTACK];
-    if (n[NOTE_DECAY_MODE] == 0) voice[NOTE_DECAY] = n[NOTE_DECAY];
-}
