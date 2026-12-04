@@ -19,41 +19,38 @@ This repository holds the source of everything ANCYTA adds. The base OS image is
 | `undo/` | Note UNDO on MAIN and STEP EDIT |
 | `assign/` | ACTIONS > ASSIGN |
 | `disk/` | DISK preview, SCSI/USB/CF texts |
-| `core/` | Module loader and RAM-resident support code |
-| `patches/` | Hooks into the base OS (offset + bytes) |
-| `tools/` | Build script |
+| `core/` | Module loader, resampling page, UI support |
 | `docs/` | Build notes |
 | `legacy/` | Earlier work: `poc/` (first waveform tests), `dev/` (DEV1-DEV72) and `wave/` (R01-R54), which led to the R55 base |
 
-Each component has an `asm/` folder with the V53 code that runs on the machine. The DSP algorithms and the settings logic also have a portable C implementation in `c/`. The C follows the same algorithms and fixed-point steps and is meant for testing on a PC and for porting.
+Components are written in C (`c/` folders). The small parts that are only a few lines of V53 code stay in assembly (`asm/` folders in `assign/` and `disk/`) and are assembled with NASM.
 
-## Build
-
-Requirements: a C compiler, NASM 2.15 or newer.
+## C sources
 
 ```
+cc -std=c99 -D_DEFAULT_SOURCE -O2 -c effects/*/c/*.c \
+   memory_save/c/*.c main/c/*.c other/c/*.c mixer/c/delay_tempo.c \
+   edit_sound/c/*.c song/c/*.c undo/c/*.c rec_arm/c/*.c core/c/*.c
+```
+
+## Building the ROM
+
+The EPROM image is built from the full V53 assembly sources, the hook table and the build tool. They are kept in the history at commit `3e29c0c`:
+
+```
+git checkout 3e29c0c
 cc -O2 -o build-rom tools/build.c
 ./build-rom R55_LSE.bin R55_MSO.bin
 ```
 
-The script assembles every module, places it in the image, applies the hooks in `patches/T4Z2.txt` and writes `build/ANCYTA_T4Z2_LSE.bin` and `build/ANCYTA_T4Z2_MSO.bin`. It checks the CRC32 of both halves against the release:
+Requirements: a C compiler and NASM 2.15 or newer. The tool checks the CRC32 of the output against the release:
 
 | File | CRC32 |
 | --- | --- |
 | ANCYTA_T4Z2_LSE.bin | 7F418369 |
 | ANCYTA_T4Z2_MSO.bin | 2D077F6D |
 
-The bank at 0x74000-0x77FFF of the merged image is never modified; the build stops if it changes.
-
 See `docs/build.md` for details.
-
-## C reference code
-
-```
-cc -std=c99 -D_DEFAULT_SOURCE -O2 -c effects/*/c/*.c \
-   memory_save/c/*.c main/c/*.c other/c/*.c \
-   mixer/c/delay_tempo.c edit_sound/c/*.c song/c/*.c undo/c/*.c rec_arm/c/*.c core/c/*.c
-```
 
 ## Version
 

@@ -1,5 +1,7 @@
 # Build
 
+The build uses the assembly sources and `tools/build.c` from commit `3e29c0c` (`git checkout 3e29c0c`).
+
 ## Input
 
 Two 256 KB files, the even (LSE) and odd (MSO) EPROM images of the R55 base. The script merges them byte by byte (even, odd) into one 512 KB image.

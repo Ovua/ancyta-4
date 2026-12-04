@@ -3,5 +3,4 @@
 *.S linguist-language=Assembly
 *.s linguist-language=Assembly
 *.ld linguist-language=Assembly
-patches/*.txt linguist-generated
 legacy/** linguist-vendored
