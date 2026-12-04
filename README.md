@@ -49,8 +49,8 @@ See `docs/build.md` for details.
 ## C reference code
 
 ```
-cc -std=c99 -D_DEFAULT_SOURCE -O2 -c effects/time_stretch/c/time_stretch.c effects/reverb/c/reverb.c \
-   effects/eq/c/eq.c memory_save/c/memory_save.c main/c/shortcuts.c other/c/settings.c \
+cc -std=c99 -D_DEFAULT_SOURCE -O2 -c effects/*/c/*.c \
+   memory_save/c/*.c main/c/*.c other/c/*.c \
    mixer/c/delay_tempo.c edit_sound/c/*.c song/c/*.c undo/c/*.c
 ```
 
