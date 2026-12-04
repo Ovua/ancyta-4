@@ -4,6 +4,11 @@
 
 #define NSC 32
 #define LINK_NONE 31
+#define LINK_COUNT 36
+#define LINK_TK 32
+#define LINK_SOLO 33
+#define LINK_TRACK_DN 34
+#define LINK_TRACK_UP 35
 
 typedef struct {
     int shortcuts_on;

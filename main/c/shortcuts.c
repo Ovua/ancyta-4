@@ -39,8 +39,16 @@ static const uint8_t SEQS[32][8] = {
 main_key_result_t main_soft_key(const ancyta_settings_t *s, int f)
 {
     main_key_result_t r = {MK_ORIGINAL, LINK_NONE, NULL, 0};
+    static const uint8_t ORIG[4] = {0x78, 0x79, 0x7A, 0x75};
+    static uint8_t one;
     if (!s->shortcuts_on || s->fkey[f] == LINK_NONE) return r;
     r.link = s->fkey[f];
+    if (r.link >= 32) {
+        one = ORIG[r.link - 32];
+        r.keys = &one;
+        r.nkeys = 1;
+        return r;
+    }
     r.action = MK_KEY_SEQUENCE;
     r.keys = SEQS[r.link];
     r.nkeys = 0;
@@ -83,8 +91,12 @@ static const char *const LABELS[32] = {
     "",
 };
 
-const char *main_soft_label(const ancyta_settings_t *s, int f)
+const char *main_soft_label(const ancyta_settings_t *s, int f, int solo_on)
 {
-    if (!s->shortcuts_on || s->fkey[f] == LINK_NONE) return NULL;
-    return LABELS[s->fkey[f]];
+    static const char *const ORIG[4] = {"<Tk on/off>", "<Solo=OFF>", "<Track->", "<Track+>"};
+    int c = s->fkey[f];
+    if (!s->shortcuts_on || c == LINK_NONE) return NULL;
+    if (c == LINK_SOLO && solo_on) return "<Solo=ON >";
+    if (c >= 32) return ORIG[c - 32];
+    return LABELS[c];
 }

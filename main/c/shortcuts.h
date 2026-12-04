@@ -12,6 +12,6 @@ typedef struct {
 } main_key_result_t;
 
 main_key_result_t main_soft_key(const ancyta_settings_t *s, int fkey);
-const char *main_soft_label(const ancyta_settings_t *s, int fkey);
+const char *main_soft_label(const ancyta_settings_t *s, int fkey, int solo_on);
 
 #endif
