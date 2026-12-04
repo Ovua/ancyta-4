@@ -245,6 +245,7 @@ size_t ts_stretch(const int16_t *x, size_t n, int from_bpm, int to_bpm,
     sk.len = 0;
     int16_t tail[XF];
     int tl = 0;
+     // crazy loop. That algo works good. 
     for (size_t i = 0; i + 1 < nc; i++) {
         long a = cuts[i], b = cuts[i + 1];
         long A = ((long)a * frm) / to;
