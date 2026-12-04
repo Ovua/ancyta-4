@@ -753,7 +753,10 @@ run:    mov word [cs:pct],-1
         jz .b2
         MSG s_busy
         jmp .rel
-.b2:    MSG s_calc
+.b2:    call 0xB99A:0x1728
+        or ax,ax
+        jnz .em
+        MSG s_calc
         mov word [cs:pct],0
         call draw
         call 0xD0C0:0x086F
@@ -892,7 +895,8 @@ run:    mov word [cs:pct],-1
         mov ax,[cs:slot]
         mov [cs:tslot],ax
         MSG 0
-.rel:   call 0xD1F7:0x00E3
+.rel:   call 0xB99A:0x172B
+        call 0xD1F7:0x00E3
         dec byte [0x9757]
         call 0xD1F7:0x012F
         ret
