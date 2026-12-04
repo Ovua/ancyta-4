@@ -36,7 +36,7 @@ dprev:  call 0x15DF:0x223E
         pop ds
         push ds
         pop es
-        mov si,0x0420+1
+        mov si,0x0420+2
         mov cx,16
 .u:     lodsb
         cmp al,'a'
