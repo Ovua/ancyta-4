@@ -35,7 +35,17 @@ cc -std=c99 -D_DEFAULT_SOURCE -O2 -c effects/*/*.c \
 
 ## Compiling the C for the V53
 
-The C can be ported to the V53 with gcc-ia16 (8086/80186 target). A ROM built this way also needs the `os_*` bindings (far calls into the base OS) and short assembly stubs for the hooks; these are not part of this repository, and the result is a new build, not bit-identical to T4Z2.
+The C is compiled for the V53 with gcc-ia16 (target `ia16-elf`, `-march=v30`). Each ported module has a short bridge file (`*_v53.S`) with its entry points and the calls into the base OS, and a linker script that places it at its address.
+
+Ported so far: `core/ui_scope.c` (UNDO notice, live take registration).
+
+```
+make -C core
+cc -O2 -o v53 tools/v53.c
+./v53 ANCYTA_T4Z2_LSE.bin ANCYTA_T4Z2_MSO.bin
+```
+
+`tools/v53.c` takes the T4Z2 release, puts the compiled modules in place and writes `build/ANCYTA_V53_LSE.bin` and `build/ANCYTA_V53_MSO.bin`. The other C files are not ported yet and still build only on a PC.
 
 ## Building the ROM
 

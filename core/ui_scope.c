@@ -1,70 +1,71 @@
 #include "ui_scope.h"
 
+static ui_scope_t u = {0, 0xFF, 0};
+
 static void draw(const char *s)
 {
-    uint8_t r, c;
-    os_cursor_get(&r, &c);
+    os_cursor_save();
     if (s) os_draw_at(0, 35, s);
     else os_draw_solo();
-    os_cursor_set(r, c);
+    os_cursor_restore();
 }
 
-void scope_show(ui_scope_t *u)
+void scope_show(void)
 {
-    if (*sos->rec_flags & 0x80) draw("UNDO");
+    if (REC_FLAGS & 0x80) draw("UNDO");
     else os_draw_counter();
-    u->notice = 1;
-    u->tick = *sos->tick;
+    u.notice = 1;
+    u.tick = TICK;
 }
 
-void scope_idle(ui_scope_t *u)
+void scope_idle(void)
 {
-    if (*sos->lifetime == 1) {
-        uint8_t m = *sos->transport & 0x3F;
-        if (m != 4 && m != 0x10) *sos->mode = m;
+    if (LIFETIME == 1) {
+        uint8_t m = TRANSPORT & 0x3F;
+        if (m != 4 && m != 0x10) MODE = m;
     }
-    if (!u->notice || (uint16_t)(*sos->tick - u->tick) < 40) return;
-    u->notice = 0;
-    if (*sos->rec_flags & 0x80) draw(0);
+    if (!u.notice || (uint16_t)(TICK - u.tick) < 40) return;
+    u.notice = 0;
+    if (REC_FLAGS & 0x80) draw(0);
 }
 
-void scope_close(ui_scope_t *u)
+void scope_close(void)
 {
-    u->notice = 0;
+    u.notice = 0;
 }
 
-uint16_t scope_owner_epoch(uint8_t note)
+uint16_t scope_owner_epoch(uint16_t note)
 {
-    uint16_t e = sos->owners[note];
-    return e ? e : *sos->epoch;
+    uint16_t e = OWNER(note);
+    return e ? e : EPOCH;
 }
 
 static void retry_inner(void)
 {
-    if (*sos->lifetime != 1) return;
-    uint8_t note = sos->pkt[2];
-    if (note >= 128 || scope_owner_epoch(note) != *sos->epoch) {
-        *sos->retry = 0;
+    if (LIFETIME != 1) return;
+    uint8_t note = PKT(2);
+    if (note >= 128 || scope_owner_epoch(note) != EPOCH) {
+        RETRY = 0;
         return;
     }
-    *sos->ack = 0;
+    ACK = 0;
     os_live_register();
-    if (*sos->ack && !*sos->qover) *sos->retry = 0;
+    if (ACK && !QOVER) RETRY = 0;
 }
 
-void scope_live_complete(ui_scope_t *u)
+void scope_live_complete(void)
 {
-    uint8_t k = sos->pkt[0];
-    if (k == 0x80 && *sos->seqnum == u->live_sequence) {
-        *sos->retry = 1;
+    uint8_t k = PKT(0);
+    if (k == 0x80 && SEQNUM == u.live_sequence) {
+        RETRY = 1;
         retry_inner();
     } else if (k == 0x90 || k == 0x80) {
-        u->live_sequence = *sos->seqnum;
-        *sos->retry = 0;
+        u.live_sequence = SEQNUM;
+        RETRY = 0;
     }
 }
 
 void scope_live_retry(void)
 {
-    if (*sos->retry) retry_inner();
+    if (RETRY) retry_inner();
 }
