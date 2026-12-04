@@ -105,7 +105,7 @@ tsproc: cmp word [bp-0x274],2
         mov [bp-0x30c],dx
         call busy
         jnz .eb
-        call 0xCFC6:0x0D93
+        call stopv
         call 0xD1F7:0x0126
         or ax,ax
         jnz .eb

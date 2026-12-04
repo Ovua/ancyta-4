@@ -29,7 +29,7 @@ TICK    equ 0xD69F
         jmp near ksolo
         jmp near kfn
         jmp near kapl
-        jmp near kekey
+        jmp near kmode
         jmp near kvoc
         jmp near knm
         jmp near kr55
@@ -713,14 +713,31 @@ kapl:   call apl
 prec:   times 128*3 db 0
 psig:   times 128*4 db 0
 
-kekey:  and ax,0xFF
-        cmp al,0x47
-        jne .z
-        cmp word [bp-0x118],4
-        jne .z
-        mov al,0x0D
-.z:     or ax,ax
+kmode:  push cx
+        push di
+        push es
+        push cs
+        pop es
+        mov di,kmodes
+        mov cx,9
+        cld
+        repne scasb
+        jne .n
+        push 0x15DF
+        pop es
+        mov [es:0x0D44],al
+        mov word [es:0x0D4C],1
+        pop es
+        pop di
+        pop cx
+        stc
         retf
+.n:     pop es
+        pop di
+        pop cx
+        clc
+        retf
+kmodes: db 0x4D,0x4C,0x46,0x47,0x4F,0x48,0x45,0x4E,0x44
 
 kvoc:   cmp word [bp+4],0xDD8A
         jne .go

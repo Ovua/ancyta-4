@@ -42,24 +42,26 @@ eqpage: mov word [cs:msg],0
         jz .key
         cmp al,0x75
         jne .k1
-        call 0xCFC6:0x0D93
+        call stopv
         call freetmp
-        ret
-.k1:    mov word [cs:msg],0
+.kq:    ret
+.k1:    call modek
+        jc .kq
+        mov word [cs:msg],0
         cmp al,0x80
         jb .k1p
         cmp al,0xBF
         jbe .pd
         cmp al,0xF3
         jne .k1p
-.pd:    call 0xCFC6:0x0D93
+.pd:    call stopv
         jmp short .pl
 .k1p:   cmp al,0x7A
         jne .k2
         call 0xCFC6:0x0D75
         or ax,ax
         jz .pl
-        call 0xCFC6:0x0D93
+        call stopv
         jmp .loop
 .pl:    call preview
         jmp .loop
@@ -414,7 +416,7 @@ eqdraw: call 0xF080:0xE6E3
         call num
         call txt
         mov al,'%'
-        call 0xF080:0xE6E7
+        call putc
         jmp .sk
 .bl:    mov bx,[cs:ebd]
         cmp bx,NB
@@ -436,7 +438,7 @@ eqdraw: call 0xF080:0xE6E3
         mov al,bl
         add al,'1'
         xor bx,bx
-        call 0xF080:0xE6E7
+        call putc
         mov ax,[cs:di+2]
         imul si,ax,9
         add si,t_typ
@@ -590,7 +592,7 @@ node:   pusha
         inc dx
         mov al,[cs:nbx]
         add al,'1'
-        call 0xF080:0xE6E7
+        call putc
         pop dx
         pop bx
         cmp word [cs:di],0

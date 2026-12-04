@@ -106,10 +106,12 @@ page:   mov [cs:kind],ax
         jz .key
         cmp al,0x75
         jne .k1
-        call 0xCFC6:0x0D93
+        call stopv
         call freetmp
 .kx:    ret
-.k1:    mov word [cs:msg],0
+.k1:    call modek
+        jc .kx
+        mov word [cs:msg],0
         cmp word [cs:kind],2
         jne .k1b
         call tskey
@@ -123,7 +125,7 @@ page:   mov [cs:kind],ax
         jbe .pad
         cmp al,0xF3
         jne .k1p
-.pad:   call 0xCFC6:0x0D93
+.pad:   call stopv
         call preview
         jmp .loop
 .k1p:   cmp al,0x79
@@ -136,7 +138,7 @@ page:   mov [cs:kind],ax
         call 0xCFC6:0x0D75
         or ax,ax
         jz .pl
-        call 0xCFC6:0x0D93
+        call stopv
         jmp .loop
 .pl:    call preview
         jmp .loop
@@ -192,6 +194,18 @@ page:   mov [cs:kind],ax
         mov byte [cs:dirty],1
         call tsdirty
         jmp .loop
+
+stopv:  call 0xCFC6:0x0D93
+        ret
+putc:   call 0xF080:0xE6E7
+        ret
+
+modek:  call KSEG:0x0642
+        jnc .r
+        call stopv
+        call freetmp
+        stc
+.r:     ret
 
 getkey: xor ax,ax
         or al,[cs:pk]
@@ -372,7 +386,7 @@ process:
         cmp word [cs:kind],2
         jne .e
         jmp tskeep
-.e:     call 0xCFC6:0x0D93
+.e:     call stopv
         cmp byte [cs:dirty],0
         jne .c
         cmp byte [cs:tpv],0
@@ -397,7 +411,7 @@ fxkeep: cmp byte [cs:tpv],0
         jne .n
         cmp word [cs:tslot],-1
         je .n
-        call 0xCFC6:0x0D93
+        call stopv
         mov ax,[cs:tslot]
         mov word [cs:tslot],-1
         mov byte [cs:dirty],1
@@ -441,7 +455,7 @@ txt:    push ax
 .c:     mov al,[cs:si]
         or al,al
         jz .x
-        call 0xF080:0xE6E7
+        call putc
         add bx,6
         inc si
         jmp short .c
@@ -571,7 +585,7 @@ draw:   cmp word [cs:kind],1
         call num
         call txt
         mov al,'%'
-        call 0xF080:0xE6E7
+        call putc
         jmp short .f
 .nm:    cmp word [bp-0x14],0
         je .f
@@ -583,7 +597,7 @@ draw:   cmp word [cs:kind],1
 .n:     mov al,[es:si]
         or al,al
         jz .ne
-        call 0xF080:0xE6E7
+        call putc
         add bx,6
         inc si
         loop .n
@@ -742,7 +756,7 @@ run:    mov word [cs:pct],-1
 
         call busy
         jnz .eb
-        call 0xCFC6:0x0D93
+        call stopv
         call 0xD1F7:0x0126
         or ax,ax
         jz .b1
@@ -935,7 +949,7 @@ pdraw:  push es
         call num
         call txt
         mov al,'%'
-        call 0xF080:0xE6E7
+        call putc
 .f:     call 0xF080:0xE6F3
         ret
 
@@ -1425,7 +1439,7 @@ ts_msg: cmp ax,0xFFFE
 .5:     MSG s_cncl
         ret
 
-tscalc: call 0xCFC6:0x0D93
+tscalc: call stopv
         mov ax,[bp-0x16]
         mov [bp-0x2d4],ax
         mov ax,[cs:TSF+FV]
@@ -1487,7 +1501,7 @@ tsplay: call tsclamp
         add sp,2
 .x:     ret
 
-tskeep: call 0xCFC6:0x0D93
+tskeep: call stopv
         call tsclamp
         cmp byte [cs:dirty],0
         jne .c
@@ -1504,7 +1518,7 @@ tskeep: call 0xCFC6:0x0D93
 
 tsdirty:
         mov byte [cs:tsdg],0
-        call 0xCFC6:0x0D93
+        call stopv
         call freetmp
 .x:     ret
 tsdg:   db 0
@@ -1531,7 +1545,7 @@ tskey:  mov bx,[cs:fsel]
         jb .dd
         call tsclamp
 .dd:    mov byte [cs:dirty],1
-        call 0xCFC6:0x0D93
+        call stopv
         call freetmp
         jmp short .z
 .e:     push ax
@@ -1543,7 +1557,7 @@ tskey:  mov bx,[cs:fsel]
         jne .o
         cmp word [cs:tslot],-1
         je .z
-        call 0xCFC6:0x0D93
+        call stopv
         mov ax,[cs:tslot]
         mov dx,[cs:TSF+FSZ+FV]
         mov word [cs:tslot],-1
