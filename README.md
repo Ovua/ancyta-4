@@ -1,8 +1,8 @@
 # ANCYTA 4.0
 
-Firmware extension for the Akai MPC 3000. It runs on the original V53 hardware from two 2 Mbit EPROMs (even / odd) and adds sound editing, chop, effects, REC ARM live sampling, song mode, mute groups and many workflow changes to the base OS.
+New OS for the Akai MPC 3000. It runs on the original hardware from two 2 Mbit EPROMs (even / odd) and adds sound editing, chop, effects, REC ARM live sampling, song mode, mute groups and many workflow changes to the base OS.
 
-This repository holds the source of everything ANCYTA adds. The base OS image is not included: the build starts from your own R55 EPROM images.
+This repository holds the source of everything ANCYTA adds. The base OS image is not included: Because of the Copyrights.
 
 ## Layout
 
