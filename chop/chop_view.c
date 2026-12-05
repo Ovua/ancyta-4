@@ -1,173 +1,237 @@
 #include "chop.h"
 
-static const char *const TYPE_LABELS[5] = {"1 MANUAL", "2 TRANSIENT", "3 LAZY CHOP", "4 BPM / MUSICAL DIVISION", "5 REGIONS / EQUAL PARTS"};
-static const uint8_t TYPE_MODES[5] = {CM_MANUAL, CM_TRANSIENT, CM_LAZY, CM_BPM, CM_REGIONS};
-static const char *const DIV_LABELS[6] = {"1/4", "1/8", "1/16", "1/32", "1/8T", "1/16T"};
-static const char *const K_TYPE[4] = {"SELECT", "", "", "BACK"};
-static const char *const K_REVIEW[4] = {"ASSIGN", "EDIT", "PLAY/STP", "BACK"};
-static const char *const K_LAZY[4] = {"ASSIGN", "PLAY/MARK", "EDIT", "BACK"};
-static const char *const K_EDGE[4] = {"START", "END", "PLAY/STP", "BACK"};
-static const char *const K_MANUAL[4] = {"ADD CUT", "PLAY/STP", "ASSIGN", "BACK"};
-static const char *const K_ASSIGN[4] = {"TYPE", "EDIT", "CREATE", "BACK"};
-static const char *const K_CONFIRM[4] = {"YES", "", "", "NO"};
+const char *const zoom_labels[9] = { "1", "2", "4", "8", "16", "32", "64", "128", "256" };
 
-static void type_draw(chop_t *c)
+static const char *const type_names[5] = {
+    "1 MANUAL",
+    "2 TRANSIENT",
+    "3 LAZY CHOP",
+    "4 BPM / MUSICAL DIVISION",
+    "5 REGIONS / EQUAL PARTS",
+};
+static const uint8_t type_order[5] = { M_MANUAL, M_TRANSIENT, M_LAZY, M_BPM, M_REGIONS };
+static const char *const div_names[6] = { "1/4", "1/8", "1/16", "1/32", "1/8T", "1/16T" };
+
+static const char *const keys_type[4]    = { "SELECT", "", "", "BACK" };
+static const char *const keys_review[4]  = { "ASSIGN", "EDIT", "PLAY/STP", "BACK" };
+static const char *const keys_lazy[4]    = { "ASSIGN", "PLAY/MARK", "EDIT", "BACK" };
+static const char *const keys_edge[4]    = { "START", "END", "PLAY/STP", "BACK" };
+static const char *const keys_manual[4]  = { "ADD CUT", "PLAY/STP", "ASSIGN", "BACK" };
+static const char *const keys_assign[4]  = { "TYPE", "EDIT", "CREATE", "BACK" };
+static const char *const keys_confirm[4] = { "YES", "", "", "NO" };
+
+#define TOP_ROW_WORDS   135
+#define BOTTOM_WORDS    300
+#define BOTTOM_START    660
+#define KEYS_START      825
+
+static void draw_types(struct chop *c)
 {
-    ed_clear_frame();
-    ed_text(2, 1, "CHOP - SELECT TYPE");
-    for (int i = 0; i < 5; i++) {
-        int y = i * 9 + 10;
-        ed_text(4, y, TYPE_LABELS[i]);
-        if (TYPE_MODES[i] == c->mode) ed_outline(1, y - 1, 237, 9);
+    int i, y;
+
+    w_clear_frame();
+    w_text(2, 1, "CHOP - SELECT TYPE");
+    for (i = 0; i < 5; i++) {
+        y = 10 + i * 9;
+        w_text(4, y, type_names[i]);
+        if (type_order[i] == c->mode)
+            w_outline(1, y - 1, 237, 9);
     }
-    ed_softkeys(K_TYPE);
-    ed_flush();
+    w_softkeys(keys_type);
+    w_flush();
 }
 
-static int name16(int x, int y, const char *s)
+static void draw_name(int x, int y, const char *s)
 {
-    for (int i = 0; i < 16 && s[i]; i++) x = ed_char(x, y, s[i]);
-    return x;
+    int i;
+
+    for (i = 0; i < 16 && s[i]; i++)
+        x = w_char(x, y, s[i]);
 }
 
-static void counter(int x, int y, unsigned sel, unsigned parts)
+static void draw_counter(int x, int y, struct chop *c)
 {
-    x = ed_number(x, y, sel);
-    x = ed_char(x, y, '/');
-    ed_number(x, y, parts);
+    x = w_number(x, y, c->selected + 1);
+    x = w_char(x, y, '/');
+    w_number(x, y, c->parts);
 }
 
-static void manual_header(chop_t *c)
+static void draw_manual_header(struct chop *c)
 {
-    ed_clear_rows(0, 135);
-    if (chop_text) ed_text(0, 1, chop_text);
-    else name16(0, 1, os_sound_desc_name(c->ed->desc));
-    ed_text(98, 1, "MANUAL");
-    counter(140, 1, c->selected + 1u, c->parts);
-    int x = ed_text(182, 1, c->ed->zoom_mode ? "+/-x" : "H:ZOOM");
-    if (c->ed->zoom_mode) ed_text(x, 1, ZOOM_LABELS[c->ed->zoom]);
-}
+    int x;
 
-static void transient_controls(chop_t *c)
-{
-    int x = ed_text(2, 46, "PADS:");
-    if (c->target) ed_number(x, 46, c->target);
-    else ed_text(x, 46, "AUTO");
-    x = ed_text(72, 46, "SENSE:");
-    ed_number(x, 46, c->sense);
-}
+    w_clear_words(0, TOP_ROW_WORDS);
+    if (c->text)
+        w_text(0, 1, c->text);
+    else
+        draw_name(0, 1, os_desc_name(c->w->desc));
 
-static void gap_draw(chop_t *c)
-{
-    int x = ed_text(156, 1, "MIN:");
-    x = ed_integer(x, 1, c->gap);
-    ed_text(x, 1, "ms");
-}
+    w_text(98, 1, "MANUAL");
+    draw_counter(140, 1, c);
 
-static void bottom_message(const char *s, const char *const keys[4])
-{
-    ed_clear_rows(660, 300);
-    ed_text(2, 46, s);
-    ed_softkeys(keys);
-}
-
-static void controls(chop_t *c)
-{
-    if (c->view == CV_EDGE) {
-        const char *const *k = K_EDGE;
-        if (c->mode == CM_MANUAL) {
-            manual_header(c);
-            k = K_MANUAL;
-        }
-        ed_clear_rows(825, 135);
-        ed_softkeys(k);
-        if (c->mode == CM_MANUAL) return;
+    if (c->w->zoom_mode) {
+        x = w_text(182, 1, "+/-x");
+        w_text(x, 1, zoom_labels[c->w->zoom]);
     } else {
-        ed_clear_rows(0, 135);
-        ed_clear_rows(660, 300);
-        name16(2, 1, os_sound_desc_name(c->ed->desc));
-        counter(114, 1, c->selected + 1u, c->parts);
-        if (c->mode == CM_TRANSIENT) gap_draw(c);
-        else ed_duration(c);
-        if (c->mode == CM_TRANSIENT) transient_controls(c);
-        else if (c->mode == CM_BPM) {
-            int x = ed_text(2, 46, "BARS:");
-            ed_number(x, 46, c->bars);
-            x = ed_text(50, 46, "BEATS: ");
-            ed_number(x, 46, c->beats);
-            x = ed_text(108, 46, "DIV:");
-            ed_text(x, 46, DIV_LABELS[c->div]);
-        } else {
-            int x = ed_text(2, 46, "SLICES:");
-            ed_number(x, 46, c->parts);
-        }
-        if (c->mode == CM_MANUAL) ed_text(64, 46, ".:SPLIT");
-        int x = ed_text(c->mode == CM_BPM ? 170 : 150, 46, "PITCH:");
-        ed_pitch_display(x, 46, c->tune);
-        ed_softkeys(c->view == CV_LAZY ? K_LAZY : K_REVIEW);
-        if (c->field == 8) ed_outline(179, 0, 38, 9);
-        else if (c->mode == CM_TRANSIENT) {
-            if (c->field == 1) ed_outline(31, 44, 26, 11);
-            else if (c->field == 2) ed_outline(107, 44, 14, 11);
-        } else if (c->mode == CM_BPM) {
-            if (c->field == 7) ed_outline(31, 44, 14, 11);
-            else if (c->field == 1) ed_outline(91, 44, 14, 11);
-            else if (c->field == 2) ed_outline(131, 44, 26, 11);
-            else if (c->field == 5) ed_outline(113, 0, 13, 9);
-            else ed_outline(205, 44, ed_pitch_box_width(c->tune), 11);
-        } else {
-            if (c->field == 1) ed_outline(43, 44, 14, 11);
-            else if (c->field == 2) ed_outline(95, 44, 38, 11);
-            else if (c->field == 5) ed_outline(113, 0, 13, 9);
-            else if (c->field == 6) ed_outline(185, 44, ed_pitch_box_width(c->tune), 11);
-        }
-        if (c->view == CV_ASSIGN) {
-            ed_clear_rows(660, 300);
-            int ax = ed_text(2, 46, "TO PAD: ");
-            ed_char(ax, 46, (char)('A' + c->bank));
-            ed_number(ax + 8, 46, c->pad + 1u);
-            ed_softkeys(K_ASSIGN);
-            ed_outline(57, 44, 14, 11);
-        }
+        w_text(182, 1, "H:ZOOM");
     }
-    if (c->confirm) {
-        ed_clear_rows(660, 300);
-        int x = ed_text(2, 46, "CREATE ");
-        x = ed_number(x, 46, os_external_count(c));
-        ed_text(x, 46, " / REPLACE PADS?");
-        ed_softkeys(K_CONFIRM);
-    } else if (chop_text)
-        bottom_message(chop_text, K_REVIEW);
 }
 
-void chop_draw(chop_t *c)
+static void draw_settings(struct chop *c)
 {
-    if (c->mode == CM_MANUAL && c->view == CV_ASSIGN && !c->confirm) {
-        os_external_draw(c);
-        return;
+    int x;
+
+    switch (c->mode) {
+    case M_TRANSIENT:
+        x = w_text(2, 46, "PADS:");
+        if (c->target)
+            w_number(x, 46, c->target);
+        else
+            w_text(x, 46, "AUTO");
+        x = w_text(72, 46, "SENSE:");
+        w_number(x, 46, c->sense);
+        break;
+    case M_BPM:
+        x = w_text(2, 46, "BARS:");
+        w_number(x, 46, c->bars);
+        x = w_text(50, 46, "BEATS: ");
+        w_number(x, 46, c->beats);
+        x = w_text(108, 46, "DIV:");
+        w_text(x, 46, div_names[c->div]);
+        break;
+    default:
+        x = w_text(2, 46, "SLICES:");
+        w_number(x, 46, c->parts);
+        if (c->mode == M_MANUAL)
+            w_text(64, 46, ".:SPLIT");
+        break;
     }
-    if (c->view == CV_TYPE) {
-        type_draw(c);
-        return;
-    }
-    editor_view_t *e = c->ed;
-    uint32_t s = e->start, en = e->end;
-    uint16_t dg = e->digits;
-    e->digits = 0;
-    e->start = c->bound[c->selected];
-    e->end = c->bound[c->selected + 1];
-    if (c->mode == CM_MANUAL && c->view == CV_EDGE) e->end = c->point;
-    ed_draw_frame(e);
-    e->digits = dg;
-    e->start = s;
-    e->end = en;
-    for (unsigned i = 1; i < c->parts; i++) {
-        if (i == c->selected || i == c->selected + 1u) continue;
-        int x = coordinate(e, c->bound[i]);
-        for (int y = 12; y < 42; y += 3) ed_invert(x, y, 1, 1);
-    }
-    controls(c);
-    ed_flush();
+
+    x = w_text(c->mode == M_BPM ? 170 : 150, 46, "PITCH:");
+    w_pitch_text(x, 46, c->tune);
 }
 
-const char *const ZOOM_LABELS[9] = {"1", "2", "4", "8", "16", "32", "64", "128", "256"};
+static void draw_field_box(struct chop *c)
+{
+    switch (c->field) {
+    case F_GAP:
+        w_outline(179, 0, 38, 9);
+        return;
+    case F_SLICE:
+        w_outline(113, 0, 13, 9);
+        return;
+    case F_PITCH:
+        w_outline(c->mode == M_BPM ? 205 : 185, 44, w_pitch_width(c->tune), 11);
+        return;
+    }
+
+    if (c->mode == M_TRANSIENT) {
+        if (c->field == F_COUNT)
+            w_outline(31, 44, 26, 11);
+        else if (c->field == F_DIV)
+            w_outline(107, 44, 14, 11);
+    } else if (c->mode == M_BPM) {
+        if (c->field == F_BARS)
+            w_outline(31, 44, 14, 11);
+        else if (c->field == F_COUNT)
+            w_outline(91, 44, 14, 11);
+        else if (c->field == F_DIV)
+            w_outline(131, 44, 26, 11);
+    } else if (c->field == F_COUNT) {
+        w_outline(43, 44, 14, 11);
+    } else if (c->field == F_DIV) {
+        w_outline(95, 44, 38, 11);
+    }
+}
+
+static void draw_controls(struct chop *c)
+{
+    int x;
+
+    if (c->view == V_EDGE) {
+        if (c->mode == M_MANUAL)
+            draw_manual_header(c);
+        w_clear_words(KEYS_START, TOP_ROW_WORDS);
+        w_softkeys(c->mode == M_MANUAL ? keys_manual : keys_edge);
+        if (c->mode == M_MANUAL)
+            return;
+    } else {
+        w_clear_words(0, TOP_ROW_WORDS);
+        w_clear_words(BOTTOM_START, BOTTOM_WORDS);
+
+        draw_name(2, 1, os_desc_name(c->w->desc));
+        draw_counter(114, 1, c);
+        if (c->mode == M_TRANSIENT) {
+            x = w_text(156, 1, "MIN:");
+            x = w_integer(x, 1, c->gap);
+            w_text(x, 1, "ms");
+        } else {
+            w_duration(c);
+        }
+
+        draw_settings(c);
+        w_softkeys(c->view == V_LAZY ? keys_lazy : keys_review);
+        draw_field_box(c);
+
+        if (c->view == V_ASSIGN) {
+            w_clear_words(BOTTOM_START, BOTTOM_WORDS);
+            x = w_text(2, 46, "TO PAD: ");
+            w_char(x, 46, 'A' + c->bank);
+            w_number(x + 8, 46, c->pad + 1);
+            w_softkeys(keys_assign);
+            w_outline(57, 44, 14, 11);
+        }
+    }
+
+    if (c->confirm) {
+        w_clear_words(BOTTOM_START, BOTTOM_WORDS);
+        x = w_text(2, 46, "CREATE ");
+        x = w_number(x, 46, os_manual_assign_count(c));
+        w_text(x, 46, " / REPLACE PADS?");
+        w_softkeys(keys_confirm);
+    } else if (c->text) {
+        w_clear_words(BOTTOM_START, BOTTOM_WORDS);
+        w_text(2, 46, c->text);
+        w_softkeys(keys_review);
+    }
+}
+
+void chop_draw(struct chop *c)
+{
+    struct wave_view *w = c->w;
+    uint32_t keep_start = w->start, keep_end = w->end;
+    uint16_t keep_digits = w->digits;
+    unsigned i;
+    int x, y;
+
+    if (c->mode == M_MANUAL && c->view == V_ASSIGN && !c->confirm) {
+        os_manual_assign_draw(c);
+        return;
+    }
+    if (c->view == V_TYPE) {
+        draw_types(c);
+        return;
+    }
+
+    /* the wave is drawn as if the selected slice were the whole sound */
+    w->digits = 0;
+    w->start = c->cut[c->selected];
+    w->end = c->cut[c->selected + 1];
+    if (c->mode == M_MANUAL && c->view == V_EDGE)
+        w->end = c->point;
+    w_draw_wave(w);
+    w->start = keep_start;
+    w->end = keep_end;
+    w->digits = keep_digits;
+
+    for (i = 1; i < c->parts; i++) {
+        if (i == c->selected || i == c->selected + 1u)
+            continue;
+        x = w_column(w, c->cut[i]);
+        for (y = 12; y < 42; y += 3)
+            w_invert(x, y, 1, 1);
+    }
+
+    draw_controls(c);
+    w_flush();
+}

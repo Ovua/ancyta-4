@@ -1,28 +1,43 @@
 #ifndef ANCYTA_GROUPS_H
 #define ANCYTA_GROUPS_H
+
 #include <stdint.h>
 
-#define GROUPS 16
-#define VOICES 32
-#define NOTE_FIRST 35
-#define NOTE_LAST 98
-#define GROUP_NONE 34
-#define REC_GROUP 7
+#define NUM_GROUPS      16
+#define NUM_VOICES      32
+#define PADS_PER_BANK   16
+#define NOTES_PER_PGM   64
 
-enum { GF_GROUP, GF_BANK, GF_PADS };
-enum { GC_NONE, GC_REPLACE, GC_ALL, GC_CLEAR };
+#define NOTE_FIRST      35
+#define NOTE_LAST       98
+
+/* byte 7 of a note record: Akai cutoff note (35..98) or our group 1..16 */
+#define REC_GROUP       7
+#define GROUP_NONE      34
+
+#define KEY_ENTER       13
+#define KEY_ALL         0x78
+#define KEY_CLEAR       0x79
+#define KEY_UNDO        0x7A
+#define KEY_BACK        0x75
+
+enum { FOCUS_GROUP, FOCUS_BANK, FOCUS_PADS };
+enum { ASK_NONE, ASK_REPLACE, ASK_ALL, ASK_CLEAR };
 enum { GK_STAY, GK_BACK, GK_MAIN, GK_WAIT };
 
-typedef struct {
+struct voice_owner {
     uint32_t program;
     uint8_t group;
-} voice_owner_t;
+};
 
-typedef struct {
-    uint16_t group, bank, pad, focus, confirm, undo, digits, draft;
+struct groups_page {
+    uint16_t group, bank, pad, focus;
+    uint16_t ask;
+    uint16_t digits, draft;
+    int have_undo;
     uint32_t program;
-    uint8_t snapshot[64];
-} groups_page_t;
+    uint8_t undo[NOTES_PER_PGM];
+};
 
 uint32_t os_program_id(void);
 uint8_t *os_note_record(uint32_t program, int note);
@@ -33,6 +48,7 @@ int os_voice_alloc(int note, int group);
 uint8_t os_last_pad(void);
 uint8_t os_last_bank_reg(void);
 int os_cache_valid(void);
+
 void os_clear_frame(void);
 void os_text(int x, int y, const char *s);
 int os_char(int x, int y, char c);
@@ -42,11 +58,11 @@ void os_softkeys(const char *const k[4]);
 void os_clear_line(int y);
 void os_flush(void);
 
-extern voice_owner_t group_owners[VOICES];
+extern struct voice_owner group_owners[NUM_VOICES];
 
 int groups_voice_on(int note, int group, int is_pad);
-void groups_open(groups_page_t *g);
-int groups_key(groups_page_t *g, int key);
-void groups_draw(const groups_page_t *g);
+void groups_open(struct groups_page *g);
+int groups_key(struct groups_page *g, int key);
+void groups_draw(const struct groups_page *g);
 
 #endif
