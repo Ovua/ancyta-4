@@ -1,7 +1,9 @@
-#include "shortcuts.h"
 #include <stddef.h>
+#include "shortcuts.h"
 
-static const uint8_t SEQS[32][8] = {
+#define SEQLEN 8
+
+static const uint8_t keyseq[32][SEQLEN] = {
     {0x4C, 0x32, 0x79, 0x00, 0x00, 0x00, 0x00, 0x00},
     {0x4C, 0x31, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
     {0x4C, 0x32, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
@@ -36,27 +38,32 @@ static const uint8_t SEQS[32][8] = {
     {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
 };
 
+static const uint8_t origkeys[4] = {0x78, 0x79, 0x7A, 0x75};
+
 MAINKEYRES mainsoftkey(const ANCYTASETS *s, int f)
 {
     MAINKEYRES r = {MK_ORIGINAL, LINK_NONE, NULL, 0};
-    static const uint8_t ORIG[4] = {0x78, 0x79, 0x7A, 0x75};
     static uint8_t one;
-    if (!s->shortcutson || s->fkey[f] == LINK_NONE) return r;
+
+    if (!s->shortcutson || s->fkey[f] == LINK_NONE)
+        return r;
     r.link = s->fkey[f];
-    if (r.link >= 32) {
-        one = ORIG[r.link - 32];
+
+    if (r.link >= LINK_TK) {
+        one = origkeys[r.link - LINK_TK];
         r.keys = &one;
         r.nkeys = 1;
         return r;
     }
+
     r.action = MK_KEY_SEQUENCE;
-    r.keys = SEQS[r.link];
-    r.nkeys = 0;
-    while (r.nkeys < 8 && SEQS[r.link][r.nkeys]) r.nkeys++;
+    r.keys = keyseq[r.link];
+    while (r.nkeys < SEQLEN && r.keys[r.nkeys])
+        r.nkeys++;
     return r;
 }
 
-static const char *const LABELS[32] = {
+static const char *const labels[32] = {
     "<MuteGrp>",
     "<Assign>",
     "<Envelope>",
@@ -93,10 +100,14 @@ static const char *const LABELS[32] = {
 
 const char *mainsoftlbl(const ANCYTASETS *s, int f, int soloon)
 {
-    static const char *const ORIG[4] = {"<Tk on/off>", "<Solo=OFF>", "<Track->", "<Track+>"};
+    static const char *const orig[4] = {"<Tk on/off>", "<Solo=OFF>", "<Track->", "<Track+>"};
     int c = s->fkey[f];
-    if (!s->shortcutson || c == LINK_NONE) return NULL;
-    if (c == LINK_SOLO && soloon) return "<Solo=ON >";
-    if (c >= 32) return ORIG[c - 32];
-    return LABELS[c];
+
+    if (!s->shortcutson || c == LINK_NONE)
+        return NULL;
+    if (c == LINK_SOLO && soloon)
+        return "<Solo=ON >";
+    if (c >= LINK_TK)
+        return orig[c - LINK_TK];
+    return labels[c];
 }
