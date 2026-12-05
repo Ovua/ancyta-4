@@ -43,6 +43,29 @@ The loader copies the modules from EPROM to RAM at power on.
 | 6C00:0000 | 0x400 | FXP |
 | 6C00:0600 | 0x0E0E | KP |
 
+## T4Z3: MAIN in EPROM
+
+`tools/eprom.c` builds T4Z3 from the T4Z2 release.
+
+Page table at run time (0x7ACB4): entry 6 (logical 0x18000) maps EPROM 0x08000, the MAIN module; entry 7 (logical 0x1C000) maps EPROM 0x10000, the access routines. The code runs at 1800:0000.
+
+The variables keep their offsets in RAM at 15DF:0000-15DF:220F; the loader copies only this part (`X_LEN` 0x2210). Each access of the module to its own data goes through a short routine at 1800:4000 or above that sets DS to 15DF. One line per access in `main/eprom_sites.txt` (`OFFSET LENGTH KIND`):
+
+| Kind | Access |
+| --- | --- |
+| A | fixed address |
+| B | indexed address: RAM below 0x2210, EPROM above |
+| C, D | PUSH / POP of a variable |
+| F1-F4 | far pointers to variables passed to the base OS |
+
+`core/eprom_layout.txt` holds the other changes (`OFFSET HEXBYTES`): far calls to the module at 1800, the TIME STRETCH onset buffer at 1C40:3C00 (linear 0x20000), the window table read from 1800:3800, sequence memory from 2040:0000, the RAM test lower limit, the page table entries.
+
+| RAM | Size | Content |
+| --- | --- | --- |
+| 15DF:0000 | 0x2210 | MAIN variables |
+| 2000:0000 | 0x400 | TIME STRETCH onsets |
+| 2040:0000 | | sequence memory |
+
 ## Programming
 
 Program `ANCYTA_T4Z2_LSE.bin` into the even socket and `ANCYTA_T4Z2_MSO.bin` into the odd socket, and run VERIFY on the programmer.

@@ -64,6 +64,18 @@ Requirements: a C compiler and NASM 2.15 or newer. The tool checks the CRC32 of 
 | ANCYTA_T4Z2_LSE.bin | 7F418369 |
 | ANCYTA_T4Z2_MSO.bin | 2D077F6D |
 
+T4Z3 runs the MAIN module (RKX) straight from EPROM. `tools/eprom.c` takes the T4Z2 release and writes `build/ANCYTA_T4Z3_LSE.bin` and `build/ANCYTA_T4Z3_MSO.bin`:
+
+```
+cc -O2 -o eprom tools/eprom.c
+./eprom ANCYTA_T4Z2_LSE.bin ANCYTA_T4Z2_MSO.bin
+```
+
+| File | CRC32 |
+| --- | --- |
+| ANCYTA_T4Z3_LSE.bin | 034E1CF7 |
+| ANCYTA_T4Z3_MSO.bin | 6CEB7671 |
+
 See `docs/build.md` for details.
 
 ## Testing
@@ -101,10 +113,10 @@ The first module compiled with gcc-ia16 (`core/ui_scope.c`) was run against T4Z2
 | 12 Nov | SONG mode |
 | 13-28 Nov | Effects module (4-band EQ, REVERB, TIME STRETCH), fades, ASSIGN, DISK preview |
 | 29 Nov | Every open bug in the list closed |
-| Dec | T4Z2 release; first module compiled from C for the V53 |
+| Dec | T4Z2 release; first module compiled from C for the V53; T4Z3: MAIN runs from EPROM |
 
 ## Version
 
-T4Z2. See `CHANGELOG.md`.
+T4Z3. See `CHANGELOG.md`.
 
 Contact: 90systems.com

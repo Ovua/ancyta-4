@@ -1,5 +1,9 @@
 # Changelog
 
+## T4Z3 - 2026-12-05
+- The MAIN module (MAIN page, Ancyta settings, mixer and soft key bars) runs straight from EPROM and is no longer copied to RAM at power on. Only its variables (8.5 KB) stay in RAM.
+- Free sequence memory: 25 KB less than T4Z2 (the two 16 KB pages of the module are now EPROM).
+
 ## T4Z2 - 2026-12-04
 - DISK: copy, format and unit texts read SCSI/USB/CF (USB and CF through a SCSI emulator adapter). Same lengths, fields unchanged.
 
