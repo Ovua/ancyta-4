@@ -1,21 +1,31 @@
 #ifndef ANCYTA_SONG_H
 #define ANCYTA_SONG_H
+
 #include <stdint.h>
 
-#define T_SEQ 98
-#define D_SEQ 99
-#define MAXS 97
-#define MAXI 160
-#define MAXSONG 20
-#define NAMEL 12
-#define MAXF 250
-#define MAXDEP 8
-#define MAXBAR 999
-#define NTRK 99
-#define BLOBMAX (99 * 12)
+#define T_SEQ       98          /* the rendered song plays from here */
+#define D_SEQ       99          /* song data is kept in its track names */
+#define MAXS        97
+#define MAXI        160
+#define MAXSONG     20
+#define NAMEL       12
+#define MAXF        250
+#define MAXDEP      8
+#define MAXBAR      999
+#define NTRK        99
+#define BLOBMAX     (99 * 12)
+#define SONGFLAG    0x80
 
-typedef struct { uint8_t container, seq; uint16_t bar; uint8_t reps; } SONGBLK;
-typedef struct { uint8_t seq, reps; uint16_t bar; } FLAT;
+typedef struct {
+    uint8_t container, seq;
+    uint16_t bar;
+    uint8_t reps;
+} SONGBLK;
+
+typedef struct {
+    uint8_t seq, reps;
+    uint16_t bar;
+} FLAT;
 
 typedef struct {
     SONGBLK items[MAXI];

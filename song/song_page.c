@@ -1,12 +1,44 @@
-#include "song.h"
 #include <string.h>
+#include "song.h"
 
-static const char CHARS[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-#";
-#define NCH 38
+#define NOSEL       0xFF
+#define SONGFLD     1
+#define FIRSTNAME   2
+#define LASTNAME    13
+#define LOOPFLD     14
 
-static int idle(void) { return ostransportsta() == 0 && ostransportflagsnow() == 0; }
+#define KEY_ENTER   0x0D
+#define KEY_F1      0x78
+#define KEY_F2      0x79
+#define KEY_F3      0x7A
+#define KEY_F4      0x75
+#define KEY_STOP    0x50
+#define KEY_MAIN    0x4D
+#define KEY_REDRAW  0x7E
 
-static void dirty(SONGST *s)
+static const char namechars[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-#";
+#define NCHARS      38
+
+static const uint8_t exitkeys[] = {
+    0x41, 0x42, 0x43, 0x45, 0x46, 0x4A, 0x4B, 0x4C, 0x4F, 0x52, 0x53, 0x55,
+    0x61, 0x62, 0x63, 0x64, 0x69, 0x6B, 0x6C, 0x73, 0x74, 0x2F
+};
+static const uint8_t pagekeys[] = {
+    '+', '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
+    KEY_ENTER, '<', '>', '^', '!', KEY_F1, KEY_F2, KEY_F3, KEY_F4
+};
+
+static int idle(void)
+{
+    return ostransportsta() == 0 && ostransportflagsnow() == 0;
+}
+
+static int onsong(const SONGST *s)
+{
+    return s->cur == SONGFLAG + s->song;
+}
+
+static void changed(SONGST *s)
 {
     s->stale = 1;
     s->sdirty = 1;
@@ -16,112 +48,142 @@ static void dirty(SONGST *s)
 
 static void flushsave(SONGST *s)
 {
-    if (!s->sdirty && !s->pend) return;
-    if (idle()) {
-        s->sdirty = 0;
+    if (!s->sdirty && !s->pend)
+        return;
+    s->sdirty = 0;
+    if (idle())
         songsv(s);
-    } else {
+    else
         s->pend = 1;
-        s->sdirty = 0;
-    }
 }
 
-static int freeit(const SONGST *s)
+static int freeitem(const SONGST *s)
 {
-    for (int i = 0; i < MAXI; i++)
-        if (!s->items[i].container) return i;
+    int i;
+
+    for (i = 0; i < MAXI; i++)
+        if (!s->items[i].container)
+            return i;
     return -1;
 }
 
 static int seqok(const SONGST *s, int q)
 {
-    return (s->cur & 0x80) || !songcontains(s, q, s->cur);
+    return (s->cur & SONGFLAG) || !songcontains(s, q, s->cur);
 }
 
-static int seqrec(const SONGST *s, int q)
+static int recorded(const SONGST *s, int q)
 {
     return s->hasc[q] || s->seqlen[q] || s->names[q][0] != ' ';
 }
 
-static uint16_t contend(const SONGST *s)
+static int mine(const SONGST *s, const SONGBLK *b)
 {
-    uint16_t m = 0;
-    for (int i = 0; i < MAXI; i++)
-        if (s->items[i].container && s->items[i].container == s->cur) {
-            uint16_t e = songitend(s, &s->items[i]);
-            if (e > m) m = e;
-        }
+    return b->container && b->container == s->cur;
+}
+
+static uint16_t lastbar(const SONGST *s)
+{
+    uint16_t m = 0, e;
+    int i;
+
+    for (i = 0; i < MAXI; i++) {
+        if (!mine(s, &s->items[i]))
+            continue;
+        e = songitend(s, &s->items[i]);
+        if (e > m)
+            m = e;
+    }
     return m;
 }
 
-static void lenif(SONGST *s, int q)
+static void readlen(SONGST *s, int q)
 {
-    if (!idle()) return;
-    uint16_t n = (uint16_t)osldseq(q);
-    s->seqlen[q] = n;
+    if (idle())
+        s->seqlen[q] = osldseq(q);
 }
 
 static void nearest(SONGST *s, int q, uint16_t bar)
 {
-    unsigned best = 0xFFFF;
-    for (int i = 0; i < MAXI; i++) {
-        SONGBLK *b = &s->items[i];
-        if (!b->container || b->container != s->cur || b->seq != q) continue;
-        unsigned d;
-        if (bar < b->bar) d = b->bar - bar;
-        else {
-            uint16_t e = songitend(s, b);
+    unsigned best = 0xFFFF, d;
+    SONGBLK *b;
+    uint16_t e;
+    int i;
+
+    for (i = 0; i < MAXI; i++) {
+        b = &s->items[i];
+        if (!mine(s, b) || b->seq != q)
+            continue;
+        if (bar < b->bar) {
+            d = b->bar - bar;
+        } else {
+            e = songitend(s, b);
             d = bar <= e ? 0 : bar - e;
         }
         if (d < best) {
             best = d;
-            s->sel = (uint8_t)i;
+            s->sel = i;
         }
     }
 }
 
 static void selfirst(SONGST *s)
 {
-    s->sel = 0xFF;
-    if (s->nrows) nearest(s, s->rows[0], 0);
+    s->sel = NOSEL;
+    if (s->nrows)
+        nearest(s, s->rows[0], 0);
 }
 
-static void rowmove(SONGST *s, int dir)
+static void sideways(SONGST *s, int dir)
 {
-    SONGBLK *c = songsel(s);
-    if (!c) return;
-    int best = 0xFF;
-    for (int i = 0; i < MAXI; i++) {
-        SONGBLK *b = &s->items[i];
-        if (b->container != s->cur || b->seq != c->seq || i == s->sel) continue;
-        if (dir > 0 ? (b->bar < c->bar || (b->bar == c->bar && i < s->sel))
-                    : (b->bar > c->bar || (b->bar == c->bar && i > s->sel)))
+    SONGBLK *c = songsel(s), *b;
+    int best = NOSEL, i, behind;
+
+    if (!c)
+        return;
+
+    for (i = 0; i < MAXI; i++) {
+        b = &s->items[i];
+        if (b->container != s->cur || b->seq != c->seq || i == s->sel)
             continue;
-        if (best == 0xFF || (dir > 0 ? b->bar < s->items[best].bar : b->bar > s->items[best].bar)) best = i;
+        if (dir > 0)
+            behind = b->bar < c->bar || (b->bar == c->bar && i < s->sel);
+        else
+            behind = b->bar > c->bar || (b->bar == c->bar && i > s->sel);
+        if (behind)
+            continue;
+        if (best == NOSEL
+            || (dir > 0 ? b->bar < s->items[best].bar : b->bar > s->items[best].bar))
+            best = i;
     }
-    if (best != 0xFF) s->sel = (uint8_t)best;
+    if (best != NOSEL)
+        s->sel = best;
 }
 
-static void rowstep(SONGST *s, int dir)
+static void updown(SONGST *s, int dir)
 {
     SONGBLK *b = songsel(s);
-    if (!b) return;
-    int r = songrowof(s, b->seq) + dir;
+    int r;
+
+    if (!b)
+        return;
+    r = songrowof(s, b->seq) + dir;
     if (r < 0) {
-        if (s->cur == 0x80 + s->song) s->tsel = 1;
+        if (onsong(s))
+            s->tsel = SONGFLD;
         return;
     }
-    if (r >= s->nrows) return;
-    nearest(s, s->rows[r], b->bar);
+    if (r < s->nrows)
+        nearest(s, s->rows[r], b->bar);
 }
 
-static void enterc(SONGST *s)
+static void enter(SONGST *s)
 {
     s->nmode = 0;
-    s->vbar = 1;
-    s->vrow = 0;
     s->emode = 0;
     s->tsel = 0;
+    s->vbar = 1;
+    s->vrow = 0;
     songbuildrows(s);
     selfirst(s);
     songfixview(s);
@@ -129,222 +191,282 @@ static void enterc(SONGST *s)
 
 static void setsong(SONGST *s, int n)
 {
-    s->song = (uint8_t)n;
-    s->cur = (uint8_t)(0x80 + n);
+    s->song = n;
+    s->cur = SONGFLAG + n;
     s->nstk = 0;
     s->stale = 1;
     songcalcl(s);
-    enterc(s);
-    s->tsel = 1;
+    enter(s);
+    s->tsel = SONGFLD;
     s->nmode = 0;
 }
 
-static void kadd(SONGST *s)
+static void additem(SONGST *s)
 {
+    SONGBLK *d, *c;
+    uint32_t bar;
+    int f, q;
+
     s->addprev = s->sel;
-    int f = freeit(s);
+    f = freeitem(s);
     if (f < 0) {
         s->msg = "MAX 160 BLOCKS";
         return;
     }
-    SONGBLK *d = &s->items[f], *c = songsel(s);
-    uint32_t bar;
+
+    d = &s->items[f];
+    c = songsel(s);
     if (c) {
         d->container = c->container;
         d->seq = c->seq;
         d->reps = c->reps;
-        bar = (uint32_t)songitend(s, c) + 1;
+        bar = songitend(s, c) + 1;
     } else {
-        int q = 1;
-        while (q <= MAXS && (!seqok(s, q) || s->names[q][0] == ' ')) q++;
+        for (q = 1; q <= MAXS; q++)
+            if (seqok(s, q) && s->names[q][0] != ' ')
+                break;
         if (q > MAXS) {
             s->msg = "NO RECORDED SEQ";
             return;
         }
-        bar = (uint32_t)contend(s) + 1;
+        bar = lastbar(s) + 1;
         d->container = s->cur;
-        d->seq = (uint8_t)q;
+        d->seq = q;
         d->reps = 1;
     }
-    d->bar = (uint16_t)(bar > MAXBAR ? MAXBAR : bar);
-    s->sel = s->addnew = (uint8_t)f;
+    d->bar = bar > MAXBAR ? MAXBAR : bar;
+
+    s->sel = s->addnew = f;
     s->emode = 1;
     s->efld = 0;
     s->edig = 0;
-    lenif(s, d->seq);
-    dirty(s);
+    readlen(s, d->seq);
+    changed(s);
     songfixview(s);
 }
 
-static void edback(SONGST *s)
+static void editback(SONGST *s)
 {
-    s->emode = 0;
     uint8_t a = s->addnew;
-    s->addnew = 0xFF;
-    if (a == 0xFF || a != s->sel) return;
+
+    s->emode = 0;
+    s->addnew = NOSEL;
+    if (a == NOSEL || a != s->sel)
+        return;
+
     s->items[a].container = 0;
     s->sel = s->addprev;
-    dirty(s);
-    if (!songsel(s)) selfirst(s);
+    changed(s);
+    if (!songsel(s))
+        selfirst(s);
     songfixview(s);
 }
 
-static void krem(SONGST *s)
+static void removeitem(SONGST *s)
 {
     SONGBLK *b = songsel(s);
-    if (!b) return;
-    uint8_t orig = s->sel;
-    rowmove(s, 1);
-    if (s->sel == orig) rowmove(s, -1);
-    if (s->sel == orig) s->sel = 0xFF;
+    uint8_t was = s->sel;
+
+    if (!b)
+        return;
+    sideways(s, 1);
+    if (s->sel == was)
+        sideways(s, -1);
+    if (s->sel == was)
+        s->sel = NOSEL;
+
     b->container = 0;
-    dirty(s);
-    if (!songsel(s)) selfirst(s);
+    changed(s);
+    if (!songsel(s))
+        selfirst(s);
     songfixview(s);
 }
 
-static void kopen(SONGST *s)
+static void openitem(SONGST *s)
 {
     SONGBLK *b = songsel(s);
-    if (!b) return;
+
+    if (!b)
+        return;
     if (s->nstk >= MAXDEP) {
         s->msg = "MAX 8 LEVELS";
         return;
     }
     s->stk[s->nstk++] = s->cur;
     s->cur = b->seq;
-    enterc(s);
+    enter(s);
 }
 
-static void kback(SONGST *s)
+static void goback(SONGST *s)
 {
-    if (!s->nstk) return;
     uint8_t left = s->cur;
+    int i;
+
+    if (!s->nstk)
+        return;
     s->cur = s->stk[--s->nstk];
-    enterc(s);
-    for (int i = 0; i < MAXI; i++)
+    enter(s);
+
+    for (i = 0; i < MAXI; i++) {
         if (s->items[i].container == s->cur && s->items[i].seq == left) {
-            s->sel = (uint8_t)i;
+            s->sel = i;
             songfixview(s);
             return;
         }
+    }
 }
 
-static char nxchar(char c, int dir)
+static char nextchar(char c, int dir)
 {
-    const char *p = strchr(CHARS, c);
-    int i = p && c ? (int)(p - CHARS) : 0;
+    const char *p = strchr(namechars, c);
+    int i = (p && c) ? p - namechars : 0;
+
     i += dir;
-    if (i < 0) i = NCH - 1;
-    if (i >= NCH) i = 0;
-    return CHARS[i];
+    if (i < 0)
+        i = NCHARS - 1;
+    if (i >= NCHARS)
+        i = 0;
+    return namechars[i];
 }
 
-static void edseq(SONGST *s, SONGBLK *b, int q)
+static void setseq(SONGST *s, SONGBLK *b, int q)
 {
-    b->seq = (uint8_t)q;
-    lenif(s, q);
+    b->seq = q;
+    readlen(s, q);
     songfill1(s, q);
-    dirty(s);
+    changed(s);
     songfixview(s);
 }
 
-static void edinc(SONGST *s, int dir)
+static void editstep(SONGST *s, int dir)
 {
     SONGBLK *b = songsel(s);
-    if (!b) return;
-    if (s->efld == 0) {
-        int q = b->seq;
+    int q, v;
+
+    if (!b)
+        return;
+
+    switch (s->efld) {
+    case 0:
+        q = b->seq;
         do {
             q += dir;
-            if (q == 0 || q > MAXS) return;
-        } while (!seqok(s, q) || !seqrec(s, q));
-        edseq(s, b, q);
+            if (q == 0 || q > MAXS)
+                return;
+        } while (!seqok(s, q) || !recorded(s, q));
+        setseq(s, b, q);
         return;
+    case 1:
+        v = b->bar + dir;
+        if (v == 0 || v > MAXBAR)
+            return;
+        b->bar = v;
+        break;
+    default:
+        v = b->reps + dir;
+        if (v == 0 || v > 99)
+            return;
+        b->reps = v;
+        break;
     }
-    if (s->efld == 1) {
-        int v = b->bar + dir;
-        if (v == 0 || v > MAXBAR) return;
-        b->bar = (uint16_t)v;
-    } else {
-        int v = b->reps + dir;
-        if (v == 0 || v > 99) return;
-        b->reps = (uint8_t)v;
-    }
-    dirty(s);
+    changed(s);
     songfixview(s);
 }
 
-static void kinc(SONGST *s, int dir)
+static void step(SONGST *s, int dir)
 {
+    SONGBLK *b;
+    char *c;
+    int n;
+
     if (s->emode) {
-        edinc(s, dir);
+        editstep(s, dir);
         return;
     }
-    if (s->tsel == 1) {
-        int n = s->song + dir;
-        if (n == 0 || n > MAXSONG) return;
+
+    if (s->tsel == SONGFLD) {
+        n = s->song + dir;
+        if (n == 0 || n > MAXSONG)
+            return;
         flushsave(s);
         setsong(s, n);
         return;
     }
-    if (s->tsel == 14) {
+    if (s->tsel == LOOPFLD) {
         s->sloop[s->song - 1] ^= 1;
         s->sdirty = 1;
         songsetloop(s);
         return;
     }
     if (s->tsel) {
-        if (!s->nmode) return;
-        char *c = &s->snames[s->song - 1][s->tsel - 2];
-        *c = nxchar(*c, dir);
+        if (!s->nmode)
+            return;
+        c = &s->snames[s->song - 1][s->tsel - FIRSTNAME];
+        *c = nextchar(*c, dir);
         s->sdirty = 1;
         return;
     }
-    SONGBLK *b = songsel(s);
-    if (!b) return;
-    if (dir > 0) {
-        if (b->bar >= MAXBAR) return;
+
+    b = songsel(s);
+    if (!b)
+        return;
+    if (dir > 0 && b->bar < MAXBAR)
         b->bar++;
-    } else {
-        if (b->bar <= 1) return;
+    else if (dir < 0 && b->bar > 1)
         b->bar--;
-    }
-    dirty(s);
+    else
+        return;
+    changed(s);
     songfixview(s);
 }
 
-static void eddig(SONGST *s, int d)
+static void typed(SONGST *s, int d)
 {
     SONGBLK *b = songsel(s);
-    if (!b) return;
-    unsigned v = s->edig ? (unsigned)(uint16_t)(s->edval * 10 + d) : (unsigned)d;
+    unsigned v;
+
+    if (!b)
+        return;
+    v = s->edig ? (uint16_t)(s->edval * 10 + d) : (unsigned)d;
     s->edig++;
-    s->edval = (uint16_t)v;
+    s->edval = v;
+
     if (s->efld == 0) {
-        if (v < 1) return;
-        if (v > MAXS) { s->edig = 0; return; }
-        if (!seqok(s, (int)v)) {
+        if (v < 1)
+            return;
+        if (v > MAXS) {
+            s->edig = 0;
+            return;
+        }
+        if (!seqok(s, v)) {
             s->msg = "THIS SEQ CONTAINS THE PARENT";
             s->edig = 0;
             return;
         }
-        edseq(s, b, (int)v);
+        setseq(s, b, v);
         return;
     }
-    if (!v) return;
+
+    if (v == 0)
+        return;
     if (s->efld == 1) {
-        if (v > MAXBAR) { s->edig = 0; return; }
-        b->bar = (uint16_t)v;
+        if (v > MAXBAR) {
+            s->edig = 0;
+            return;
+        }
+        b->bar = v;
     } else {
-        if (v > 99) { s->edig = 0; return; }
-        b->reps = (uint8_t)v;
+        if (v > 99) {
+            s->edig = 0;
+            return;
+        }
+        b->reps = v;
     }
-    dirty(s);
+    changed(s);
     songfixview(s);
 }
 
-static void doplay(SONGST *s)
+static void play(SONGST *s)
 {
     s->playreq = 0;
     flushsave(s);
@@ -353,137 +475,155 @@ static void doplay(SONGST *s)
         s->msg = "EMPTY SONG: ADD INSERTS A SEQ";
         return;
     }
+
     if (s->stale || oscurseq() != T_SEQ) {
         s->msg = "BUILDING SONG...";
         songdrw(s);
-        s->msg = NULL;
-        if (songrender(s)) return;
+        s->msg = 0;
+        if (songrender(s))
+            return;
         songfillnames(s);
     }
     songsetloop(s);
     osplayst();
 }
 
-static const uint8_t EXITK[] = {0x41, 0x42, 0x43, 0x45, 0x46, 0x4A, 0x4B, 0x4C, 0x4F, 0x52, 0x53, 0x55,
-                                0x61, 0x62, 0x63, 0x64, 0x69, 0x6B, 0x6C, 0x73, 0x74, 0x2F, 0};
-static const uint8_t PAGEK[] = {0x2B, 0x2D, '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
-                                0x0D, 0x3C, 0x3E, 0x5E, 0x21, 0x78, 0x79, 0x7A, 0x75, 0};
-
-static int titlelr(SONGST *s, int dir)
+static void titleside(SONGST *s, int dir)
 {
-    int t = s->tsel;
+    int t = s->tsel + dir;
+
     if (s->nmode) {
-        t += dir;
-        if (t >= 2 && t <= 13) s->tsel = (uint8_t)t;
-        return 0;
+        if (t >= FIRSTNAME && t <= LASTNAME)
+            s->tsel = t;
+        return;
     }
-    if (t == 1) { if (dir == 1) s->tsel = 2; }
-    else if (t == 14) { if (dir != 1) s->tsel = 2; }
-    else s->tsel = dir == 1 ? 14 : 1;
-    return 0;
+    if (s->tsel == SONGFLD) {
+        if (dir > 0)
+            s->tsel = FIRSTNAME;
+    } else if (s->tsel == LOOPFLD) {
+        if (dir < 0)
+            s->tsel = FIRSTNAME;
+    } else {
+        s->tsel = dir > 0 ? LOOPFLD : SONGFLD;
+    }
 }
 
-static int pgkey(SONGST *s, int k)
+static void pickfirst(SONGST *s)
 {
-    s->msg = NULL;
-    if (k == 0x2B || k == 0x2D) {
-        kinc(s, k == 0x2B ? 1 : -1);
+    selfirst(s);
+    songfixview(s);
+}
+
+static int pagekey(SONGST *s, int k)
+{
+    int d, f;
+
+    s->msg = 0;
+    if (k == '+' || k == '-') {
+        step(s, k == '+' ? 1 : -1);
         return 1;
     }
     if (k >= '0' && k <= '9') {
-        if (!s->emode) return 0;
-        eddig(s, k - '0');
+        if (!s->emode)
+            return 0;
+        typed(s, k - '0');
         return 1;
     }
+
     s->edig = 0;
     flushsave(s);
-    if (k == 0x0D) {
-        if (s->tsel) {
-            if (s->tsel >= 2 && s->tsel <= 13) {
-                s->nmode ^= 1;
-                s->tsel = 2;
-            }
-        } else if (!s->emode) {
-            if (songsel(s)) {
-                s->emode = 1;
-                s->efld = 0;
-            }
-        } else {
+
+    if (k == KEY_ENTER) {
+        if (s->tsel >= FIRSTNAME && s->tsel <= LASTNAME) {
+            s->nmode ^= 1;
+            s->tsel = FIRSTNAME;
+        } else if (s->tsel) {
+            ;
+        } else if (s->emode) {
             s->emode = 0;
-            s->addnew = 0xFF;
+            s->addnew = NOSEL;
+        } else if (songsel(s)) {
+            s->emode = 1;
+            s->efld = 0;
         }
         return 1;
     }
-    if (k == 0x3C || k == 0x3E) {
-        int d = k == 0x3E ? 1 : -1;
+
+    if (k == '<' || k == '>') {
+        d = k == '>' ? 1 : -1;
         if (s->emode) {
-            int f = s->efld + d;
-            if (f >= 0 && f <= 2) s->efld = (uint8_t)f;
-        } else if (s->tsel) titlelr(s, d);
-        else if (!songsel(s)) {
-            selfirst(s);
-            songfixview(s);
+            f = s->efld + d;
+            if (f >= 0 && f <= 2)
+                s->efld = f;
+        } else if (s->tsel) {
+            titleside(s, d);
+        } else if (!songsel(s)) {
+            pickfirst(s);
         } else {
-            rowmove(s, d);
+            sideways(s, d);
             songfixview(s);
         }
         return 1;
     }
+
     if (s->nmode) {
         s->nmode = 0;
-        s->tsel = 2;
-        if (k == 0x7A || k == 0x75) return 1;
+        s->tsel = FIRSTNAME;
+        if (k == KEY_F3 || k == KEY_F4)
+            return 1;
     }
-    if (k == 0x7A && s->emode) {
+    if (s->emode && k == KEY_F3) {
         s->emode = 0;
-        s->addnew = 0xFF;
+        s->addnew = NOSEL;
         return 1;
     }
-    if (k == 0x75 && s->emode) {
-        edback(s);
+    if (s->emode && k == KEY_F4) {
+        editback(s);
         return 1;
     }
     s->emode = 0;
-    s->addnew = 0xFF;
+    s->addnew = NOSEL;
+
     switch (k) {
-    case 0x5E:
-        if (s->tsel) break;
+    case '^':
+        if (s->tsel)
+            break;
         if (songsel(s)) {
-            rowstep(s, -1);
+            updown(s, -1);
             songfixview(s);
-        } else if (s->cur == 0x80 + s->song) s->tsel = 1;
+        } else if (onsong(s)) {
+            s->tsel = SONGFLD;
+        }
         break;
-    case 0x21:
+    case '!':
         if (s->tsel) {
             s->tsel = 0;
-            if (!songsel(s)) {
-                selfirst(s);
-                songfixview(s);
-            }
+            if (!songsel(s))
+                pickfirst(s);
         } else if (!songsel(s)) {
-            selfirst(s);
-            songfixview(s);
+            pickfirst(s);
         } else {
-            rowstep(s, 1);
+            updown(s, 1);
             songfixview(s);
         }
         break;
-    case 0x78:
+    case KEY_F1:
         s->tsel = 0;
-        kadd(s);
+        additem(s);
         break;
-    case 0x79:
+    case KEY_F2:
         if (!s->tsel) {
-            krem(s);
+            removeitem(s);
             flushsave(s);
         }
         break;
-    case 0x7A:
-        if (!s->tsel) kopen(s);
+    case KEY_F3:
+        if (!s->tsel)
+            openitem(s);
         break;
-    case 0x75:
+    case KEY_F4:
         s->tsel = 0;
-        kback(s);
+        goback(s);
         break;
     default:
         return 0;
@@ -493,26 +633,33 @@ static int pgkey(SONGST *s, int k)
 
 void songpg(SONGST *s)
 {
-    int prev = oscurseq();
-    if (prev != T_SEQ || !s->prevseq) s->prevseq = (uint8_t)prev;
+    uint8_t f;
+    int prev = oscurseq(), k;
+
+    if (prev != T_SEQ || !s->prevseq)
+        s->prevseq = prev;
     s->active = 1;
     s->emode = 0;
     s->tsel = 0;
-    s->msg = NULL;
+    s->msg = 0;
     s->playreq = 0;
     s->stale = 1;
-    if (!s->pend) songld(s);
-    if (s->song < 1 || s->song > MAXSONG) s->song = 1;
-    s->cur = (uint8_t)(0x80 + s->song);
+    if (!s->pend)
+        songld(s);
+    if (s->song < 1 || s->song > MAXSONG)
+        s->song = 1;
+    s->cur = SONGFLAG + s->song;
     s->nstk = 0;
+
     if (idle()) {
         flushsave(s);
         songlens(s);
     }
     songfillnames(s);
     songcalcl(s);
-    enterc(s);
+    enter(s);
     songdrw(s);
+
     for (;;) {
         if (s->recrej) {
             s->recrej = 0;
@@ -520,39 +667,53 @@ void songpg(SONGST *s)
             songdrw(s);
         }
         if (s->playreq) {
-            doplay(s);
+            play(s);
             songdrw(s);
         }
+
         s->inkey = 1;
-        int k = osgetkey();
+        k = osgetkey();
         s->inkey = 0;
-        if (!k) continue;
-        if (k == 0x7E) {
-            if (!s->playreq) continue;
-            doplay(s);
-        } else if (k == 0x50) {
-            if (s->playreq) doplay(s);
-            else {
+        if (!k)
+            continue;
+
+        if (k == KEY_REDRAW) {
+            if (!s->playreq)
+                continue;
+            play(s);
+        } else if (k == KEY_STOP) {
+            if (s->playreq) {
+                play(s);
+            } else {
                 flushsave(s);
                 songnowview(s);
             }
-        } else if (k == 0x4D) {
-            if (ostransportsta()) break;
-            uint8_t f = ostransportflagsnow();
+        } else if (k == KEY_MAIN) {
+            if (ostransportsta())
+                break;
+            f = ostransportflagsnow();
             if (f & 0x1E) {
                 osstoprec();
                 s->msg = "TO RECORD, GO TO MAIN";
-            } else if (f & 1) continue;
-            else break;
-        } else if (memchr(EXITK, k, sizeof EXITK - 1)) break;
-        else if (!memchr(PAGEK, k, sizeof PAGEK - 1) || !pgkey(s, k)) continue;
+            } else if (f & 1) {
+                continue;
+            } else {
+                break;
+            }
+        } else if (memchr(exitkeys, k, sizeof exitkeys)) {
+            break;
+        } else if (!memchr(pagekeys, k, sizeof pagekeys) || !pagekey(s, k)) {
+            continue;
+        }
         songdrw(s);
     }
+
     flushsave(s);
     if (s->gmode) {
         s->gmode = 0;
         oslcdtxt();
     }
-    if (idle() && s->prevseq != oscurseq()) osselseq(s->prevseq);
+    if (idle() && s->prevseq != oscurseq())
+        osselseq(s->prevseq);
     s->active = 0;
 }
