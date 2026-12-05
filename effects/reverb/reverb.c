@@ -1,69 +1,127 @@
-#include "reverb.h"
 #include <stdlib.h>
 #include <string.h>
+#include "reverb.h"
 
-static const int CB[4] = {1116, 1188, 1277, 1356};
-static const int APL[2] = {556, 441};
-static const int APR[2] = {579, 464};
+#define NCOMB       4
+#define NALLP       2
+#define DECIM       4
+#define PRE_PER_MS  11
 
-static inline int32_t sat(int32_t v) { return v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
+static const int comblen[NCOMB] = { 1116, 1188, 1277, 1356 };
+static const int allplen[2][NALLP] = { { 556, 441 }, { 579, 464 } };
 
-void rvbproc(const int16_t *xl, const int16_t *xr, size_t n,
-                    const RVBPARS *p, size_t nout, int16_t *outl, int16_t *outr)
+typedef struct {
+    int32_t *buf;
+    int len, pos;
+} LINE;
+
+static int32_t sat(int32_t v)
 {
-    int cl[4];
-    for (int j = 0; j < 4; j++) cl[j] = (CB[j] * (50 + p->size / 2) / 100) / 4;
-    int32_t fb = 22938 + p->decay * 92, dmp = p->damp * 131, wet = p->mix * 327, dry = (100 - p->mix) * 327;
-    int pre = p->predelayms * 11;
-    int32_t *cb[4], ci[4] = {0}, filt[4] = {0};
-    for (int j = 0; j < 4; j++) cb[j] = calloc(cl[j], sizeof(int32_t));
-    int apn[2][2] = {{APL[0] / 4, APL[1] / 4}, {APR[0] / 4, APR[1] / 4}};
-    int32_t *ap[2][2];
-    int ai[2][2] = {{0}};
-    for (int c = 0; c < 2; c++) for (int j = 0; j < 2; j++) ap[c][j] = calloc(apn[c][j], sizeof(int32_t));
-    int32_t *pd = calloc(pre > 0 ? pre : 1, sizeof(int32_t));
-    int pi = 0;
-    int32_t wp[2] = {0, 0};
-    size_t blocks = (nout + 3) / 4;
-    int16_t *tl = malloc(sizeof(int16_t) * blocks * 4), *tr = malloc(sizeof(int16_t) * blocks * 4);
+    if (v > 32767)
+        return 32767;
+    if (v < -32768)
+        return -32768;
+    return v;
+}
+
+static void lineinit(LINE *l, int len)
+{
+    l->len = len > 0 ? len : 1;
+    l->pos = 0;
+    l->buf = calloc(l->len, sizeof(int32_t));
+}
+
+static int32_t linepush(LINE *l, int32_t v)
+{
+    int32_t old = l->buf[l->pos];
+
+    l->buf[l->pos] = v;
+    l->pos = (l->pos + 1) % l->len;
+    return old;
+}
+
+void rvbproc(const int16_t *xl, const int16_t *xr, size_t n, const RVBPARS *p,
+             size_t nout, int16_t *outl, int16_t *outr)
+{
+    LINE comb[NCOMB], allp[2][NALLP], pre;
+    int32_t filt[NCOMB] = { 0 }, last[2] = { 0, 0 };
+    int32_t fb = 22938 + p->decay * 92;
+    int32_t dmp = p->damp * 131;
+    int32_t wet = p->mix * 327, dry = (100 - p->mix) * 327;
+    int npre = p->predelayms * PRE_PER_MS;
+    size_t blocks = (nout + DECIM - 1) / DECIM, k, i;
+    int16_t *tl = malloc(sizeof(int16_t) * blocks * DECIM);
+    int16_t *tr = malloc(sizeof(int16_t) * blocks * DECIM);
+    int j, c;
+
+    for (j = 0; j < NCOMB; j++)
+        lineinit(&comb[j], comblen[j] * (50 + p->size / 2) / 100 / DECIM);
+    for (c = 0; c < 2; c++)
+        for (j = 0; j < NALLP; j++)
+            lineinit(&allp[c][j], allplen[c][j] / DECIM);
+    lineinit(&pre, npre);
+
     // better for loop... Ivan check pls
-    for (size_t k = 0; k < blocks; k++) {
-        int32_t xs[4];
-        for (int j = 0; j < 4; j++) {
-            size_t i = 4 * k + j;
-            if (i >= n) xs[j] = 0;
-            else if (!xr) xs[j] = xl[i];
-            else xs[j] = (xl[i] >> 1) + (xr[i] >> 1);
+    for (k = 0; k < blocks; k++) {
+        int32_t xs[DECIM], d = 0, in, sum = 0;
+
+        for (j = 0; j < DECIM; j++) {
+            i = k * DECIM + j;
+            if (i >= n)
+                xs[j] = 0;
+            else if (!xr)
+                xs[j] = xl[i];
+            else
+                xs[j] = (xl[i] >> 1) + (xr[i] >> 1);
+            d += xs[j] >> 2;
         }
-        int32_t d = (xs[0] >> 2) + (xs[1] >> 2) + (xs[2] >> 2) + (xs[3] >> 2);
-        if (pre) { int32_t t = pd[pi]; pd[pi] = d; d = t; pi = (pi + 1) % pre; }
-        int32_t in = d >> 4, acc = 0;
-        for (int j = 0; j < 4; j++) {
-            int32_t o = cb[j][ci[j]];
-            acc = sat(acc + o);
+        if (npre)
+            d = linepush(&pre, d);
+        in = d >> 4;
+
+        for (j = 0; j < NCOMB; j++) {
+            int32_t o = comb[j].buf[comb[j].pos];
+
+            sum = sat(sum + o);
             filt[j] = o + ((((filt[j] >> 1) - (o >> 1)) * dmp) >> 14);
-            cb[j][ci[j]] = sat(((filt[j] * fb) >> 15) + in);
-            ci[j] = (ci[j] + 1) % cl[j];
+            linepush(&comb[j], sat(((filt[j] * fb) >> 15) + in));
         }
-        for (int c = 0; c < 2; c++) {
-            int32_t v = acc;
-            for (int j = 0; j < 2; j++) {
-                int32_t b = ap[c][j][ai[c][j]];
-                ap[c][j][ai[c][j]] = sat((b >> 1) + v);
+
+        for (c = 0; c < 2; c++) {
+            int16_t *out = c ? tr : tl;
+            int32_t v = sum, w, step, ws[DECIM];
+
+            for (j = 0; j < NALLP; j++) {
+                LINE *a = &allp[c][j];
+                int32_t b = a->buf[a->pos];
+
+                linepush(a, sat((b >> 1) + v));
                 v = sat(b - v);
-                ai[c][j] = (ai[c][j] + 1) % apn[c][j];
             }
-            int32_t w = sat(2 * v), e = wp[c], q = ((w >> 1) - (e >> 1)) >> 1;
-            int32_t a1 = sat(e + q), a2 = sat(a1 + q), a3 = sat(a2 + q);
-            int32_t ws[4] = {a1, a2, a3, w};
-            int16_t *dst = c ? tr : tl;
-            for (int j = 0; j < 4; j++) dst[4 * k + j] = (int16_t)(((int64_t)xs[j] * dry + (int64_t)ws[j] * wet) >> 15);
-            wp[c] = w;
+
+            /* back up to the full rate with a straight line from the last block */
+            w = sat(2 * v);
+            step = ((w >> 1) - (last[c] >> 1)) >> 1;
+            ws[0] = sat(last[c] + step);
+            ws[1] = sat(ws[0] + step);
+            ws[2] = sat(ws[1] + step);
+            ws[3] = w;
+            last[c] = w;
+
+            for (j = 0; j < DECIM; j++)
+                out[k * DECIM + j] = ((int64_t)xs[j] * dry + (int64_t)ws[j] * wet) >> 15;
         }
     }
+
     memcpy(outl, tl, sizeof(int16_t) * nout);
     memcpy(outr, tr, sizeof(int16_t) * nout);
-    free(tl); free(tr); free(pd);
-    for (int j = 0; j < 4; j++) free(cb[j]);
-    for (int c = 0; c < 2; c++) for (int j = 0; j < 2; j++) free(ap[c][j]);
+
+    free(tl);
+    free(tr);
+    free(pre.buf);
+    for (j = 0; j < NCOMB; j++)
+        free(comb[j].buf);
+    for (c = 0; c < 2; c++)
+        for (j = 0; j < NALLP; j++)
+            free(allp[c][j].buf);
 }

@@ -1,14 +1,15 @@
 #ifndef ANCYTA_TS_PROCESS_H
 #define ANCYTA_TS_PROCESS_H
+
 #include <stdint.h>
 
-#define TS_E_NAME 0xFFF8
-#define TS_E_ALLOC 0xFFF9
-#define TS_E_MEM 0xFFFA
-#define TS_E_BUSY 0xFFFB
-#define TS_E_NOSOUND 0xFFFC
-#define TS_E_RANGE 0xFFFD
-#define TS_E_BPM 0xFFFE
+#define TS_ENAME    0xFFF8
+#define TS_EALLOC   0xFFF9
+#define TS_EMEM     0xFFFA
+#define TS_EBUSY    0xFFFB
+#define TS_ENOSND   0xFFFC
+#define TS_ERANGE   0xFFFD
+#define TS_EBPM     0xFFFE
 
 typedef struct {
     int present, busy, stereo;

@@ -1,11 +1,15 @@
 #ifndef ANCYTA_FX_PAGES_H
 #define ANCYTA_FX_PAGES_H
+
 #include <stdint.h>
 
 enum { FX_REVERB, FX_EQ, FX_TS };
 enum { FMT_NUM, FMT_DB, FMT_LOW, FMT_MID, FMT_Q, FMT_HIGH, FMT_QUALITY };
 
-typedef struct { const char *label; int x, y, min, max, value, fmt, vx; } FXFLD;
+typedef struct {
+    const char *label;
+    int x, y, min, max, value, fmt, vx;
+} FXFLD;
 
 typedef struct {
     int present, busy, stereo;

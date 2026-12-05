@@ -1,20 +1,19 @@
 #ifndef ANCYTA_EQ_H
 #define ANCYTA_EQ_H
-#include <stdint.h>
-#include <stddef.h>
 
-enum eqtype { EQ_LO_CUT, EQ_LO_SHELF, EQ_BELL, EQ_NOTCH, EQ_HI_SHELF, EQ_HI_CUT };
+#include <stddef.h>
+#include <stdint.h>
+
+#define EQ_FREQ_STEPS   109
+#define EQ_Q_STEPS      17
+
+enum eqtype { EQ_LOCUT, EQ_LOSHELF, EQ_BELL, EQ_NOTCH, EQ_HISHELF, EQ_HICUT };
 
 typedef struct {
     int on;
     enum eqtype type;
-    int freqidx;
-    int gndb;
-    int qidx;
+    int freqidx, gndb, qidx;
 } EQBAND;
-
-#define EQ_FREQ_STEPS 109
-#define EQ_Q_STEPS 17
 
 void eqproc(const int16_t *x, size_t n, const EQBAND bands[4], int outgndb, int16_t *y);
 

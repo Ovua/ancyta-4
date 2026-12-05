@@ -1,43 +1,60 @@
 #include "dfilter.h"
 
-#define PVN 176400u
+#define PREVIEW_MAX     176400u
+#define TYPE_LP         0
+#define TYPE_BP         2
+#define TYPE_PEAK       3
 
-static int32_t cdc(int32_t v, uint16_t b)
+static int32_t mulu(int32_t v, uint16_t b)
 {
-    return (int32_t)(((int64_t)v * b + 0x8000) >> 16);
+    return ((int64_t)v * b + 0x8000) >> 16;
 }
 
 int dfilterblk(const DFILTERCF *c, DFILTERSTA *st, int16_t *x, unsigned n, int *clip)
 {
-    if (c->k) return -1;
     int32_t s1 = st->s1, s2 = st->s2;
-    for (unsigned i = 0; i < n; i++) {
-        int32_t v0 = (int32_t)x[i] * 256;
-        int32_t v1 = cdc(cdc(v0 - s2, c->g) + s1, c->c);
+    int32_t in, v1, gv, out, a, r;
+    unsigned i;
+
+    if (c->k)
+        return -1;
+
+    for (i = 0; i < n; i++) {
+        in = x[i] * 256;
+        v1 = mulu(mulu(in - s2, c->g) + s1, c->c);
         s1 = 2 * v1 - s1;
-        int32_t gv1 = cdc(v1, c->g);
-        int32_t out = s2 + gv1;
-        s2 += 2 * gv1;
-        if (!(c->type == 0 && c->mix == 100)) {
-            int32_t a = v1;
-            if (c->res) a = cdc(a, c->rm);
+        gv = mulu(v1, c->g);
+        out = s2 + gv;
+        s2 += 2 * gv;
+
+        if (c->type != TYPE_LP || c->mix != 100) {
+            a = c->res ? mulu(v1, c->rm) : v1;
             a *= 2;
-            if (c->type == 2) out = a;
-            else if (c->type == 3) {
-                a = cdc(a, c->pg) << c->ps;
-                if (c->pn) a = -a;
-                out = v0 + a;
-            } else
-                out = v0 - a - out;
-            if (c->mix != 100) out = v0 + cdc(out - v0, c->mc);
+
+            if (c->type == TYPE_BP) {
+                out = a;
+            } else if (c->type == TYPE_PEAK) {
+                a = mulu(a, c->pg) << c->ps;
+                out = in + (c->pn ? -a : a);
+            } else {
+                out = in - a - out;
+            }
+
+            if (c->mix != 100)
+                out = in + mulu(out - in, c->mc);
         }
-        int32_t r = (out + 0x80) >> 8;
-        if (r > 32767 || r < -32768) {
+
+        r = (out + 0x80) >> 8;
+        if (r > 32767) {
+            r = 32767;
             *clip = 1;
-            r = r > 0 ? 32767 : -32768;
+        } else if (r < -32768) {
+            r = -32768;
+            *clip = 1;
         }
-        x[i] = (int16_t)r;
+        x[i] = r;
     }
+
     st->s1 = s1;
     st->s2 = s2;
     return 0;
@@ -46,8 +63,9 @@ int dfilterblk(const DFILTERCF *c, DFILTERSTA *st, int16_t *x, unsigned n, int *
 int dfilterprvlim(int preview, uint32_t *total, int *limited)
 {
     *limited = 0;
-    if (!preview || *total <= PVN) return 0;
-    *total = PVN;
+    if (!preview || *total <= PREVIEW_MAX)
+        return 0;
+    *total = PREVIEW_MAX;
     *limited = 1;
     return 1;
 }
