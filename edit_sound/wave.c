@@ -395,6 +395,29 @@ WAVKEYRES wavkey(WAVED *ed, REVTAB *t, int key)
     return key == KEY_SKIP ? WK_ORIGINAL : WK_DISPATCH;
 }
 
+void wavhelpsoft(WAVED *ed)
+{
+    if (ed->field != 1 && ed->field != 2) {
+        oldfld = ed->field;
+        oldgrp = ed->diggrp;
+        ed->field = 0;
+    }
+    hsel = HSEL_ZOOM;
+}
+
+WAVKEYRES wavhelpfade(WAVED *ed)
+{
+    int f;
+
+    if (hsel > HSEL_FADEOUT)
+        return WK_DRAW;
+    f = ed->field;
+    ed->field = hsel + 1;
+    osedfield(ed);
+    ed->field = f;
+    return WK_DRAW;
+}
+
 static void dot(WAVED *ed, int x, int y, int on)
 {
     uint8_t *p = ed->lcd + y * LCD_ROW_BYTES + x / 8;

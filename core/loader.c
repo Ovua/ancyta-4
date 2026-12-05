@@ -1,0 +1,24 @@
+#include "loader.h"
+
+#define SONG_LEN    0x3FF7
+#define FX_LEN      0x3FF8
+#define X_LEN       0x3C00
+#define KP_LEN      0x0E0E
+
+const MODCOPY modules[7] = {
+    {0xA800, 0x0000, 0x06DF, 0x0000, 4083},
+    {0xA900, 0x0000, 0x07DF, 0x0000, 7988},
+    {0xC000, 0x0000, 0x09DF, 0x0000, SONG_LEN},
+    {0xC400, 0x0000, 0x11DF, 0x0000, FX_LEN},
+    {0xC800, 0x0000, 0x15DF, 0x0000, X_LEN},
+    {0xC800, 0x3C00, 0x6C00, 0x0000, 0x0400},
+    {0xA800, 0x3000, 0x6C00, 0x0600, KP_LEN}
+};
+
+void loadmodules(void)
+{
+    const MODCOPY *m;
+
+    for (m = modules; m < modules + 7; m++)
+        osfarcopy(m->toseg, m->tooff, m->fromseg, m->fromoff, m->len);
+}

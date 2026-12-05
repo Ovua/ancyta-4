@@ -25,7 +25,7 @@ This repository holds the source of everything ANCYTA adds. The base OS image is
 | `docs/` | Build notes |
 | `legacy/` | Earlier work: `poc/` (first waveform tests), `dev/` (DEV1-DEV72) and `wave/` (R01-R54), which led to the R55 base |
 
-Components are written in C. The only assembly left in the tree is the V53 bridge of the ported module (`core/ui_scope_v53.S`, GNU as) and a few small NASM hooks not converted yet (the module loader in `core/`, Edit Sound help, REC ARM field, UNDO LEDs).
+Components are written in C. Everything outside `legacy/` is C. The only assembly is the V53 bridge of the ported module (`core/ui_scope_v53.S`).
 
 ## C sources
 

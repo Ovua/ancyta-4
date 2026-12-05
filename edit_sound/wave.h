@@ -68,6 +68,7 @@ void osdsprelease(void);
 void osdsptovoices(void);
 int osedflushdigs(WAVED *ed);
 int osedfirstgrp(WAVED *ed);
+void osedfield(WAVED *ed);
 
 int wavproc(WAVED *ed);
 uint8_t wavlvl(int16_t v);
@@ -78,6 +79,8 @@ int wavrevfind(const WAVED *ed, const REVTAB *t);
 void wavrevadd(const WAVED *ed, REVTAB *t, uint32_t a, uint32_t b);
 int wavrev(WAVED *ed, uint32_t a, uint32_t b);
 WAVKEYRES wavkey(WAVED *ed, REVTAB *t, int key);
+void wavhelpsoft(WAVED *ed);
+WAVKEYRES wavhelpfade(WAVED *ed);
 void wavovl(WAVED *ed, const REVTAB *t);
 void wavprvfades(int edact, uint8_t sound, uint8_t *voice);
 
