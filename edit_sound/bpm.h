@@ -49,7 +49,7 @@ typedef struct {
 
 
 extern BPMWORK *bw;
-extern uint8_t *bpmcache;
+extern uint8_t *wcache;
 extern const int16_t *bpmsmp;
 
 void bpmbase(void);

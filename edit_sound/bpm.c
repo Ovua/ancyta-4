@@ -41,7 +41,7 @@ static const uint8_t prior[LAGMAX - LAGMIN + 1] = {
 void bpmclear(EDST *e)
 {
     e->manual = 0;
-    bpmcache[CUR] = 0;
+    wcache[CUR] = 0;
 }
 
 int bpmvisible(const EDST *e)
@@ -452,7 +452,7 @@ static int estimate(EDST *e)
     if (b < BPMMIN || b > BPMMAX)
         return 0;
     b = bpmbasetempo(b);
-    bpmcache[CUR] = b;
+    wcache[CUR] = b;
     if (b >= 125 && b <= 200 && bw->pass == 1)
         return 0;
     return -1;
@@ -487,12 +487,12 @@ static void vote(void)
         for (j = i + 1; j < bw->nvotes; j++) {
             b = bw->votes[j];
             if (b && (a > b ? a - b : b - a) <= 1) {
-                bpmcache[CUR] = (a + b + 1) >> 1;
+                wcache[CUR] = (a + b + 1) >> 1;
                 return;
             }
         }
     }
-    bpmcache[CUR] = res;
+    wcache[CUR] = res;
 }
 
 /* sounds over 8 s: 8 s windows, two that agree within 1 BPM decide */
@@ -529,7 +529,7 @@ void bpmfinish(EDST *e)
         if (e->scankey)
             return;
 
-        bw->votes[bw->nvotes++] = bpmcache[CUR];
+        bw->votes[bw->nvotes++] = wcache[CUR];
         bw->wpos += bw->wlen;
         if (bw->wpos >= bw->wtotal)
             break;
@@ -541,18 +541,18 @@ static uint8_t *side(uint16_t entry)
 {
     uint16_t i = (uint16_t)(entry - CACHE_START) / CACHE_BYTES;
 
-    return i < CACHE_HEAD ? bpmcache + 12 + i : bpmcache + CACHE_TAIL + i - CACHE_HEAD;
+    return i < CACHE_HEAD ? wcache + 12 + i : wcache + CACHE_TAIL + i - CACHE_HEAD;
 }
 
 void bpmsave(uint16_t entry)
 {
-    *side(entry) = bpmcache[CUR];
+    *side(entry) = wcache[CUR];
 }
 
 void bpmload(EDST *e, uint16_t entry)
 {
-    e->manual = (bpmcache[entry] | bpmcache[entry + 1] << 8) & MANUAL;
-    bpmcache[CUR] = *side(entry);
+    e->manual = (wcache[entry] | wcache[entry + 1] << 8) & MANUAL;
+    wcache[CUR] = *side(entry);
 }
 
 void bpmdraw(const EDST *e)
@@ -563,7 +563,7 @@ void bpmdraw(const EDST *e)
     if (!bpmvisible(e))
         return;
     x = edtext(DRAW_X, DRAW_Y, "BPM");
-    v = fxbpmadj(bpmcache[CUR], (int8_t)osdesc(e->desc)[18]);
+    v = fxbpmadj(wcache[CUR], (int8_t)osdesc(e->desc)[18]);
     if (e->page == PG_WAVE && e->field == FLD_BPM && e->digits)
         v = e->draft;
 
@@ -591,14 +591,14 @@ void bpmset(EDST *e, int v)
         return;
     if (v)
         v = clampbpm(v);
-    bpmcache[CUR] = v;
+    wcache[CUR] = v;
     e->manual = v != 0;
 
     for (i = 0, entry = CACHE_START; i < NSLOTS; i++, entry += CACHE_BYTES) {
-        w = (uint16_t *)(bpmcache + entry);
+        w = (uint16_t *)(wcache + entry);
         if ((*w & ~MANUAL) != e->desc)
             continue;
-        *side(entry) = bpmcache[CUR];
+        *side(entry) = wcache[CUR];
         *w &= ~MANUAL;
         if (e->manual)
             *w |= MANUAL;
@@ -612,7 +612,7 @@ void bpmstep(EDST *e, int step)
     if (!bpmvisible(e) || !e->count || e->status)
         return;
     e->digits = 0;
-    v = bpmcache[CUR] + step;
+    v = wcache[CUR] + step;
     if (v < BPMMIN)
         v = step > 0 ? BPMMIN : 0;
     else if (v > BPMMAX)
