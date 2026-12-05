@@ -1,65 +1,108 @@
-#include "memory_save.h"
 #include <math.h>
 #include <stdlib.h>
+#include "memory_save.h"
 
-static const int GR[3][4] = {{3, 4, 50, 20}, {2, 3, 70, 24}, {1, 2, 120, 32}};
+#define KBETA   7.5
+#define KCUT    0.85
+#define UNITY   32768
 
-static double i0(double x)
+typedef struct {
+    int up, down, tune, taps;
+} GRADE;
+
+static const GRADE grades[3] = {
+    {3, 4, 50, 20},
+    {2, 3, 70, 24},
+    {1, 2, 120, 32}
+};
+
+static double bessel0(double x)
 {
-    double s = 1, t = 1;
-    for (int k = 1; k < 30; k++) { t *= (x / 2 / k) * (x / 2 / k); s += t; }
+    double s = 1, t = 1, q;
+    int k;
+
+    for (k = 1; k < 30; k++) {
+        q = x / 2 / k;
+        t *= q * q;
+        s += t;
+    }
     return s;
 }
 
-static double kaiser(int n, int N, double beta)
+static double kaiser(int n, int len, double beta)
 {
-    double r = 2.0 * n / (N - 1) - 1;
+    double r = 2.0 * n / (len - 1) - 1;
     double a = 1 - r * r;
-    return i0(beta * sqrt(a > 0 ? a : 0)) / i0(beta);
+
+    return bessel0(beta * sqrt(a > 0 ? a : 0)) / bessel0(beta);
 }
 
-static int32_t *phases(int L, int M, int T, double beta, double cut)
+/* windowed sinc, split into polyphase rows that each sum to unity gain */
+static int32_t *phases(int up, int down, int taps)
 {
-    int N = L * T;
-    double fc = cut / (2 * M);
-    double *h = malloc(sizeof(double) * N);
-    for (int j = 0; j < N; j++) {
-        double t = j - (N - 1) / 2.0;
-        double s = t == 0 ? 2 * fc : sin(2 * M_PI * fc * t) / (M_PI * t);
-        h[j] = s * kaiser(j, N, beta) * L;
+    int len = up * taps, j, p, k;
+    double fc = KCUT / (2 * down), t, s;
+    double *h = malloc(sizeof(double) * len);
+    int32_t *pt = malloc(sizeof(int32_t) * len), *row, sum;
+
+    for (j = 0; j < len; j++) {
+        t = j - (len - 1) / 2.0;
+        s = t == 0 ? 2 * fc : sin(2 * M_PI * fc * t) / (M_PI * t);
+        h[j] = s * kaiser(j, len, KBETA) * up;
     }
-    int32_t *P = malloc(sizeof(int32_t) * L * T);
-    for (int p = 0; p < L; p++) {
-        int32_t sum = 0;
-        for (int k = 0; k < T; k++) { P[p * T + k] = (int32_t)rint(h[p + k * L] * 32768); sum += P[p * T + k]; }
-        P[p * T + T / 2] += 32768 - sum;
+
+    for (p = 0; p < up; p++) {
+        row = pt + p * taps;
+        sum = 0;
+        for (k = 0; k < taps; k++) {
+            row[k] = rint(h[p + k * up] * UNITY);
+            sum += row[k];
+        }
+        row[taps / 2] += UNITY - sum;
     }
     free(h);
-    return P;
+    return pt;
 }
 
-int msvtunecompensation(enum msvgrade g) { return GR[g][2]; }
+int msvtunecompensation(enum msvgrade g)
+{
+    return grades[g].tune;
+}
 
-size_t msvoutlen(size_t n, enum msvgrade g) { return n * GR[g][0] / GR[g][1]; }
+size_t msvoutlen(size_t n, enum msvgrade g)
+{
+    return n * grades[g].up / grades[g].down;
+}
 
 size_t msvrsmp(const int16_t *x, size_t n, enum msvgrade g, int16_t *y)
 {
-    int L = GR[g][0], M = GR[g][1], T = GR[g][3];
-    int32_t *P = phases(L, M, T, 7.5, 0.85);
-    size_t no = msvoutlen(n, g);
-    long Dly = (long)(L * T) / 2;
-    for (size_t k = 0; k < no; k++) {
-        long u = (long)k * M + Dly, i = u / L;
-        int ph = (int)(u % L);
-        const int32_t *c = P + ph * T;
-        int64_t acc = 0;
-        for (int t = 0; t < T; t++) {
-            long j = i - t;
-            if (j >= 0 && (size_t)j < n) acc += (int64_t)c[t] * x[j];
+    const GRADE *gr = &grades[g];
+    int32_t *pt = phases(gr->up, gr->down, gr->taps);
+    size_t no = msvoutlen(n, g), k;
+    long delay = (long)(gr->up * gr->taps) / 2, u, i, j;
+    const int32_t *c;
+    int64_t acc, v;
+    int t;
+
+    for (k = 0; k < no; k++) {
+        u = (long)k * gr->down + delay;
+        i = u / gr->up;
+        c = pt + (u % gr->up) * gr->taps;
+
+        acc = 0;
+        for (t = 0; t < gr->taps; t++) {
+            j = i - t;
+            if (j >= 0 && (size_t)j < n)
+                acc += (int64_t)c[t] * x[j];
         }
-        int64_t v = (acc + 16384) >> 15;
-        y[k] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+
+        v = (acc + UNITY / 2) >> 15;
+        if (v > 32767)
+            v = 32767;
+        else if (v < -32768)
+            v = -32768;
+        y[k] = v;
     }
-    free(P);
+    free(pt);
     return no;
 }
