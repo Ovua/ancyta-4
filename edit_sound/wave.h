@@ -1,38 +1,36 @@
 #ifndef ANCYTA_WAVE_H
 #define ANCYTA_WAVE_H
+
 #include <stdint.h>
 
-#define WAVE_COLS 236
-#define WAVE_NSAMP 0x800
-#define WAVE_MAXSTEP 8
-#define WAVE_REVN 32
-#define WAVE_ROW_BYTES 30
+#define WAVE_COLS       236
+#define WAVE_NSAMP      0x800
+#define WAVE_MAXSTEP    8
+#define WAVE_REVN       32
+#define LCD_ROW_BYTES   30
 
-enum { HSEL_FADE_IN, HSEL_FADE_OUT, HSEL_REVERSE, HSEL_ZOOM };
-enum { NOTE_SOUND = 0, NOTE_ATTACK = 0x0B, NOTE_DECAY = 0x0C, NOTE_DECAY_MODE = 0x0D, NOTE_SIZE = 24 };
+#define PGM_NOTES       0x3E
+#define NOTE_SIZE       24
+#define NOTE_SOUND      0
+#define NOTE_ATTACK     0x0B
+#define NOTE_DECAY      0x0C
+#define NOTE_DECAYMODE  0x0D
 
-typedef enum { WK_ORIGINAL, WK_DISPATCH, WK_HELP, WK_FIELD, WK_DRAW, WK_ZOOM, WK_MAIN, WK_REPROCESS } WAVKEYRES;
+enum { HSEL_FADEIN, HSEL_FADEOUT, HSEL_REVERSE, HSEL_ZOOM };
+
+typedef enum {
+    WK_ORIGINAL, WK_DISPATCH, WK_HELP, WK_FIELD, WK_DRAW, WK_ZOOM, WK_MAIN, WK_REPROCESS
+} WAVKEYRES;
 
 typedef struct {
-    uint32_t addr;
-    uint32_t length;
-    uint32_t start;
-    uint32_t end;
+    uint32_t addr, length;
+    uint32_t start, end;
     int stereo;
-    int sndpresent;
-    int busy;
-    int waveformpend;
-    int logoflag;
-    int menuopen;
-    int field;
-    int diggrp;
-    int autochop;
-    int abort;
+    int sndpresent, busy, waveformpend, logoflag, menuopen;
+    int field, diggrp, autochop, abort;
     int zoomlvl;
-    int linestx;
-    int lineendx;
-    uint32_t vwst;
-    uint32_t vwlen;
+    int linestx, lineendx;
+    uint32_t vwst, vwlen;
     uint8_t level[WAVE_COLS][2];
     int colsdone;
     int16_t vmin, vmax;
@@ -42,9 +40,14 @@ typedef struct {
 } WAVED;
 
 typedef struct {
+    char name[16];
+    uint32_t addr, length, a, b;
+} REVENT;
+
+typedef struct {
     uint8_t used[WAVE_REVN];
     uint8_t oldest;
-    struct { char name[16]; uint32_t addr, length, a, b; } e[WAVE_REVN];
+    REVENT e[WAVE_REVN];
 } REVTAB;
 
 extern int16_t wavlbuf[WAVE_NSAMP];
