@@ -4,15 +4,11 @@
 
 #define TYPE_GAP        150
 #define TYPED_FRESH     10
-#define SHOW_TICKS      200
 #define FADE_MAXMS      5000
 
-#define PGM_NOTES       0x3E
-#define NOTE_SIZE       24
 #define NOTE_ATTACK     0x0B
 #define NOTE_DECAY      0x0C
 #define NOTE_DECAYMODE  0x0D
-#define NOTE_FIRST      35
 
 #define DESC_BASE       0x4800
 #define DESC_SIZE       0x24
@@ -90,105 +86,6 @@ void kppadtakessnd(SNDFADES *s, uint8_t *note, uint8_t sound, uint32_t length)
     note[NOTE_ATTACK] = r[0];
     note[NOTE_DECAY] = r[1];
     note[NOTE_DECAYMODE] = 0;
-}
-
-const char *kpdiskline4(PRVSTAT st, int code, char buf[40])
-{
-    if (st == PV_NOMEM)
-        return "Preview: no new sound in memory";
-    if (st == PV_ERROR) {
-        sprintf(buf, "Preview: load error %c (as F1 Load)", '0' + (code & 0x0F));
-        return buf;
-    }
-    return "Enter : Preview";
-}
-
-int kpissnd(const char *name)
-{
-    const char *end = memchr(name, 0, 20);
-
-    return end && end - name >= 3 && !memcmp(end - 3, "SND", 3);
-}
-
-void kpasgst(ASG *a, uint8_t sound)
-{
-    a->sound = sound;
-    a->state = ASG_WAITING;
-}
-
-int kpasgnoteon(ASG *a, int live, int seqrun, uint8_t note, uint8_t padreg, uint8_t bankreg)
-{
-    if (a->state != ASG_WAITING || !live || seqrun)
-        return 0;
-
-    a->note = note;
-    a->pad = padreg & 0x0F;
-    a->bank = (bankreg >> 4) & 3;
-    a->state = ASG_TAKEN;
-    return 1;
-}
-
-int kpasgvoiceblocked(const ASG *a, int live, int seqrun, uint8_t note)
-{
-    if (!live || seqrun)
-        return 0;
-    if (a->state == ASG_WAITING)
-        return 1;
-    return a->state == ASG_TAKEN && note == a->note;
-}
-
-int kpasgpoll(ASG *a, int onactions, int keypend, uint8_t *pgm, SNDFADES *sf,
-              uint32_t length, int (*play)(int))
-{
-    uint8_t *n;
-    unsigned i;
-
-    if (a->state == ASG_IDLE)
-        return 0;
-    if (!onactions) {
-        a->state = ASG_IDLE;
-        return 0;
-    }
-
-    if (a->state == ASG_SHOWN) {
-        if (keypend || (uint16_t)(ostick - a->tick) >= SHOW_TICKS) {
-            a->state = ASG_IDLE;
-            return 1;
-        }
-        return 0;
-    }
-    if (a->state != ASG_TAKEN)
-        return 0;
-
-    a->state = ASG_SHOWN;
-    a->tick = ostick;
-    i = (uint8_t)(a->note - NOTE_FIRST);
-    if (i >= 64) {
-        a->state = ASG_IDLE;
-        return 1;
-    }
-
-    n = pgm + PGM_NOTES + i * NOTE_SIZE;
-    if (n[0] != a->sound) {
-        n[0] = a->sound;
-        kppadtakessnd(sf, n, a->sound, length);
-    }
-    play((int8_t)a->sound);
-    return 1;
-}
-
-const char *kpasgtitle(const ASG *a, char buf[40])
-{
-    switch (a->state) {
-    case ASG_WAITING:
-        return "HIT A PAD TO ASSIGN";
-    case ASG_SHOWN:
-        sprintf(buf, "ASSIGNED TO %c%02u  NOTE %02u", 'A' + a->bank,
-                (a->pad + 1) % 100, a->note % 100);
-        return buf;
-    default:
-        return "EDIT SOUND / ACTIONS";
-    }
 }
 
 const char *kprecarmleft(int clean)

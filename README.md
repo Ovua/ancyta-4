@@ -19,20 +19,18 @@ This repository holds the source of everything ANCYTA adds. The base OS image is
 | `undo/` | Note UNDO on MAIN and STEP EDIT |
 | `chop/` | CHOP: regions, BPM / musical division, lazy chop, manual cuts, transient detection; creates the slices and assigns them to pads |
 | `groups/` | MUTE GROUPS: 16 groups per program, page with ALL / CLEAR / UNDO, voice cut on note on |
-| `assign/` | ACTIONS > ASSIGN |
-| `disk/` | DISK preview, SCSI/USB/CF texts |
+| `assign/` | ACTIONS > ASSIGN: hit a pad to give it the sound |
+| `disk/` | DISK preview: listen to a .SND before loading it |
 | `core/` | Module loader, resampling page, UI support |
 | `docs/` | Build notes |
 | `legacy/` | Earlier work: `poc/` (first waveform tests), `dev/` (DEV1-DEV72) and `wave/` (R01-R54), which led to the R55 base |
 
-Components are written in C. The small parts that are only a few lines of V53 code stay in assembly (`assign/`, `disk/`, the module loader in `core/`, Edit Sound help, REC ARM field, UNDO LEDs) and are assembled with NASM.
+Components are written in C. The only assembly left in the tree is the V53 bridge of the ported module (`core/ui_scope_v53.S`, GNU as) and a few small NASM hooks not converted yet (the module loader in `core/`, Edit Sound help, REC ARM field, UNDO LEDs).
 
 ## C sources
 
 ```
-cc -std=c99 -D_DEFAULT_SOURCE -O2 -c effects/*/*.c \
-   memory_save/*.c main/*.c other/*.c mixer/delay_tempo.c \
-   edit_sound/*.c song/*.c undo/*.c rec_arm/*.c core/*.c groups/*.c chop/*.c
+cc -std=c99 -D_DEFAULT_SOURCE -O2 -c */*.c effects/*/*.c
 ```
 
 ## Compiling the C for the V53
