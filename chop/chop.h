@@ -16,34 +16,34 @@
 #define KEY_F3          0x7A
 #define KEY_F4          0x75
 
-enum chop_msg {
+enum chopmsg {
     MSG_NONE, MSG_BAD_REGIONS, MSG_BAD_PADS, MSG_BUSY, MSG_NO_SLOTS,
     MSG_NO_RAM, MSG_NO_NAMES, MSG_CANCELLED, MSG_GAP_LIMIT
 };
 
-enum chop_view { V_REVIEW, V_TYPE, V_EDGE, V_ASSIGN, V_LAZY };
-enum chop_mode { M_REGIONS, M_BPM, M_LAZY, M_MANUAL, M_TRANSIENT };
+enum chopview { V_REVIEW, V_TYPE, V_EDGE, V_ASSIGN, V_LAZY };
+enum chopmode { M_REGIONS, M_BPM, M_LAZY, M_MANUAL, M_TRANSIENT };
 
 /* what the caller does after a key */
 enum { R_REDRAW, R_IGNORE, R_MAIN, R_LEAVE, R_SOUNDS, R_MANUAL_ASSIGN, R_NO_REDRAW };
 
-enum chop_field {
+enum chopfield {
     F_MODE, F_COUNT, F_DIV, F_BANK, F_PAD, F_SLICE, F_PITCH, F_BARS, F_GAP
 };
 
-struct wave_view {
+struct wview {
     uint32_t start, end, length;
-    int stereo, count, status, lcd_error;
+    int stereo, count, status, lcderr;
     uint16_t desc;
     uint8_t peaks[2 * PLOT_COLUMNS + 4];
     uint32_t base;
     uint16_t digits, draft, field, group;
-    uint16_t zoom_mode, zoom, pending, play_voice, page;
-    uint32_t view_start, view_length;
+    uint16_t zoommode, zoom, pending, playv, page;
+    uint32_t viewst, viewlen;
 };
 
 struct chop {
-    struct wave_view *w;
+    struct wview *w;
 
     uint32_t cut[MAX_SLICES + 1];
     uint16_t parts, selected;
@@ -53,7 +53,7 @@ struct chop {
     uint16_t bank, pad;
     uint16_t bars, beats, div;
     uint16_t target, sense, gap, limit;
-    uint32_t min_frames;
+    uint32_t minfrm;
     int16_t tune;
     int edge;
 
@@ -62,109 +62,109 @@ struct chop {
     char name[17];
     uint32_t prog;
 
-    int previewing, lazy_running, redetect, assign_one, busy_lock, aborted;
-    int progress_mode;
-    enum chop_msg msg;
+    int previewing, lazyrun, redetect, assignone, locked, aborted;
+    int progmode;
+    enum chopmsg msg;
     const char *text;
 };
 
-extern const char *const chop_messages[];
-extern const char *const zoom_labels[9];
+extern const char *const chopmsgs[];
+extern const char *const zoomlbl[9];
 
-int os_pad_note(int pad);
-uint8_t os_last_pad(void);
-uint8_t os_last_bank_reg(void);
-uint32_t os_program_id(void);
-uint8_t *os_program_pad_sound(uint32_t prog, int note);
+int padnote(int pad);
+uint8_t lastpad(void);
+uint8_t lastbank(void);
+uint32_t curpgm(void);
+uint8_t *pgmsnd(uint32_t prog, int note);
 
-int os_seq_busy(void);
-int os_transport_busy(void);
-int os_seq_locked(void);
-void os_seq_lock(int on);
-int os_voices_busy(void);
-void os_voices_release(void);
-int os_voice_owned_free(void);
-int os_dsp_grab(void);
-int os_dsp_try(void);
-void os_dsp_release(void);
+int seqbusy(void);
+int xportbusy(void);
+int seqlocked(void);
+void seqlock(int on);
+int vbusy(void);
+void vstopall(void);
+int vownfree(void);
+int dspgrab(void);
+int dsptry(void);
+void dsprel(void);
 
-void os_sound_flush(void);
-int os_free_slots(void);
-uint32_t os_free_samples(void);
-int os_sound_alloc(const char *name, uint32_t frames, int stereo);
-void os_sound_free(int id);
-int os_sound_name_free(const char *name);
-uint16_t os_sound_desc(int id);
-uint16_t os_desc_id(uint16_t desc);
-const char *os_desc_name(uint16_t desc);
-uint32_t os_desc_base(uint16_t desc);
-uint16_t os_desc_loop_vol(uint16_t desc);
-void os_desc_window(uint16_t desc, uint8_t *tune, uint32_t *start, uint32_t *end, int write);
-void os_sound_set(int id, uint16_t loop_vol, uint8_t tune, uint32_t end);
-void os_defaults_mark(int id);
-void os_sample_copy(uint32_t src, uint32_t dst, uint16_t frames);
-void os_sample_zero(uint32_t dst, uint16_t frames);
-void os_preview_sound(int id);
+void sflush(void);
+int freeslots(void);
+uint32_t freesamps(void);
+int salloc(const char *name, uint32_t frames, int stereo);
+void sfree(int id);
+int snamefree(const char *name);
+uint16_t sdesc(int id);
+uint16_t did(uint16_t desc);
+const char *dname(uint16_t desc);
+uint32_t dbase(uint16_t desc);
+uint16_t dloopvol(uint16_t desc);
+void dwindow(uint16_t desc, uint8_t *tune, uint32_t *start, uint32_t *end, int write);
+void sset(int id, uint16_t loopvol, uint8_t tune, uint32_t end);
+void defmark(int id);
+void smpcopy(uint32_t src, uint32_t dst, uint16_t frames);
+void smpzero(uint32_t dst, uint16_t frames);
+void preview(int id);
 
-int os_key_pending(void);
-int os_key_read(void);
-uint16_t os_wheel_clicks(void);
-void os_loading_draw(struct chop *c);
-int os_warm_all(struct chop *c);
-int os_manual_assign(struct chop *c);
-void os_manual_assign_draw(struct chop *c);
-unsigned os_manual_assign_count(struct chop *c);
+int keyready(void);
+int keyread(void);
+uint16_t wheelclk(void);
+void loaddraw(struct chop *c);
+int warmall(struct chop *c);
+int massign(struct chop *c);
+void massigndraw(struct chop *c);
+unsigned massigncnt(struct chop *c);
 
-void w_view_changed(struct wave_view *w);
-void w_pad_gate(struct wave_view *w, int on);
-void w_commit_number(struct wave_view *w);
-void w_rebuild_list(struct wave_view *w);
-void w_load_sound(struct wave_view *w);
-int w_column(const struct wave_view *w, uint32_t frame);
-void w_center_view(struct wave_view *w, uint32_t frame);
-uint32_t w_compose_number(struct wave_view *w, uint32_t frame);
-uint32_t w_wheel_step(uint16_t clicks);
-int w_voice_position(struct wave_view *w, int voice, uint32_t *pos);
-void w_edge_fit(struct chop *c);
-int w_edge_field(struct chop *c);
-int w_edge_move(struct chop *c, int key);
-void w_edge_commit(struct chop *c);
-void w_edge_follow(struct chop *c);
-uint32_t w_edge_range(struct chop *c);
-int w_pitch_adjust(struct chop *c, int d);
-int w_pitch_digit(struct chop *c, int key);
-void w_pitch_commit(struct chop *c);
-void w_pitch_redraw(struct chop *c);
-uint8_t w_effective_tune(const struct chop *c);
+void wchanged(struct wview *w);
+void wpadgate(struct wview *w, int on);
+void wcommitnum(struct wview *w);
+void wrebuild(struct wview *w);
+void wload(struct wview *w);
+int wcol(const struct wview *w, uint32_t frame);
+void wcenter(struct wview *w, uint32_t frame);
+uint32_t wcompose(struct wview *w, uint32_t frame);
+uint32_t wwheel(uint16_t clicks);
+int wvoicepos(struct wview *w, int voice, uint32_t *pos);
+void wfitedge(struct chop *c);
+int wedgefld(struct chop *c);
+int wedgemove(struct chop *c, int key);
+void wcommitedge(struct chop *c);
+void wfollow(struct chop *c);
+uint32_t wedgerng(struct chop *c);
+int wpitchadj(struct chop *c, int d);
+int wpitchdig(struct chop *c, int key);
+void wpitchok(struct chop *c);
+void wpitchdraw(struct chop *c);
+uint8_t wtune(const struct chop *c);
 
-void w_clear_frame(void);
-void w_clear_words(int first, int count);
-int w_text(int x, int y, const char *s);
-int w_char(int x, int y, char ch);
-int w_number(int x, int y, unsigned v);
-int w_integer(int x, int y, unsigned v);
-void w_outline(int x, int y, int w, int h);
-void w_invert(int x, int y, int w, int h);
-void w_softkeys(const char *const k[4]);
-void w_draw_wave(struct wave_view *w);
-void w_flush(void);
-void w_duration(struct chop *c);
-int w_pitch_text(int x, int y, int16_t tune);
-int w_pitch_width(int16_t tune);
+void wclr(void);
+void wclrw(int first, int count);
+int wtext(int x, int y, const char *s);
+int wchr(int x, int y, char ch);
+int wnum(int x, int y, unsigned v);
+int wint(int x, int y, unsigned v);
+void wbox(int x, int y, int w, int h);
+void winv(int x, int y, int w, int h);
+void wkeys(const char *const k[4]);
+void wdraw(struct wview *w);
+void wflush(void);
+void wdur(struct chop *c);
+int wpitchtxt(int x, int y, int16_t tune);
+int wpitchw(int16_t tune);
 
-int chop_split_even(struct chop *c);
-int chop_check_sizes(struct chop *c, uint32_t *total);
-int chop_pick_pads(struct chop *c);
-int chop_create(struct chop *c);
-uint32_t chop_column_frame(const struct chop *c, unsigned col);
-void chop_fit_transients(struct chop *c);
+int chopsplit(struct chop *c);
+int checksizes(struct chop *c, uint32_t *total);
+int pickpads(struct chop *c);
+int chopmake(struct chop *c);
+uint32_t colframe(const struct chop *c, unsigned col);
+void fittrans(struct chop *c);
 
-void chop_open(struct chop *c);
-int chop_key(struct chop *c, int key);
-void chop_stop(struct chop *c);
-int chop_play(struct chop *c);
-int chop_poll(struct chop *c);
-void chop_detect(struct chop *c);
-void chop_draw(struct chop *c);
+void chopopen(struct chop *c);
+int chopkey(struct chop *c, int key);
+void chopstop(struct chop *c);
+int chopplay(struct chop *c);
+int choppoll(struct chop *c);
+void chopdetect(struct chop *c);
+void chopdraw(struct chop *c);
 
 #endif

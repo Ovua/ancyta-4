@@ -25,44 +25,44 @@ enum { FOCUS_GROUP, FOCUS_BANK, FOCUS_PADS };
 enum { ASK_NONE, ASK_REPLACE, ASK_ALL, ASK_CLEAR };
 enum { GK_STAY, GK_BACK, GK_MAIN, GK_WAIT };
 
-struct voice_owner {
+struct vowner {
     uint32_t program;
     uint8_t group;
 };
 
-struct groups_page {
+struct grppage {
     uint16_t group, bank, pad, focus;
     uint16_t ask;
     uint16_t digits, draft;
-    int have_undo;
+    int hasundo;
     uint32_t program;
     uint8_t undo[NOTES_PER_PGM];
 };
 
-uint32_t os_program_id(void);
-uint8_t *os_note_record(uint32_t program, int note);
-int os_pad_note(int pad);
-int os_voice_active(int v);
-void os_voice_release(int v);
-int os_voice_alloc(int note, int group);
-uint8_t os_last_pad(void);
-uint8_t os_last_bank_reg(void);
-int os_cache_valid(void);
+uint32_t curpgm(void);
+uint8_t *noterec(uint32_t program, int note);
+int padnote(int pad);
+int vactive(int v);
+void vrelease(int v);
+int vgrab(int note, int group);
+uint8_t lastpad(void);
+uint8_t lastbank(void);
+int cacheok(void);
 
-void os_clear_frame(void);
-void os_text(int x, int y, const char *s);
-int os_char(int x, int y, char c);
-int os_small_number(int x, int y, int v);
-void os_outline(int x, int y, int w, int h);
-void os_softkeys(const char *const k[4]);
-void os_clear_line(int y);
-void os_flush(void);
+void oclr(void);
+void otext(int x, int y, const char *s);
+int ochr(int x, int y, char c);
+int onum(int x, int y, int v);
+void obox(int x, int y, int w, int h);
+void okeys(const char *const k[4]);
+void oclrline(int y);
+void oflush(void);
 
-extern struct voice_owner group_owners[NUM_VOICES];
+extern struct vowner vowners[NUM_VOICES];
 
-int groups_voice_on(int note, int group, int is_pad);
-void groups_open(struct groups_page *g);
-int groups_key(struct groups_page *g, int key);
-void groups_draw(const struct groups_page *g);
+int grpvoice(int note, int group, int ispad);
+void grpopen(struct grppage *g);
+int grpkey(struct grppage *g, int key);
+void grpdraw(const struct grppage *g);
 
 #endif

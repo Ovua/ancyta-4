@@ -1,29 +1,29 @@
 #include "chop.h"
 
-static const uint8_t type_order[5] = { M_MANUAL, M_TRANSIENT, M_LAZY, M_BPM, M_REGIONS };
-static const uint8_t div_steps[6] = { 4, 8, 16, 32, 12, 24 };
+static const uint8_t typeord[5] = { M_MANUAL, M_TRANSIENT, M_LAZY, M_BPM, M_REGIONS };
+static const uint8_t divsteps[6] = { 4, 8, 16, 32, 12, 24 };
 
-static int edit_slice(struct chop *c);
-static int type_key(struct chop *c, int key);
-static int edge_key(struct chop *c, int key);
+static int editslice(struct chop *c);
+static int typekey(struct chop *c, int key);
+static int edgekey(struct chop *c, int key);
 
-static int plus_key(int k) { return k == '+' || k == 0x1C || k == 0xF1; }
-static int minus_key(int k) { return k == '-' || k == 0x1D || k == 0xF2; }
+static int pluskey(int k) { return k == '+' || k == 0x1C || k == 0xF1; }
+static int minuskey(int k) { return k == '-' || k == 0x1D || k == 0xF2; }
 
 static void resplit(struct chop *c)
 {
-    if (chop_split_even(c)) {
+    if (chopsplit(c)) {
         c->parts = 1;
-        chop_split_even(c);
+        chopsplit(c);
     }
 }
 
-void chop_open(struct chop *c)
+void chopopen(struct chop *c)
 {
-    struct wave_view *w = c->w;
+    struct wview *w = c->w;
 
-    c->assign_one = 0;
-    w_commit_number(w);
+    c->assignone = 0;
+    wcommitnum(w);
     w->page = 1;
 
     c->view = V_TYPE;
@@ -40,95 +40,95 @@ void chop_open(struct chop *c)
     c->bars = 1;
     c->beats = 4;
     c->div = 2;
-    c->progress_mode = 0;
-    c->lazy_running = c->previewing = c->confirm = 0;
+    c->progmode = 0;
+    c->lazyrun = c->previewing = c->confirm = 0;
     c->text = 0;
 
-    w->zoom_mode = w->zoom = 0;
-    w->view_start = 0;
-    w->view_length = w->length;
+    w->zoommode = w->zoom = 0;
+    w->viewst = 0;
+    w->viewlen = w->length;
 
     if (w->count && !w->status) {
-        w_pad_gate(w, 1);
-        w_view_changed(w);
+        wpadgate(w, 1);
+        wchanged(w);
         resplit(c);
     }
 }
 
-void chop_stop(struct chop *c)
+void chopstop(struct chop *c)
 {
     if (!c->previewing)
         return;
-    if (!os_transport_busy())
-        os_voices_release();
+    if (!xportbusy())
+        vstopall();
     c->previewing = 0;
-    c->lazy_running = 0;
+    c->lazyrun = 0;
 }
 
-int chop_play(struct chop *c)
+int chopplay(struct chop *c)
 {
-    struct wave_view *w = c->w;
+    struct wview *w = c->w;
     uint32_t start, end, from, to;
-    uint8_t tune, chop_tune;
+    uint8_t tune, ctune;
 
     if (c->previewing) {
-        if (c->lazy_running || os_voices_busy()) {
-            chop_stop(c);
+        if (c->lazyrun || vbusy()) {
+            chopstop(c);
             return R_REDRAW;
         }
         c->previewing = 0;
-        c->lazy_running = 0;
+        c->lazyrun = 0;
     }
-    if (os_transport_busy()) {
+    if (xportbusy()) {
         c->text = "STOP SEQUENCE FOR AUDITION";
         return R_REDRAW;
     }
 
-    os_desc_window(w->desc, &tune, &start, &end, 0);
-    chop_tune = w_effective_tune(c);
+    dwindow(w->desc, &tune, &start, &end, 0);
+    ctune = wtune(c);
 
     if (c->view == V_LAZY) {
-        os_desc_window(w->desc, &chop_tune, &start, &end, 1);
-        os_voices_release();
-        w->play_voice = 0xFFFF;
-        os_preview_sound(os_desc_id(w->desc));
-        os_desc_window(w->desc, &tune, &start, &end, 1);
+        dwindow(w->desc, &ctune, &start, &end, 1);
+        vstopall();
+        w->playv = 0xFFFF;
+        preview(did(w->desc));
+        dwindow(w->desc, &tune, &start, &end, 1);
 
         c->parts = 1;
         c->selected = 0;
-        chop_split_even(c);
-        c->lazy_running = 1;
+        chopsplit(c);
+        c->lazyrun = 1;
     } else {
         from = c->cut[c->selected];
         to = c->cut[c->selected + 1];
         if (c->mode == M_MANUAL && c->view == V_EDGE && c->point > from && c->point < to)
             to = c->point;
 
-        os_desc_window(w->desc, &chop_tune, &from, &to, 1);
-        w->play_voice = 0xFFFF;
-        os_preview_sound(os_desc_id(w->desc));
-        os_desc_window(w->desc, &tune, &start, &end, 1);
+        dwindow(w->desc, &ctune, &from, &to, 1);
+        w->playv = 0xFFFF;
+        preview(did(w->desc));
+        dwindow(w->desc, &tune, &start, &end, 1);
     }
     c->previewing = 1;
     return R_REDRAW;
 }
 
-static int play_position(struct chop *c, uint32_t *pos)
+static int playpos(struct chop *c, uint32_t *pos)
 {
-    struct wave_view *w = c->w;
+    struct wview *w = c->w;
     uint32_t p, best = 0xFFFFFFFF;
     int v, found = -1;
 
-    if (os_seq_locked() || os_dsp_try())
+    if (seqlocked() || dsptry())
         return -1;
 
-    if (w->play_voice < 32 && !w_voice_position(w, w->play_voice, &p)
+    if (w->playv < 32 && !wvoicepos(w, w->playv, &p)
         && p >= w->start && p < w->end) {
-        found = w->play_voice;
+        found = w->playv;
         best = p;
     } else {
         for (v = 0; v < 32; v++) {
-            if (w_voice_position(w, v, &p) || p < w->start || p >= w->end)
+            if (wvoicepos(w, v, &p) || p < w->start || p >= w->end)
                 continue;
             if (p < best) {
                 best = p;
@@ -136,20 +136,20 @@ static int play_position(struct chop *c, uint32_t *pos)
             }
         }
     }
-    os_dsp_release();
+    dsprel();
 
     if (found < 0)
         return -1;
-    w->play_voice = found;
+    w->playv = found;
     *pos = best;
     return 0;
 }
 
-static void lazy_mark(struct chop *c)
+static void lazymark(struct chop *c)
 {
     uint32_t p;
 
-    if (c->parts >= MAX_SLICES || play_position(c, &p))
+    if (c->parts >= MAX_SLICES || playpos(c, &p))
         return;
     if (p >= c->w->end || p <= c->cut[c->parts - 1])
         return;
@@ -160,20 +160,20 @@ static void lazy_mark(struct chop *c)
     c->parts++;
 }
 
-int chop_poll(struct chop *c)
+int choppoll(struct chop *c)
 {
     uint32_t p;
 
-    if (!c->lazy_running || play_position(c, &p) == 0)
+    if (!c->lazyrun || playpos(c, &p) == 0)
         return 0;
-    if (!os_voice_owned_free())
+    if (!vownfree())
         return 0;
-    c->lazy_running = 0;
+    c->lazyrun = 0;
     c->previewing = 0;
     return 1;
 }
 
-static int insert_cut(struct chop *c, unsigned at, uint32_t frame)
+static int inscut(struct chop *c, unsigned at, uint32_t frame)
 {
     unsigned i;
 
@@ -186,14 +186,14 @@ static int insert_cut(struct chop *c, unsigned at, uint32_t frame)
         c->w->field = 2;
         c->edge = 1;
         c->w->digits = 0;
-        c->w->zoom_mode = 0;
+        c->w->zoommode = 0;
         c->text = 0;
-        w_edge_fit(c);
+        wfitedge(c);
     }
     return R_REDRAW;
 }
 
-static int split_or_join(struct chop *c)
+static int splitjoin(struct chop *c)
 {
     uint32_t a, b;
     unsigned i;
@@ -205,7 +205,7 @@ static int split_or_join(struct chop *c)
         b = c->cut[c->selected + 1];
         if (b - a < 2)
             return R_IGNORE;
-        return insert_cut(c, c->selected + 1, a + (b - a) / 2);
+        return inscut(c, c->selected + 1, a + (b - a) / 2);
     }
 
     if (!c->selected)
@@ -217,7 +217,7 @@ static int split_or_join(struct chop *c)
     return R_REDRAW;
 }
 
-static void manual_point_reset(struct chop *c)
+static void mpreset(struct chop *c)
 {
     if (c->selected + 1 == c->parts)
         c->point = c->cut[c->selected];
@@ -226,7 +226,7 @@ static void manual_point_reset(struct chop *c)
     c->text = 0;
 }
 
-static void manual_point_clamp(struct chop *c)
+static void mpclamp(struct chop *c)
 {
     uint32_t lo = c->cut[c->selected], hi = c->cut[c->selected + 1];
 
@@ -236,12 +236,12 @@ static void manual_point_clamp(struct chop *c)
         c->point = hi;
 }
 
-static int manual_cut(struct chop *c)
+static int mcut(struct chop *c)
 {
     uint32_t lo = c->cut[c->selected], hi = c->cut[c->selected + 1];
 
-    chop_stop(c);
-    w_edge_commit(c);
+    chopstop(c);
+    wcommitedge(c);
 
     if (c->parts >= MAX_SLICES)
         c->text = "MAX 64 SLICES";
@@ -250,11 +250,11 @@ static int manual_cut(struct chop *c)
     else if (c->point == hi)
         c->text = "END: USE ASSIGN";
     else
-        return insert_cut(c, c->selected + 1, c->point);
+        return inscut(c, c->selected + 1, c->point);
     return R_REDRAW;
 }
 
-static void choose_type(struct chop *c)
+static void picktype(struct chop *c)
 {
     c->redetect = 0;
     c->target = 0;
@@ -289,88 +289,88 @@ static void choose_type(struct chop *c)
     resplit(c);
 }
 
-static int show_types(struct chop *c)
+static int showtypes(struct chop *c)
 {
-    chop_stop(c);
+    chopstop(c);
     c->view = V_TYPE;
     c->w->digits = 0;
     return R_REDRAW;
 }
 
-static int show_review(struct chop *c)
+static int showrev(struct chop *c)
 {
-    struct wave_view *w = c->w;
+    struct wview *w = c->w;
 
-    chop_stop(c);
+    chopstop(c);
     c->view = V_REVIEW;
     c->field = F_SLICE;
     w->digits = 0;
-    w->zoom_mode = 0;
+    w->zoommode = 0;
     w->zoom = 0;
-    w->view_start = 0;
-    w->view_length = w->length;
-    w_view_changed(w);
+    w->viewst = 0;
+    w->viewlen = w->length;
+    wchanged(w);
     return R_REDRAW;
 }
 
-static int leave_page(struct chop *c, int result)
+static int leavepg(struct chop *c, int result)
 {
     if (result != R_LEAVE)
-        w_pad_gate(c->w, 0);
-    chop_stop(c);
+        wpadgate(c->w, 0);
+    chopstop(c);
     c->w->page = 0;
     c->w->digits = 0;
     if (result == R_REDRAW)
-        w_rebuild_list(c->w);
+        wrebuild(c->w);
     return result;
 }
 
-static int go_back(struct chop *c)
+static int goback(struct chop *c)
 {
     if (c->view != V_ASSIGN)
-        return leave_page(c, R_REDRAW);
+        return leavepg(c, R_REDRAW);
     if (c->mode == M_MANUAL)
-        return edit_slice(c);
-    return show_review(c);
+        return editslice(c);
+    return showrev(c);
 }
 
-static int edit_slice(struct chop *c)
+static int editslice(struct chop *c)
 {
-    struct wave_view *w = c->w;
+    struct wview *w = c->w;
 
     if (c->view == V_LAZY) {
-        if (!c->lazy_running)
-            return chop_play(c);
-        lazy_mark(c);
+        if (!c->lazyrun)
+            return chopplay(c);
+        lazymark(c);
         return R_REDRAW;
     }
     if (c->redetect)
         return R_REDRAW;
 
     c->text = 0;
-    chop_stop(c);
+    chopstop(c);
     c->view = V_EDGE;
     c->edge = 1;
     w->field = 2;
     w->group = 2;
     w->digits = 0;
-    w->zoom_mode = 0;
-    w_edge_fit(c);
+    w->zoommode = 0;
+    wfitedge(c);
     return R_REDRAW;
 }
 
-static int go_assign(struct chop *c)
+static int goassign(struct chop *c)
 {
-    c->assign_one = 0;
+    c->assignone = 0;
     if (c->redetect)
         return R_REDRAW;
 
     if (c->view == V_LAZY) {
-        chop_stop(c);
+        chopstop(c);
         c->view = V_REVIEW;
     }
     if (c->view == V_ASSIGN) {
-        chop_stop(c);
+        chopstop(c);
         c->text = 0;
         c->confirm = 1;
         return R_REDRAW;
@@ -382,43 +382,43 @@ static int go_assign(struct chop *c)
     return R_REDRAW;
 }
 
-static int pad_hit(struct chop *c, int key)
+static int padhit(struct chop *c, int key)
 {
     int slice, bank;
 
     if (c->view == V_LAZY) {
-        if (!c->lazy_running)
-            return chop_play(c);
-        lazy_mark(c);
+        if (!c->lazyrun)
+            return chopplay(c);
+        lazymark(c);
         return R_REDRAW;
     }
 
     if (key >= 0x80 && key <= 0xBF) {
         slice = key & 63;
     } else {
-        bank = os_last_bank_reg() & 48;
+        bank = lastbank() & 48;
         if (bank >= ((c->parts + 15) & ~15))
             return R_IGNORE;
-        slice = bank + (os_last_pad() & 15);
+        slice = bank + (lastpad() & 15);
     }
     if (slice >= c->parts)
         return R_IGNORE;
 
     if (c->view == V_EDGE)
-        w_edge_commit(c);
+        wcommitedge(c);
     c->w->digits = 0;
     c->selected = slice;
-    chop_stop(c);
+    chopstop(c);
 
     if (c->view == V_EDGE) {
         if (c->mode == M_MANUAL)
-            manual_point_reset(c);
-        w_edge_fit(c);
+            mpreset(c);
+        wfitedge(c);
     }
-    return chop_play(c);
+    return chopplay(c);
 }
 
-static int field_allowed(const struct chop *c, int f)
+static int fldok(const struct chop *c, int f)
 {
     if (f == F_MODE)
         return 0;
@@ -437,7 +437,7 @@ static int field_allowed(const struct chop *c, int f)
     return 1;
 }
 
-static int next_field(struct chop *c, int d)
+static int nextfld(struct chop *c, int d)
 {
     int f = c->field;
 
@@ -446,12 +446,12 @@ static int next_field(struct chop *c, int d)
         f += d;
         if (f < 0 || f > F_GAP)
             f = d > 0 ? F_COUNT : F_GAP;
-    } while (!field_allowed(c, f));
+    } while (!fldok(c, f));
     c->field = f;
     return R_REDRAW;
 }
 
-static uint16_t *field_value(struct chop *c)
+static uint16_t *fldval(struct chop *c)
 {
     switch (c->field) {
     case F_GAP:   return &c->gap;
@@ -470,38 +470,38 @@ static uint16_t *field_value(struct chop *c)
     }
 }
 
-static int rebuild(struct chop *c, uint16_t *val, uint16_t old, uint16_t old_parts)
+static int rebuild(struct chop *c, uint16_t *val, uint16_t old, uint16_t oldparts)
 {
     uint32_t n;
 
     if (c->mode == M_TRANSIENT) {
-        chop_detect(c);
+        chopdetect(c);
         return R_REDRAW;
     }
     if (c->mode == M_BPM) {
-        n = (uint32_t)div_steps[c->div] * c->beats * c->bars;
+        n = (uint32_t)divsteps[c->div] * c->beats * c->bars;
         if (n > 0xFFFF || n / 4 > MAX_SLICES)
-            goto too_many;
+            goto toomany;
         c->parts = n / 4;
     }
-    if (chop_split_even(c))
-        goto too_many;
+    if (chopsplit(c))
+        goto toomany;
     if (c->selected >= c->parts)
         c->selected = 0;
     return R_REDRAW;
 
-too_many:
+toomany:
     *val = old;
     c->text = "MAX 64 REGIONS / CHECK LENGTH";
-    c->parts = old_parts;
-    chop_split_even(c);
+    c->parts = oldparts;
+    chopsplit(c);
     return R_REDRAW;
 }
 
-static int set_field(struct chop *c, int v)
+static int setfld(struct chop *c, int v)
 {
-    uint16_t *val = field_value(c);
-    uint16_t old = *val, old_parts = c->parts;
+    uint16_t *val = fldval(c);
+    uint16_t old = *val, oldparts = c->parts;
     int lo = 0, hi;
 
     switch (c->field) {
@@ -531,25 +531,25 @@ static int set_field(struct chop *c, int v)
     case F_MODE:
         if (v == old)
             return R_REDRAW;
-        chop_stop(c);
+        chopstop(c);
         c->selected = 0;
         c->parts = c->mode == M_LAZY ? 1 : 16;
-        return rebuild(c, val, old, old_parts);
+        return rebuild(c, val, old, oldparts);
     case F_PITCH:
-        w_pitch_redraw(c);
+        wpitchdraw(c);
         return R_NO_REDRAW;
     case F_COUNT:
     case F_DIV:
     case F_BARS:
     case F_GAP:
-        return rebuild(c, val, old, old_parts);
+        return rebuild(c, val, old, oldparts);
     }
     return R_REDRAW;
 }
 
-static int typed_digit(struct chop *c, int key)
+static int digit(struct chop *c, int key)
 {
-    struct wave_view *w = c->w;
+    struct wview *w = c->w;
     unsigned max = 2, v;
 
     if (c->field == F_MODE || c->field == F_BANK)
@@ -566,12 +566,12 @@ static int typed_digit(struct chop *c, int key)
     w->digits++;
     if (c->field == F_PAD || c->field == F_SLICE)
         v--;
-    return set_field(c, (int16_t)v);
+    return setfld(c, (int16_t)v);
 }
 
-static int confirm_key(struct chop *c, int key)
+static int confkey(struct chop *c, int key)
 {
-    struct wave_view *w = c->w;
+    struct wview *w = c->w;
 
     if (key == KEY_F4) {
         c->confirm = 0;
@@ -583,73 +583,73 @@ static int confirm_key(struct chop *c, int key)
     c->confirm = 0;
     w->digits = 0;
     c->text = "COPYING... MAIN / F4 CANCEL";
-    if (w->lcd_error)
-        return leave_page(c, R_MAIN);
-    if (os_manual_assign(c))
+    if (w->lcderr)
+        return leavepg(c, R_MAIN);
+    if (massign(c))
         return R_REDRAW;
 
-    if (c->assign_one) {
-        w_view_changed(w);
-        return edit_slice(c);
+    if (c->assignone) {
+        wchanged(w);
+        return editslice(c);
     }
-    w->desc = os_sound_desc(c->ids[0]);
-    w_pad_gate(w, 0);
+    w->desc = sdesc(c->ids[0]);
+    wpadgate(w, 0);
     w->page = 0;
-    w_rebuild_list(w);
-    w_load_sound(w);
+    wrebuild(w);
+    wload(w);
     return R_SOUNDS;
 }
 
-int chop_key(struct chop *c, int key)
+int chopkey(struct chop *c, int key)
 {
     if (c->mode == M_MANUAL && c->view == V_ASSIGN && !c->confirm)
         return R_MANUAL_ASSIGN;
     if (key >= 0x80 && key <= 0xBF)
-        return c->view == V_TYPE ? R_IGNORE : pad_hit(c, key);
+        return c->view == V_TYPE ? R_IGNORE : padhit(c, key);
     if (key == 'h')
         return R_IGNORE;
 
     if (!c->confirm) {
         if (c->view == V_TYPE)
-            return type_key(c, key);
+            return typekey(c, key);
         if (c->view == V_EDGE)
-            return edge_key(c, key);
+            return edgekey(c, key);
     }
 
     if (key == 'M')
-        return leave_page(c, R_MAIN);
+        return leavepg(c, R_MAIN);
     if (key == 'P' || key == 'N')
         return R_IGNORE;
     if (key == 'D')
-        return pad_hit(c, key);
+        return padhit(c, key);
     if (c->confirm)
-        return confirm_key(c, key);
+        return confkey(c, key);
 
     switch (key) {
     case KEY_F4:
         if (c->view == V_REVIEW || c->view == V_LAZY)
-            return show_types(c);
-        return go_back(c);
+            return showtypes(c);
+        return goback(c);
     case KEY_F1:
         if (c->view == V_REVIEW || c->view == V_LAZY)
-            return go_assign(c);
-        return show_types(c);
+            return goassign(c);
+        return showtypes(c);
     case KEY_F2:
-        return edit_slice(c);
+        return editslice(c);
     case KEY_F3:
         if (c->view == V_LAZY) {
-            chop_stop(c);
+            chopstop(c);
             c->view = V_REVIEW;
-            return edit_slice(c);
+            return editslice(c);
         }
-        return c->view == V_REVIEW ? chop_play(c) : go_assign(c);
+        return c->view == V_REVIEW ? chopplay(c) : goassign(c);
     case '>': case '!':
-        return next_field(c, 1);
+        return nextfld(c, 1);
     case '<': case '^':
-        return next_field(c, -1);
+        return nextfld(c, -1);
     case KEY_ENTER:
         if (!c->w->digits)
-            return chop_play(c);
+            return chopplay(c);
         c->w->digits = 0;
         return R_REDRAW;
     case 'H':
@@ -658,68 +658,68 @@ int chop_key(struct chop *c, int key)
         if (c->mode != M_MANUAL || c->view != V_REVIEW)
             return R_IGNORE;
         c->edge = 1;
-        return split_or_join(c);
+        return splitjoin(c);
     }
 
-    if (plus_key(key) || minus_key(key)) {
+    if (pluskey(key) || minuskey(key)) {
         if (c->field == F_PITCH)
-            return w_pitch_adjust(c, plus_key(key) ? 1 : -1);
+            return wpitchadj(c, pluskey(key) ? 1 : -1);
         c->w->digits = 0;
         c->text = 0;
-        return set_field(c, (int16_t)*field_value(c) + (plus_key(key) ? 1 : -1));
+        return setfld(c, (int16_t)*fldval(c) + (pluskey(key) ? 1 : -1));
     }
     if (key >= '0' && key <= '9')
-        return typed_digit(c, key);
+        return digit(c, key);
 
-    return leave_page(c, R_LEAVE);
+    return leavepg(c, R_LEAVE);
 }
 
-static int type_key(struct chop *c, int key)
+static int typekey(struct chop *c, int key)
 {
     int i, d = 0;
 
     if (key == 'M')
-        return leave_page(c, R_MAIN);
+        return leavepg(c, R_MAIN);
     if (key == KEY_F4)
-        return go_back(c);
+        return goback(c);
     if (key == KEY_F3)
         return R_IGNORE;
 
     if (key >= '1' && key <= '5')
-        c->mode = type_order[key - '1'];
+        c->mode = typeord[key - '1'];
     if ((key >= '1' && key <= '5') || key == KEY_ENTER || key == KEY_F1) {
         if (!c->w->count || c->w->status)
             return R_IGNORE;
-        choose_type(c);
+        picktype(c);
         if (c->mode == M_MANUAL) {
-            manual_point_reset(c);
-            return edit_slice(c);
+            mpreset(c);
+            return editslice(c);
         }
         if (c->mode == M_TRANSIENT)
-            chop_detect(c);
+            chopdetect(c);
         return R_REDRAW;
     }
 
-    if (key == '!' || key == '>' || plus_key(key))
+    if (key == '!' || key == '>' || pluskey(key))
         d = 1;
-    else if (key == '^' || key == '<' || minus_key(key))
+    else if (key == '^' || key == '<' || minuskey(key))
         d = -1;
     else
         return R_IGNORE;
 
     for (i = 0; i < 5; i++)
-        if (type_order[i] == c->mode)
+        if (typeord[i] == c->mode)
             break;
     i = (i == 5 ? 0 : i) + d;
     if (i < 0)
         i = 4;
     else if (i > 4)
         i = 0;
-    c->mode = type_order[i];
+    c->mode = typeord[i];
     return R_REDRAW;
 }
 
-static uint32_t *edge_target(struct chop *c, unsigned *idx)
+static uint32_t *edgeptr(struct chop *c, unsigned *idx)
 {
     if (c->mode == M_MANUAL && c->w->field == 2) {
         *idx = 0;
@@ -729,15 +729,15 @@ static uint32_t *edge_target(struct chop *c, unsigned *idx)
     return &c->cut[*idx];
 }
 
-static int edge_set(struct chop *c, uint32_t v)
+static int edgeset(struct chop *c, uint32_t v)
 {
     unsigned k;
-    uint32_t *p = edge_target(c, &k);
+    uint32_t *p = edgeptr(c, &k);
     uint32_t lo, hi;
 
     if (p == &c->point) {
         c->point = v;
-        manual_point_clamp(c);
+        mpclamp(c);
     } else {
         lo = k ? c->cut[k - 1] + 1 : 0;
         hi = k < c->parts ? c->cut[k + 1] - 1 : c->w->length;
@@ -747,16 +747,16 @@ static int edge_set(struct chop *c, uint32_t v)
             v = hi;
         *p = v;
         if (c->mode == M_MANUAL)
-            manual_point_clamp(c);
+            mpclamp(c);
     }
     c->text = 0;
-    w_edge_follow(c);
+    wfollow(c);
     return R_REDRAW;
 }
 
-static int edge_zoom(struct chop *c, int d)
+static int edgezoom(struct chop *c, int d)
 {
-    struct wave_view *w = c->w;
+    struct wview *w = c->w;
     uint32_t len;
     unsigned k;
     int z = w->zoom + d;
@@ -765,23 +765,23 @@ static int edge_zoom(struct chop *c, int d)
         return R_IGNORE;
     w->zoom = z;
 
-    len = w_edge_range(c);
+    len = wedgerng(c);
     while (z-- > 0)
         len = (len + 1) / 2;
-    w->view_length = len;
+    w->viewlen = len;
 
     if (w->zoom == 0) {
-        w_edge_fit(c);
+        wfitedge(c);
     } else {
-        w_center_view(w, *edge_target(c, &k));
-        w_view_changed(w);
+        wcenter(w, *edgeptr(c, &k));
+        wchanged(w);
     }
     return R_REDRAW;
 }
 
-static int edge_key(struct chop *c, int key)
+static int edgekey(struct chop *c, int key)
 {
-    struct wave_view *w = c->w;
+    struct wview *w = c->w;
     uint32_t step, v;
     unsigned k;
     uint16_t clicks;
@@ -789,83 +789,83 @@ static int edge_key(struct chop *c, int key)
 
     switch (key) {
     case 'M':
-        return leave_page(c, R_MAIN);
+        return leavepg(c, R_MAIN);
     case KEY_F4:
-        return c->mode == M_MANUAL ? show_types(c) : show_review(c);
+        return c->mode == M_MANUAL ? showtypes(c) : showrev(c);
     case 'h': case 'N': case 'P':
         return R_IGNORE;
     case 'H':
-        w->zoom_mode ^= 1;
-        if (!w->zoom_mode)
-            w_edge_fit(c);
+        w->zoommode ^= 1;
+        if (!w->zoommode)
+            wfitedge(c);
         return R_REDRAW;
     case 'D':
-        return pad_hit(c, key);
+        return padhit(c, key);
     case KEY_F1:
         if (c->mode == M_MANUAL)
-            return manual_cut(c);
-        w_edge_commit(c);
+            return mcut(c);
+        wcommitedge(c);
         w->field = 1;
-        return w_edge_field(c);
+        return wedgefld(c);
     case KEY_F2:
         if (c->mode == M_MANUAL)
-            return chop_play(c);
-        w_edge_commit(c);
+            return chopplay(c);
+        wcommitedge(c);
         w->field = 2;
-        return w_edge_field(c);
+        return wedgefld(c);
     case KEY_F3:
         if (c->mode != M_MANUAL)
-            return chop_play(c);
-        w_edge_commit(c);
-        return go_assign(c);
+            return chopplay(c);
+        wcommitedge(c);
+        return goassign(c);
     case '.':
-        return c->mode == M_MANUAL ? manual_cut(c) : split_or_join(c);
+        return c->mode == M_MANUAL ? mcut(c) : splitjoin(c);
     case KEY_ENTER:
         if (w->field == 3) {
-            w_pitch_commit(c);
+            wpitchok(c);
             return R_REDRAW;
         }
         if (!w->digits)
-            return chop_play(c);
+            return chopplay(c);
         w->digits = 0;
         return R_REDRAW;
     case '^': case '!': case '<': case '>':
-        return w_edge_move(c, key);
+        return wedgemove(c, key);
     }
 
     if (key == '+' || key == 0x1C || key == '-' || key == 0x1D) {
         d = (key == '+' || key == 0x1C) ? 1 : -1;
-        if (w->zoom_mode)
-            return edge_zoom(c, d);
+        if (w->zoommode)
+            return edgezoom(c, d);
     } else if (key == 0xF1 || key == 0xF2) {
         d = key == 0xF1 ? 1 : -1;
     } else if (key >= '0' && key <= '9') {
         if (w->field == 3)
-            return w_pitch_digit(c, key);
+            return wpitchdig(c, key);
         if (w->digits >= 3)
             return R_IGNORE;
         w->draft = (w->digits ? w->draft * 10 : 0) + key - '0';
         w->digits++;
-        return edge_set(c, w_compose_number(w, *edge_target(c, &k)));
+        return edgeset(c, wcompose(w, *edgeptr(c, &k)));
     } else {
         return R_IGNORE;
     }
 
     if (w->field == 3)
-        return w_pitch_adjust(c, d);
+        return wpitchadj(c, d);
 
     w->digits = 0;
-    clicks = os_wheel_clicks();
+    clicks = wheelclk();
     if (clicks == 0)
         clicks = 1;
     if (clicks > 1024)
         clicks = 1024;
-    step = w_wheel_step(clicks);
+    step = wwheel(clicks);
 
-    v = *edge_target(c, &k);
+    v = *edgeptr(c, &k);
     if (d > 0)
         v += step;
     else
         v = v > step ? v - step : 0;
-    return edge_set(c, v);
+    return edgeset(c, v);
 }

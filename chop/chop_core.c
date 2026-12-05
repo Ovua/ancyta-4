@@ -1,7 +1,7 @@
 #include <string.h>
 #include "chop.h"
 
-const char *const chop_messages[] = {
+const char *const chopmsgs[] = {
     0,
     "INVALID REGIONS",
     "CHECK PAD RANGE / NOTE MAP",
@@ -13,9 +13,9 @@ const char *const chop_messages[] = {
     "MIN GAP LIMITS PAD COUNT",
 };
 
-int chop_split_even(struct chop *c)
+int chopsplit(struct chop *c)
 {
-    struct wave_view *w = c->w;
+    struct wview *w = c->w;
     uint32_t len, step, pos;
     unsigned rem, acc = 0, i;
 
@@ -40,7 +40,7 @@ int chop_split_even(struct chop *c)
     return 0;
 }
 
-int chop_check_sizes(struct chop *c, uint32_t *total)
+int checksizes(struct chop *c, uint32_t *total)
 {
     uint32_t sum = 0, n;
     unsigned i;
@@ -67,19 +67,19 @@ int chop_check_sizes(struct chop *c, uint32_t *total)
     return 0;
 }
 
-int chop_pick_pads(struct chop *c)
+int pickpads(struct chop *c)
 {
     unsigned first = c->bank * 16 + c->pad, i, j;
     int note;
 
     if (c->bank > 3 || c->pad > 15 || first + c->parts > 64)
         return -1;
-    c->prog = os_program_id();
+    c->prog = curpgm();
     if (!c->prog)
         return -1;
 
     for (i = 0; i < c->parts; i++) {
-        note = os_pad_note(first + i) & 0xFF;
+        note = padnote(first + i) & 0xFF;
         if (note < NOTE_FIRST || note > NOTE_LAST)
             return -1;
         for (j = 0; j < i; j++)
@@ -90,9 +90,9 @@ int chop_pick_pads(struct chop *c)
     return 0;
 }
 
-static int next_name(struct chop *c)
+static int nextname(struct chop *c)
 {
-    const char *src = os_desc_name(c->w->desc);
+    const char *src = dname(c->w->desc);
     char *p;
     int n;
 
@@ -114,7 +114,7 @@ static int next_name(struct chop *c)
         if (c->serial >= 10)
             *p++ = '0' + c->serial / 10 % 10;
         *p = '0' + c->serial % 10;
-    } while (!os_sound_name_free(c->name));
+    } while (!snamefree(c->name));
 
     return 0;
 }
@@ -123,18 +123,18 @@ static int cancelled(struct chop *c)
 {
     int k;
 
-    if (os_key_pending()) {
-        k = os_key_read() & 0xFF;
+    if (keyready()) {
+        k = keyread() & 0xFF;
         if (k == 'M' || k == KEY_F4)
             c->aborted = 1;
     }
     return c->aborted;
 }
 
-static int copy_slice(struct chop *c, int id, uint32_t len, uint32_t alloc)
+static int copyslice(struct chop *c, int id, uint32_t len, uint32_t alloc)
 {
-    uint32_t from = os_desc_base(c->w->desc) + c->cut[c->made - 1];
-    uint32_t to = os_desc_base(os_sound_desc(id));
+    uint32_t from = dbase(c->w->desc) + c->cut[c->made - 1];
+    uint32_t to = dbase(sdesc(id));
     uint32_t done;
     uint16_t n;
     int ch;
@@ -144,23 +144,23 @@ static int copy_slice(struct chop *c, int id, uint32_t len, uint32_t alloc)
             if (cancelled(c))
                 return -1;
             n = len - done > COPY_CHUNK ? COPY_CHUNK : len - done;
-            os_sample_copy(from + done, to + done, n);
+            smpcopy(from + done, to + done, n);
         }
         if (alloc > len)
-            os_sample_zero(to + len, alloc - len);
+            smpzero(to + len, alloc - len);
 
         from += c->w->length;
         to += alloc;
     }
 
-    os_sound_set(id, os_desc_loop_vol(c->w->desc), w_effective_tune(c), len);
-    os_defaults_mark(id);
+    sset(id, dloopvol(c->w->desc), wtune(c), len);
+    defmark(id);
     return 0;
 }
 
-int chop_create(struct chop *c)
+int chopmake(struct chop *c)
 {
-    enum chop_msg msg = MSG_NONE;
+    enum chopmsg msg = MSG_NONE;
     uint32_t total, len, alloc;
     unsigned i;
     int id;
@@ -168,121 +168,121 @@ int chop_create(struct chop *c)
     c->text = 0;
     c->made = 0;
     c->serial = 0;
-    c->busy_lock = 0;
+    c->locked = 0;
     c->aborted = 0;
 
-    if (!c->w->count || c->w->status || chop_check_sizes(c, &total)) {
+    if (!c->w->count || c->w->status || checksizes(c, &total)) {
         msg = MSG_BAD_REGIONS;
         goto fail;
     }
-    if (chop_pick_pads(c)) {
+    if (pickpads(c)) {
         msg = MSG_BAD_PADS;
         goto fail;
     }
-    if (os_seq_busy() || os_voices_busy()) {
+    if (seqbusy() || vbusy()) {
         msg = MSG_BUSY;
         goto fail;
     }
-    os_voices_release();
-    if (os_dsp_grab()) {
+    vstopall();
+    if (dspgrab()) {
         msg = MSG_BUSY;
         goto fail;
     }
-    c->busy_lock = 1;
-    os_seq_lock(1);
-    if (os_seq_busy() || os_voices_busy()) {
+    c->locked = 1;
+    seqlock(1);
+    if (seqbusy() || vbusy()) {
         msg = MSG_BUSY;
         goto fail;
     }
 
-    os_sound_flush();
-    if (os_free_slots() < c->parts) {
+    sflush();
+    if (freeslots() < c->parts) {
         msg = MSG_NO_SLOTS;
         goto fail;
     }
-    if (os_free_samples() < total) {
+    if (freesamps() < total) {
         msg = MSG_NO_RAM;
         goto fail;
     }
 
     while (c->made < c->parts) {
-        c->progress_mode = 1;
-        os_loading_draw(c);
+        c->progmode = 1;
+        loaddraw(c);
         if (cancelled(c)) {
             msg = MSG_CANCELLED;
             goto fail;
         }
-        if (next_name(c)) {
+        if (nextname(c)) {
             msg = MSG_NO_NAMES;
             goto fail;
         }
 
         len = c->cut[c->made + 1] - c->cut[c->made];
         alloc = len < MIN_SLICE ? MIN_SLICE : len;
-        id = os_sound_alloc(c->name, alloc, c->w->stereo);
+        id = salloc(c->name, alloc, c->w->stereo);
         if (id < 0) {
             msg = MSG_NO_RAM;
             goto fail;
         }
         c->ids[c->made++] = id;
 
-        if (copy_slice(c, id, len, alloc)) {
+        if (copyslice(c, id, len, alloc)) {
             msg = MSG_CANCELLED;
             goto fail;
         }
     }
 
-    if (cancelled(c) || os_warm_all(c) || c->aborted || c->w->lcd_error) {
+    if (cancelled(c) || warmall(c) || c->aborted || c->w->lcderr) {
         msg = MSG_CANCELLED;
         goto fail;
     }
-    if (os_program_id() != c->prog) {
+    if (curpgm() != c->prog) {
         msg = MSG_BAD_PADS;
         goto fail;
     }
     for (i = 0; i < c->parts; i++)
-        *os_program_pad_sound(c->prog, c->notes[i]) = c->ids[i];
+        *pgmsnd(c->prog, c->notes[i]) = c->ids[i];
     goto unlock;
 
 fail:
     while (c->made > 0)
-        os_sound_free(c->ids[--c->made]);
+        sfree(c->ids[--c->made]);
 unlock:
-    if (c->busy_lock) {
-        os_seq_lock(0);
-        os_dsp_release();
-        c->busy_lock = 0;
+    if (c->locked) {
+        seqlock(0);
+        dsprel();
+        c->locked = 0;
     }
     if (c->w->count)
-        c->w->base = os_desc_base(c->w->desc);
-    c->progress_mode = 0;
+        c->w->base = dbase(c->w->desc);
+    c->progmode = 0;
     c->msg = msg;
-    c->text = chop_messages[msg];
+    c->text = chopmsgs[msg];
     if (msg)
-        w_view_changed(c->w);
+        wchanged(c->w);
     return msg;
 }
 
-uint32_t chop_column_frame(const struct chop *c, unsigned col)
+uint32_t colframe(const struct chop *c, unsigned col)
 {
     uint32_t len = c->w->length;
 
     return len / PLOT_COLUMNS * col + len % PLOT_COLUMNS * col / PLOT_COLUMNS;
 }
 
-static int amplitude(const struct wave_view *w, int col)
+static int amplitude(const struct wview *w, int col)
 {
     return (uint8_t)(w->peaks[2 * col + 1] - w->peaks[2 * col]);
 }
 
-static void set_min_gap(struct chop *c)
+static void setgap(struct chop *c)
 {
-    c->min_frames = ((uint32_t)c->gap * 441 + 9) / 10;
-    if (!c->min_frames)
-        c->min_frames = 1;
+    c->minfrm = ((uint32_t)c->gap * 441 + 9) / 10;
+    if (!c->minfrm)
+        c->minfrm = 1;
 }
 
-static void check_target(struct chop *c)
+static void chktarget(struct chop *c)
 {
     uint32_t len = c->w->end - c->w->start, used = 0;
     unsigned fit = 0;
@@ -293,46 +293,46 @@ static void check_target(struct chop *c)
         return;
 
     while (fit < c->target) {
-        used += c->min_frames;
+        used += c->minfrm;
         if (used > len)
             break;
         fit++;
     }
     c->limit = fit ? fit : 1;
     if (c->limit < c->target)
-        c->text = chop_messages[MSG_GAP_LIMIT];
+        c->text = chopmsgs[MSG_GAP_LIMIT];
 }
 
 /* move each even cut to the strongest attack within a third of a slice */
-void chop_fit_transients(struct chop *c)
+void fittrans(struct chop *c)
 {
-    struct wave_view *w = c->w;
+    struct wview *w = c->w;
     uint32_t radius, lo, hi, f;
     int x, first, last, best, score, rise, center;
     unsigned k, dist, d;
 
-    check_target(c);
+    chktarget(c);
     if (c->limit) {
         c->parts = c->limit;
-        chop_split_even(c);
+        chopsplit(c);
     }
     if (!c->limit || c->parts < 2)
         goto done;
 
     radius = (c->w->end - c->w->start) / c->parts / 3;
     for (k = 1; k < c->parts; k++) {
-        center = w_column(w, c->cut[k]);
+        center = wcol(w, c->cut[k]);
         lo = c->cut[k] - radius;
         hi = c->cut[k] + radius;
-        if (c->cut[k - 1] + c->min_frames > lo)
-            lo = c->cut[k - 1] + c->min_frames;
-        if (c->cut[k + 1] - c->min_frames < hi)
-            hi = c->cut[k + 1] - c->min_frames;
+        if (c->cut[k - 1] + c->minfrm > lo)
+            lo = c->cut[k - 1] + c->minfrm;
+        if (c->cut[k + 1] - c->minfrm < hi)
+            hi = c->cut[k + 1] - c->minfrm;
 
-        first = w_column(w, lo);
+        first = wcol(w, lo);
         if (first == 0)
             first = 1;
-        last = w_column(w, hi);
+        last = wcol(w, hi);
 
         best = 0;
         score = c->sense;
@@ -351,7 +351,7 @@ void chop_fit_transients(struct chop *c)
         if (!best)
             continue;
 
-        f = chop_column_frame(c, best);
+        f = colframe(c, best);
         if (f >= lo && f <= hi)
             c->cut[k] = f;
     }
@@ -360,9 +360,9 @@ done:
         c->selected = 0;
 }
 
-void chop_detect(struct chop *c)
+void chopdetect(struct chop *c)
 {
-    struct wave_view *w = c->w;
+    struct wview *w = c->w;
     uint32_t f, last;
     unsigned x, hold = 0;
     int prev = 0, a;
@@ -373,9 +373,9 @@ void chop_detect(struct chop *c)
         return;
     }
     c->redetect = 0;
-    set_min_gap(c);
+    setgap(c);
     c->parts = 1;
-    chop_split_even(c);
+    chopsplit(c);
 
     for (x = 0; x < PLOT_COLUMNS && c->parts < MAX_SLICES; x++) {
         a = amplitude(w, x);
@@ -385,11 +385,11 @@ void chop_detect(struct chop *c)
         }
         prev = a;
 
-        f = chop_column_frame(c, x);
+        f = colframe(c, x);
         last = c->cut[c->parts - 1];
         if (f <= last || f >= w->end)
             continue;
-        if (f - last < c->min_frames || w->end - f < c->min_frames)
+        if (f - last < c->minfrm || w->end - f < c->minfrm)
             continue;
 
         c->cut[c->parts] = f;
@@ -398,5 +398,5 @@ void chop_detect(struct chop *c)
         hold = x + 1;
     }
 
-    chop_fit_transients(c);
+    fittrans(c);
 }
