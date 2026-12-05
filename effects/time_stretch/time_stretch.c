@@ -14,11 +14,11 @@
 #define NOBEST      ((int64_t)1 << 62)
 
 typedef struct {
-    int range;      /* search +/- around the nominal position */
-    int cstep;      /* coarse step */
-    int cpts;       /* points compared, coarse */
-    int fpts;       /* points compared, fine */
-    int fine;       /* fine search +/- */
+    int range;
+    int cstep;
+    int cpts;
+    int fpts;
+    int fine;
     int overlap;
 } TSQ;
 
