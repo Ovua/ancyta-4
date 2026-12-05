@@ -87,12 +87,13 @@ int vownfree(void);
 int dspgrab(void);
 int dsptry(void);
 void dsprel(void);
+void vrestore(void);
 
 void sflush(void);
 int freeslots(void);
 uint32_t freesamps(void);
 int salloc(const char *name, uint32_t frames, int stereo);
-void sfree(int id);
+int sfree(int id);
 int snamefree(const char *name);
 uint16_t sdesc(int id);
 uint16_t did(uint16_t desc);

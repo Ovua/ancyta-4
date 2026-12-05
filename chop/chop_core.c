@@ -179,7 +179,7 @@ int chopmake(struct chop *c)
         msg = MSG_BAD_PADS;
         goto fail;
     }
-    if (seqbusy() || vbusy()) {
+    if (seqbusy() || seqlocked() || vbusy()) {
         msg = MSG_BUSY;
         goto fail;
     }
@@ -249,6 +249,7 @@ fail:
         sfree(c->ids[--c->made]);
 unlock:
     if (c->locked) {
+        vrestore();
         seqlock(0);
         dsprel();
         c->locked = 0;

@@ -1,7 +1,5 @@
 #include "bpm.h"
 
-#define PG_WAVE     0
-#define PG_TEMPO    5
 #define BEATS_DEF   4
 #define BEATS_MAX   128
 #define MINUTE      (44100u * 60)
@@ -21,7 +19,7 @@
 static const char *const softkeys[4] = {"- BEAT", "+ BEAT", "APPLY", "BACK"};
 
 /* the whole BPM whose bar count fits START-END best; 0 if none in 40-240 */
-void tempocalc(BPMED *e)
+void tempocalc(EDST *e)
 {
     uint32_t len, total, p, d, best = 0xFFFFFFFFu;
     unsigned b;
@@ -50,7 +48,7 @@ void tempocalc(BPMED *e)
     }
 }
 
-int tempoopen(BPMED *e)
+int tempoopen(EDST *e)
 {
     if (!bpmvisible(e) || !e->count || e->status)
         return TK_WAIT;
@@ -61,7 +59,7 @@ int tempoopen(BPMED *e)
     return TK_REFRESH;
 }
 
-static int setbeats(BPMED *e, int v)
+static int setbeats(EDST *e, int v)
 {
     if (v < 1)
         v = 1;
@@ -72,7 +70,7 @@ static int setbeats(BPMED *e, int v)
     return TK_REFRESH;
 }
 
-int tempokey(BPMED *e, int key)
+int tempokey(EDST *e, int key)
 {
     switch (key) {
     case KEY_F4:
@@ -104,7 +102,7 @@ int tempokey(BPMED *e, int key)
     return setbeats(e, (int16_t)e->draft);
 }
 
-void tempodraw(const BPMED *e)
+void tempodraw(const EDST *e)
 {
     int x;
 

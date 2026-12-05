@@ -19,7 +19,6 @@
 #define MANUAL      0x8000
 #define DRAW_X      98
 #define DRAW_Y      1
-#define FLD_BPM     5
 #define NSLOTS      64
 
 static const uint8_t isqrt[129] = {
@@ -39,18 +38,18 @@ static const uint8_t prior[LAGMAX - LAGMIN + 1] = {
     180, 177, 174, 171, 168, 166, 163, 160, 157, 154, 152, 149, 147, 144, 141, 139
 };
 
-void bpmclear(BPMED *e)
+void bpmclear(EDST *e)
 {
     e->manual = 0;
     bpmcache[CUR] = 0;
 }
 
-int bpmvisible(const BPMED *e)
+int bpmvisible(const EDST *e)
 {
     return e->end >= e->start && e->end - e->start >= MINLEN;
 }
 
-void bpmbegin(BPMED *e)
+void bpmbegin(EDST *e)
 {
     bw->active = 0;
     if (e->request != 1 || e->manual || e->zoom || e->viewst || e->viewlen != e->length)
@@ -81,7 +80,7 @@ static unsigned absdiff(int16_t a, int16_t b)
 }
 
 /* one value every 8 samples: peak level, peak change and zero crossings per 20 ms bin */
-void bpmblock(BPMED *e)
+void bpmblock(EDST *e)
 {
     uint32_t pos = e->position + e->shortsec;
     uint16_t bin, left, n;
@@ -323,7 +322,7 @@ static uint32_t correlate(uint16_t lag, uint16_t step)
     return total;
 }
 
-static int refine(BPMED *e, uint16_t *period)
+static int refine(EDST *e, uint16_t *period)
 {
     uint16_t step = 8, centre, d;
     uint32_t sum;
@@ -362,7 +361,7 @@ static int refine(BPMED *e, uint16_t *period)
     }
 }
 
-static int candidates(BPMED *e)
+static int candidates(EDST *e)
 {
     uint32_t sc, r;
 
@@ -405,7 +404,7 @@ static int candidates(BPMED *e)
     return 0;
 }
 
-static int estimate(BPMED *e)
+static int estimate(EDST *e)
 {
     uint16_t top, period, b;
 
@@ -459,7 +458,7 @@ static int estimate(BPMED *e)
     return -1;
 }
 
-void bpmwindow(BPMED *e)
+void bpmwindow(EDST *e)
 {
     if (bw->active != 1)
         return;
@@ -497,7 +496,7 @@ static void vote(void)
 }
 
 /* sounds over 8 s: 8 s windows, two that agree within 1 BPM decide */
-void bpmfinish(BPMED *e)
+void bpmfinish(EDST *e)
 {
     uint16_t left;
 
@@ -550,13 +549,13 @@ void bpmsave(uint16_t entry)
     *side(entry) = bpmcache[CUR];
 }
 
-void bpmload(BPMED *e, uint16_t entry)
+void bpmload(EDST *e, uint16_t entry)
 {
     e->manual = (bpmcache[entry] | bpmcache[entry + 1] << 8) & MANUAL;
     bpmcache[CUR] = *side(entry);
 }
 
-void bpmdraw(const BPMED *e)
+void bpmdraw(const EDST *e)
 {
     unsigned v;
     int x;
@@ -564,8 +563,8 @@ void bpmdraw(const BPMED *e)
     if (!bpmvisible(e))
         return;
     x = edtext(DRAW_X, DRAW_Y, "BPM");
-    v = fxbpmadj(bpmcache[CUR], e->pitch);
-    if (e->page == 0 && e->field == FLD_BPM && e->digits)
+    v = fxbpmadj(bpmcache[CUR], (int8_t)osdesc(e->desc)[18]);
+    if (e->page == PG_WAVE && e->field == FLD_BPM && e->digits)
         v = e->draft;
 
     if (!v) {
@@ -583,7 +582,7 @@ static int clampbpm(int v)
     return v > BPMMAX ? BPMMAX : v;
 }
 
-void bpmset(BPMED *e, int v)
+void bpmset(EDST *e, int v)
 {
     uint16_t entry, *w;
     int i;
@@ -606,7 +605,7 @@ void bpmset(BPMED *e, int v)
     }
 }
 
-void bpmstep(BPMED *e, int step)
+void bpmstep(EDST *e, int step)
 {
     int v;
 
@@ -622,7 +621,7 @@ void bpmstep(BPMED *e, int step)
     edfastbpm(e);
 }
 
-void bpmcommit(BPMED *e)
+void bpmcommit(EDST *e)
 {
     if (!bpmvisible(e) || !e->digits)
         return;
@@ -630,7 +629,7 @@ void bpmcommit(BPMED *e)
     e->digits = 0;
 }
 
-int bpmrequest(BPMED *e)
+int bpmrequest(EDST *e)
 {
     if (!bpmvisible(e) || !e->count || e->status)
         return 0;

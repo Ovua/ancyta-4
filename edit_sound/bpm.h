@@ -1,6 +1,7 @@
 #ifndef ANCYTA_BPM_H
 #define ANCYTA_BPM_H
 #include <stdint.h>
+#include "editor.h"
 
 #define BPM_NMAX    1000
 #define BPM_NCAND   64
@@ -46,16 +47,6 @@ typedef struct {
     uint8_t cross[BPM_NMAX];
 } BPMWORK;
 
-typedef struct {
-    int16_t request, manual, zoom, scankey;
-    int16_t page, field, digits, draft;
-    int16_t count, status, pending, approx, beats, tbpm;
-    uint16_t desc;
-    uint32_t viewst, viewlen, length, start, end;
-    uint32_t position;
-    uint16_t block, shortsec, shortfrac, channel;
-    int8_t pitch;
-} BPMED;
 
 extern BPMWORK *bw;
 extern uint8_t *bpmcache;
@@ -68,37 +59,28 @@ void bpmbaselayer(void);
 int bpmbaseok(void);
 uint16_t bpmbasetempo(uint16_t bpm);
 uint32_t bpmbaseprior(uint32_t score, uint16_t lag);
-void osscankey(BPMED *e);
-int edtext(int x, int y, const char *s);
-int edint(int x, int y, unsigned v);
+void osscankey(EDST *e);
 unsigned fxbpmadj(unsigned b, int8_t pitch);
-void edcommit(BPMED *e);
-void edzoomreset(BPMED *e);
-void edredraw(BPMED *e);
-void edfastbpm(BPMED *e);
-void edclear(void);
-void edbox(int x, int y, int w, int h);
-void edsoftkeys(const char *const keys[4]);
-void edflush(void);
+void edfastbpm(EDST *e);
 
-void bpmclear(BPMED *e);
-int bpmvisible(const BPMED *e);
-void bpmbegin(BPMED *e);
-void bpmblock(BPMED *e);
-void bpmfinish(BPMED *e);
-void bpmwindow(BPMED *e);
-void bpmdraw(const BPMED *e);
+void bpmclear(EDST *e);
+int bpmvisible(const EDST *e);
+void bpmbegin(EDST *e);
+void bpmblock(EDST *e);
+void bpmfinish(EDST *e);
+void bpmwindow(EDST *e);
+void bpmdraw(const EDST *e);
 void bpmsave(uint16_t entry);
-void bpmload(BPMED *e, uint16_t entry);
-void bpmset(BPMED *e, int v);
-void bpmstep(BPMED *e, int step);
-void bpmcommit(BPMED *e);
-int bpmrequest(BPMED *e);
+void bpmload(EDST *e, uint16_t entry);
+void bpmset(EDST *e, int v);
+void bpmstep(EDST *e, int step);
+void bpmcommit(EDST *e);
+int bpmrequest(EDST *e);
 
 enum { TK_WAIT, TK_REFRESH, TK_BACK, TK_LEAVE };
-void tempocalc(BPMED *e);
-int tempoopen(BPMED *e);
-int tempokey(BPMED *e, int key);
-void tempodraw(const BPMED *e);
+void tempocalc(EDST *e);
+int tempoopen(EDST *e);
+int tempokey(EDST *e, int key);
+void tempodraw(const EDST *e);
 
 #endif
