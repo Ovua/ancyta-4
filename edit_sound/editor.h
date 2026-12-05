@@ -17,13 +17,17 @@ typedef struct {
     uint16_t shortsec, shortfrac;
     uint32_t viewst, viewlen;
     int16_t zoom, zoommode, approx, page;
-    int16_t tune;
+    int16_t tune, group, scale, ndigits;
+    uint16_t zoomdue, playvoice;
+    uint8_t peaks[2 * 236];
     uint16_t confirm, parent, total, done, sid;
     uint8_t index[ED_NSND], marks[ED_NSND];
 } EDST;
 
 uint8_t *osdesc(uint16_t desc);
 extern uint16_t oscursnd;
+extern volatile uint16_t ostick, oswheel;
+void osplaysnd(int slot);
 int seqbusy(void);
 int vbusy(void);
 void vstopall(void);
@@ -50,5 +54,26 @@ void edzoomreset(EDST *e);
 void edredraw(EDST *e);
 void edload(EDST *e);
 void edrebuild(EDST *e);
+void cachefetch(EDST *e);
+int chopfitview(EDST *e);
+void edfastvol(EDST *e);
+void edfastpitch(EDST *e);
+
+int fieldchanged(EDST *e);
+int fieldkey(EDST *e, int key);
+void commitnum(EDST *e);
+void numformat(EDST *e);
+int firstgroup(const EDST *e);
+uint32_t composenum(EDST *e);
+void clampstore(EDST *e, uint32_t v);
+void zoomreset(EDST *e);
+void followcursor(EDST *e);
+void centerview(EDST *e);
+void viewchanged(EDST *e);
+int playsound(EDST *e);
+int volvalue(const EDST *e);
+void volstore(EDST *e, int v);
+int pitchvalue(EDST *e);
+void pitchstore(EDST *e, int v);
 
 #endif
