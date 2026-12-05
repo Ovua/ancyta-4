@@ -3,30 +3,30 @@
         .global _start
 _start:
         .byte 0xE9
-        .word e_show - (. + 2)
+        .word eshow - (. + 2)
         .byte 0xE9
-        .word e_idle - (. + 2)
+        .word eidle - (. + 2)
         .byte 0xE9
-        .word e_close - (. + 2)
+        .word eclose - (. + 2)
         .byte 0xE9
-        .word e_scope - (. + 2)
+        .word escp - (. + 2)
         .byte 0xE9
-        .word e_ret - (. + 2)
+        .word eret - (. + 2)
         .byte 0xE9
-        .word e_ret - (. + 2)
+        .word eret - (. + 2)
         .byte 0xE9
-        .word e_owner - (. + 2)
+        .word eown - (. + 2)
         .byte 0xE9
-        .word e_punch - (. + 2)
+        .word epunch - (. + 2)
         .byte 0xE9
-        .word e_complete - (. + 2)
+        .word edone - (. + 2)
         .byte 0xE9
-        .word e_retry - (. + 2)
+        .word ertry - (. + 2)
         .byte 0xE9
-        .word e_step - (. + 2)
+        .word estep - (. + 2)
 
         .text
-c_entry:
+cent:
         pushfw
         pushaw
         pushw   %ds
@@ -41,24 +41,24 @@ c_entry:
         popfw
         lret
 
-e_show: pushw   %bx
-        movw    $scope_show, %bx
-        jmp     c_call
-e_idle: pushw   %bx
-        movw    $scope_idle, %bx
-        jmp     c_call
-e_close:
+eshow: pushw   %bx
+        movw    $scpshow, %bx
+        jmp     ccall
+eidle: pushw   %bx
+        movw    $scpidle, %bx
+        jmp     ccall
+eclose:
         pushw   %bx
-        movw    $scope_close, %bx
-        jmp     c_call
-e_complete:
+        movw    $scpclose, %bx
+        jmp     ccall
+edone:
         pushw   %bx
-        movw    $scope_live_complete, %bx
-        jmp     c_call
-e_retry:
+        movw    $scplivedone, %bx
+        jmp     ccall
+ertry:
         pushw   %bx
-        movw    $scope_live_retry, %bx
-c_call: pushfw
+        movw    $scplivertry, %bx
+ccall: pushfw
         pushaw
         pushw   %ds
         pushw   %es
@@ -73,17 +73,17 @@ c_call: pushfw
         popw    %bx
         lret
 
-e_scope:
+escp:
         pushw   %ax
         pushw   %bx
         movb    0xA7AF, %bl
         ljmp    $0xDCA2, $0x03E8
-e_ret:  lret
-e_punch:
+eret:  lret
+epunch:
         ljmp    $0x7000, $0x29C3
-e_step: ljmp    $0x7000, $0x29C6
+estep: ljmp    $0x7000, $0x29C6
 
-e_owner:
+eown:
         pushw   %bx
         pushw   %cx
         pushw   %dx
@@ -95,7 +95,7 @@ e_owner:
         movw    %ax, %ds
         cld
         pushw   %bx
-        call    scope_owner_epoch
+        call    scpownep
         addw    $2, %sp
         popw    %es
         popw    %ds
@@ -106,7 +106,7 @@ e_owner:
         popw    %bx
         lret
 
-os_enter:
+osenter:
         popw    %ax
         pushw   %bx
         pushw   %cx
@@ -119,7 +119,7 @@ os_enter:
         movw    $0x8010, %ax
         movw    %ax, %ds
         ret
-os_leave:
+osleave:
         popw    %ax
         popw    %es
         popw    %ds
@@ -131,11 +131,11 @@ os_leave:
         popw    %bp
         ret
 
-        .global os_draw_at
-os_draw_at:
+        .global osdrwat
+osdrwat:
         pushw   %bp
         movw    %sp, %bp
-        call    os_enter
+        call    osenter
         pushw   6(%bp)
         pushw   4(%bp)
         lcall   $0xB1B1, $0x0026
@@ -144,59 +144,59 @@ os_draw_at:
         pushw   8(%bp)
         lcall   $0xB1B1, $0x005B
         addw    $4, %sp
-        call    os_leave
+        call    osleave
 
-        .global os_draw_solo
-os_draw_solo:
+        .global osdrwsolo
+osdrwsolo:
         pushw   %bp
         movw    %sp, %bp
-        call    os_enter
+        call    osenter
         lcall   $0xC303, $0x10A3
-        call    os_leave
+        call    osleave
 
-        .global os_draw_counter
-os_draw_counter:
+        .global osdrwcntr
+osdrwcntr:
         pushw   %bp
         movw    %sp, %bp
-        call    os_enter
+        call    osenter
         lcall   $0x7000, $0x29C9
-        call    os_leave
+        call    osleave
 
-        .global os_live_register
-os_live_register:
+        .global oslivereg
+oslivereg:
         pushw   %bp
         movw    %sp, %bp
-        call    os_enter
+        call    osenter
         lcall   $0x06DF, $0x0140
-        call    os_leave
+        call    osleave
 
-        .global os_cursor_save
-os_cursor_save:
+        .global oscursv
+oscursv:
         pushw   %bp
         movw    %sp, %bp
-        call    os_enter
+        call    osenter
         pushw   %cs
-        pushw   $cur_col
+        pushw   $curcol
         pushw   %cs
-        pushw   $cur_row
+        pushw   $currow
         lcall   $0xB1B1, $0x0081
         addw    $8, %sp
-        call    os_leave
+        call    osleave
 
-        .global os_cursor_restore
-os_cursor_restore:
+        .global oscurrestore
+oscurrestore:
         pushw   %bp
         movw    %sp, %bp
-        call    os_enter
+        call    osenter
         xorw    %ax, %ax
-        movb    %cs:cur_col, %al
+        movb    %cs:curcol, %al
         pushw   %ax
-        movb    %cs:cur_row, %al
+        movb    %cs:currow, %al
         pushw   %ax
         lcall   $0xB1B1, $0x0026
         addw    $4, %sp
-        call    os_leave
+        call    osleave
 
         .data
-cur_row: .byte 0
-cur_col: .byte 0
+currow: .byte 0
+curcol: .byte 0

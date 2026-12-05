@@ -5,37 +5,37 @@ static const char S_DDATA[] = "SONG DATA       ";
 static const char S_DPLAY[] = "SONG            ";
 static const char S_UNUSED[] = "(unused)        ";
 
-static int songc(const song_t *s) { return 0x80 + s->song; }
+static int songc(const SONGST *s) { return 0x80 + s->song; }
 
-uint16_t song_seqcl(const song_t *s, int seq) { return s->clen[seq & 0xFF]; }
+uint16_t songseqcl(const SONGST *s, int seq) { return s->clen[seq & 0xFF]; }
 
-uint16_t song_itlen(const song_t *s, const song_block_t *b)
+uint16_t songitlen(const SONGST *s, const SONGBLK *b)
 {
-    uint32_t v = (uint32_t)song_seqcl(s, b->seq) * b->reps;
+    uint32_t v = (uint32_t)songseqcl(s, b->seq) * b->reps;
     return v > 0xFFFF ? 0xFFFF : (uint16_t)v;
 }
 
-uint16_t song_itend(const song_t *s, const song_block_t *b)
+uint16_t songitend(const SONGST *s, const SONGBLK *b)
 {
-    uint16_t l = song_itlen(s, b);
+    uint16_t l = songitlen(s, b);
     if (!l) return 0;
     uint32_t e = (uint32_t)l + b->bar;
     return e > 0xFFFF ? 0xFFFF : (uint16_t)(e - 1);
 }
 
-uint16_t song_contlen(const song_t *s, int c)
+uint16_t songcontlen(const SONGST *s, int c)
 {
-    if (!(c & 0x80)) return song_seqcl(s, c);
+    if (!(c & 0x80)) return songseqcl(s, c);
     uint16_t m = 0;
     for (int i = 0; i < MAXI; i++)
         if (s->items[i].container == c) {
-            uint16_t e = song_itend(s, &s->items[i]);
+            uint16_t e = songitend(s, &s->items[i]);
             if (e > m) m = e;
         }
     return m;
 }
 
-void song_calcl(song_t *s)
+void songcalcl(SONGST *s)
 {
     memcpy(s->clen, s->seqlen, 98 * 2);
     memset(s->hasc, 0, 98);
@@ -48,9 +48,9 @@ void song_calcl(song_t *s)
     for (int pass = 0; pass < MAXDEP + 2 && !settled; pass++) {
         int changed = 0;
         for (int i = 0; i < MAXI; i++) {
-            song_block_t *b = &s->items[i];
+            SONGBLK *b = &s->items[i];
             if (!b->container || (b->container & 0x80)) continue;
-            uint16_t e = song_itend(s, b);
+            uint16_t e = songitend(s, b);
             if (!e) continue;
             if (e > 9999) e = 9999;
             if (e > s->clen[b->container]) {
@@ -61,15 +61,15 @@ void song_calcl(song_t *s)
         settled = !changed;
     }
     if (!settled) s->deepf = 1;
-    s->sempty = song_contlen(s, songc(s)) == 0;
+    s->sempty = songcontlen(s, songc(s)) == 0;
 }
 
-static int contains_r(const song_t *s, int x, int c, int *lv)
+static int containsr(const SONGST *s, int x, int c, int *lv)
 {
     if (x == c || *lv == 0) return 1;
     (*lv)--;
     for (int i = 0; i < MAXI; i++)
-        if (s->items[i].container == x && contains_r(s, s->items[i].seq, c, lv)) {
+        if (s->items[i].container == x && containsr(s, s->items[i].seq, c, lv)) {
             (*lv)++;
             return 1;
         }
@@ -77,26 +77,26 @@ static int contains_r(const song_t *s, int x, int c, int *lv)
     return 0;
 }
 
-int song_contains(const song_t *s, int x, int c)
+int songcontains(const SONGST *s, int x, int c)
 {
     int lv = MAXDEP + 2;
-    return contains_r(s, x, c, &lv);
+    return containsr(s, x, c, &lv);
 }
 
-static int addflat(song_t *s, int seq, int reps, uint16_t bar)
+static int addflat(SONGST *s, int seq, int reps, uint16_t bar)
 {
     if (s->nflat >= MAXF) {
         s->experr = 1;
         return -1;
     }
-    s->flat[s->nflat++] = (flat_t){(uint8_t)seq, (uint8_t)reps, bar};
+    s->flat[s->nflat++] = (FLAT){(uint8_t)seq, (uint8_t)reps, bar};
     return 0;
 }
 
-int song_expand(song_t *s, int c, uint16_t origin, int depth)
+int songexpand(SONGST *s, int c, uint16_t origin, int depth)
 {
     for (int i = 0; i < MAXI; i++) {
-        song_block_t *b = &s->items[i];
+        SONGBLK *b = &s->items[i];
         if (!b->container || b->container != c) continue;
         uint16_t abs = (uint16_t)(b->bar + origin - 1);
         int q = b->seq;
@@ -109,36 +109,36 @@ int song_expand(song_t *s, int c, uint16_t origin, int depth)
             s->experr = 2;
             return -1;
         }
-        uint16_t len = song_seqcl(s, q);
+        uint16_t len = songseqcl(s, q);
         if (!len) continue;
         for (int r = b->reps; r; r--, abs = (uint16_t)(abs + len)) {
-            if (song_expand(s, q, abs, depth - 1)) return -1;
+            if (songexpand(s, q, abs, depth - 1)) return -1;
             if (s->seqlen[q] && addflat(s, q, 1, abs)) return -1;
         }
     }
     return 0;
 }
 
-static void len1(song_t *s, int q)
+static void len1(SONGST *s, int q)
 {
-    uint16_t n = (uint16_t)os_load_seq(q);
+    uint16_t n = (uint16_t)osldseq(q);
     s->seqlen[q] = n;
     s->seqts[q] = 0;
     if (!n) return;
     uint8_t ev[4096];
-    unsigned k = (unsigned)os_ts_events(ev, sizeof ev);
-    song_tsscan(s, ev, k, n);
+    unsigned k = (unsigned)ostsevents(ev, sizeof ev);
+    songtsscan(s, ev, k, n);
     for (unsigned b = 2; b <= n; b++)
         if (s->tmpts[b] != s->tmpts[1]) return;
     s->seqts[q] = s->tmpts[1];
 }
 
-void song_lens(song_t *s)
+void songlens(SONGST *s)
 {
     for (int q = 1; q <= MAXS; q++) {
         s->seqlen[q] = 0;
         for (int i = 0; i < MAXI; i++) {
-            song_block_t *b = &s->items[i];
+            SONGBLK *b = &s->items[i];
             if (b->container && (b->container == q || b->seq == q)) {
                 len1(s, q);
                 break;
@@ -147,14 +147,14 @@ void song_lens(song_t *s)
     }
 }
 
-int song_len(song_t *s, uint16_t *len)
+int songlen(SONGST *s, uint16_t *len)
 {
-    song_calcl(s);
-    *len = song_contlen(s, songc(s));
+    songcalcl(s);
+    *len = songcontlen(s, songc(s));
     return s->deepf || *len > MAXBAR ? -1 : 0;
 }
 
-void song_buildrows(song_t *s)
+void songbuildrows(SONGST *s)
 {
     unsigned n = 0;
     for (int q = 1; q <= MAXS; q++)
@@ -166,21 +166,21 @@ void song_buildrows(song_t *s)
     s->nrows = (uint8_t)n;
 }
 
-int song_rowof(const song_t *s, int seq)
+int songrowof(const SONGST *s, int seq)
 {
     for (int i = 0; i < s->nrows; i++)
         if (s->rows[i] == seq) return i;
     return 0xFF;
 }
 
-song_block_t *song_selected(song_t *s)
+SONGBLK *songsel(SONGST *s)
 {
     if (s->sel == 0xFF) return NULL;
-    song_block_t *b = &s->items[s->sel];
+    SONGBLK *b = &s->items[s->sel];
     return b->container && b->container == s->cur ? b : NULL;
 }
 
-void song_tsscan(song_t *s, const uint8_t *ev, unsigned n, unsigned bars)
+void songtsscan(SONGST *s, const uint8_t *ev, unsigned n, unsigned bars)
 {
     memset(s->tmpts, 0, (bars + 1) * 2);
     unsigned i = 0;
@@ -206,26 +206,26 @@ void song_tsscan(song_t *s, const uint8_t *ev, unsigned n, unsigned bars)
     }
 }
 
-static unsigned gettsof(song_t *s, int q)
+static unsigned gettsof(SONGST *s, int q)
 {
     unsigned n = s->seqlen[q];
     if (s->seqts[q]) {
         for (unsigned b = 1; b <= n; b++) s->tmpts[b] = s->seqts[q];
         return n;
     }
-    os_load_seq(q);
+    osldseq(q);
     uint8_t ev[4096];
-    unsigned k = (unsigned)os_ts_events(ev, sizeof ev);
-    song_tsscan(s, ev, k, n);
+    unsigned k = (unsigned)ostsevents(ev, sizeof ev);
+    songtsscan(s, ev, k, n);
     return n;
 }
 
-static int ownseqof(const song_t *s, unsigned bar)
+static int ownseqof(const SONGST *s, unsigned bar)
 {
     return s->own[bar] == 0xFF ? 0 : s->flat[s->own[bar]].seq;
 }
 
-static int aligned(const song_t *s, unsigned e, unsigned slen, uint16_t L)
+static int aligned(const SONGST *s, unsigned e, unsigned slen, uint16_t L)
 {
     unsigned bar = s->flat[e].bar, total = s->flat[e].reps * slen, sb = 1;
     for (; total && bar <= L; total--, bar++) {
@@ -235,7 +235,7 @@ static int aligned(const song_t *s, unsigned e, unsigned slen, uint16_t L)
     return 1;
 }
 
-void song_mkts(song_t *s, uint16_t L)
+void songmkts(SONGST *s, uint16_t L)
 {
     if (L > MAXBAR) L = MAXBAR;
     memset(s->own, 0xFF, sizeof s->own);
@@ -272,73 +272,73 @@ void song_mkts(song_t *s, uint16_t L)
     }
 }
 
-static int own_seq(int q, const char *expect)
+static int ownseq(int q, const char *expect)
 {
     char n[17];
-    os_seq_name(q, -1, n);
+    osseqnm(q, -1, n);
     return !memcmp(n, expect, 16) || !memcmp(n, S_UNUSED, 16);
 }
 
-int song_render(song_t *s)
+int songrender(SONGST *s)
 {
     uint16_t L;
     s->stale = 0;
-    if (!own_seq(T_SEQ, S_DPLAY)) { s->msg = "SEQ 98 IN USE: PLEASE CLEAR IT"; goto fail; }
-    song_lens(s);
-    if (song_len(s, &L)) { s->msg = s->deepf ? "MAX 8 LEVELS" : "SONG TOO LONG (MAX 999 BARS)"; goto fail; }
+    if (!ownseq(T_SEQ, S_DPLAY)) { s->msg = "SEQ 98 IN USE: PLEASE CLEAR IT"; goto fail; }
+    songlens(s);
+    if (songlen(s, &L)) { s->msg = s->deepf ? "MAX 8 LEVELS" : "SONG TOO LONG (MAX 999 BARS)"; goto fail; }
     s->nflat = 0;
     s->experr = 0;
-    if (song_expand(s, songc(s), 1, MAXDEP)) {
+    if (songexpand(s, songc(s), 1, MAXDEP)) {
         s->msg = s->experr == 2 ? "MAX 8 LEVELS" : "TOO MANY EXPANDED BLOCKS (MAX 250)";
         goto fail;
     }
-    song_mkts(s, L);
-    os_unload_player();
-    os_delete_seq(T_SEQ);
+    songmkts(s, L);
+    osunloadplayer();
+    osdeleteseq(T_SEQ);
     if (!s->nflat) {
-        os_select_seq(s->prevseq);
+        osselseq(s->prevseq);
         return 0;
     }
     unsigned lo = 0;
     for (unsigned e = 1; e < s->nflat; e++)
         if (s->flat[e].bar < s->flat[lo].bar) lo = e;
-    if (os_copy_seq(s->flat[lo].seq, T_SEQ)) goto rerr;
-    int b1 = os_load_seq(T_SEQ);
+    if (oscopyseq(s->flat[lo].seq, T_SEQ)) goto rerr;
+    int b1 = osldseq(T_SEQ);
     if (!b1) goto rerr;
     for (int end = L; end;) {
         uint16_t ts = s->tsa[end];
         int st = end;
         while (st > 1 && s->tsa[st - 1] == ts) st--;
-        int r = os_insert_bars(end - st + 1, ts & 0xFF, ts >> 8);
-        os_reload_player();
+        int r = osinsertbars(end - st + 1, ts & 0xFF, ts >> 8);
+        osreloadplayer();
         if (r < 0) goto rerr;
         end = st - 1;
     }
-    os_delete_bars(L + 1, L + b1 + 1);
-    if (os_load_seq(T_SEQ) != L) goto rerr;
+    osdeletebars(L + 1, L + b1 + 1);
+    if (osldseq(T_SEQ) != L) goto rerr;
     for (unsigned e = 0; e < s->nflat; e++) {
-        flat_t *f = &s->flat[e];
+        FLAT *f = &s->flat[e];
         if (s->fal[e]) {
-            if (os_copy_events(f->seq, s->seqlen[f->seq] + 1, f->reps, f->bar, T_SEQ)) goto rerr;
+            if (oscopyevents(f->seq, s->seqlen[f->seq] + 1, f->reps, f->bar, T_SEQ)) goto rerr;
         } else {
             uint16_t bar = f->bar;
             for (int r = f->reps; r; r--, bar = (uint16_t)(bar + s->seqlen[f->seq]))
-                if (os_copy_events(f->seq, s->seqlen[f->seq] + 1, 1, bar, T_SEQ)) goto rerr;
+                if (oscopyevents(f->seq, s->seqlen[f->seq] + 1, 1, bar, T_SEQ)) goto rerr;
         }
     }
-    os_select_seq(T_SEQ);
-    os_set_seq_name(T_SEQ, -1, S_DPLAY);
-    song_set_loop(s);
+    osselseq(T_SEQ);
+    ossetseqnm(T_SEQ, -1, S_DPLAY);
+    songsetloop(s);
     return 0;
 rerr:
     s->msg = "BUILD ERROR (MEMORY FULL?)";
 fail:
     s->stale = 1;
-    os_select_seq(s->prevseq);
+    osselseq(s->prevseq);
     return -1;
 }
 
-unsigned song_mkblob(song_t *s)
+unsigned songmkblob(SONGST *s)
 {
     uint8_t *p = s->blob;
     p[0] = 'R';
@@ -348,7 +348,7 @@ unsigned song_mkblob(song_t *s)
     memcpy(p + 4 + sizeof s->snames, s->sloop, sizeof s->sloop);
     unsigned k = 4 + sizeof s->snames + sizeof s->sloop, n = 0;
     for (int i = 0; i < MAXI; i++) {
-        song_block_t *b = &s->items[i];
+        SONGBLK *b = &s->items[i];
         if (!b->container) continue;
         p[k++] = b->container;
         p[k++] = b->seq;
@@ -365,7 +365,7 @@ unsigned song_mkblob(song_t *s)
     return k;
 }
 
-void song_enc(song_t *s, unsigned n)
+void songenc(SONGST *s, unsigned n)
 {
     char *d = s->cbuf;
     for (unsigned i = 0; i < n; i += 3, d += 4) {
@@ -378,7 +378,7 @@ void song_enc(song_t *s, unsigned n)
     while (d < s->cbuf + NTRK * 16) *d++ = '0';
 }
 
-void song_dec(song_t *s)
+void songdec(SONGST *s)
 {
     const char *c = s->cbuf;
     for (unsigned i = 0; i < BLOBMAX; i += 3, c += 4) {
@@ -393,37 +393,37 @@ void song_dec(song_t *s)
     }
 }
 
-static unsigned tracks_for(unsigned n)
+static unsigned tracksfor(unsigned n)
 {
     return ((n + 2) / 3 * 4 + 15) / 16;
 }
 
-static int mk99(song_t *s)
+static int mk99(SONGST *s)
 {
-    if (!own_seq(D_SEQ, S_DDATA)) return -1;
+    if (!ownseq(D_SEQ, S_DDATA)) return -1;
     char n[17];
-    os_seq_name(D_SEQ, -1, n);
+    osseqnm(D_SEQ, -1, n);
     if (!memcmp(n, S_UNUSED, 16)) {
-        os_create_seq(D_SEQ);
-        os_set_seq_name(D_SEQ, -1, S_DDATA);
+        oscreateseq(D_SEQ);
+        ossetseqnm(D_SEQ, -1, S_DDATA);
         s->savok = 0;
     }
     return 0;
 }
 
-void song_save(song_t *s)
+void songsv(SONGST *s)
 {
-    if (!os_transport_idle()) {
+    if (!ostransportidle()) {
         s->pend = 1;
         return;
     }
     s->pend = 0;
-    int cur = os_current_seq(), wrote = 0;
+    int cur = oscurseq(), wrote = 0;
     if (mk99(s)) s->msg = "SEQ 99 IN USE: SONG NOT SAVED";
     else {
-        unsigned n = song_mkblob(s);
-        song_enc(s, n);
-        unsigned nt = tracks_for(n);
+        unsigned n = songmkblob(s);
+        songenc(s, n);
+        unsigned nt = tracksfor(n);
         for (unsigned t = 0; t < nt; t++) {
             char *c = s->cbuf + t * 16;
             if (s->savok && !memcmp(c, s->saved + t * 16, 16)) continue;
@@ -431,42 +431,42 @@ void song_save(song_t *s)
             char name[17];
             memcpy(name, c, 16);
             name[16] = 0;
-            os_set_seq_name(D_SEQ, (int)t + 1, name);
+            ossetseqnm(D_SEQ, (int)t + 1, name);
             memcpy(s->saved + t * 16, c, 16);
         }
         if (wrote) s->savok = 1;
     }
-    if (wrote || cur != os_current_seq()) os_select_seq(cur);
+    if (wrote || cur != oscurseq()) osselseq(cur);
 }
 
-void song_clear(song_t *s)
+void songclear(SONGST *s)
 {
     memset(s->items, 0, sizeof s->items);
     memset(s->snames, ' ', sizeof s->snames);
     memset(s->sloop, 0, sizeof s->sloop);
 }
 
-void song_load(song_t *s)
+void songld(SONGST *s)
 {
     char n[17];
     s->loaded = 1;
-    song_clear(s);
+    songclear(s);
     s->savok = 0;
-    os_seq_name(D_SEQ, -1, n);
+    osseqnm(D_SEQ, -1, n);
     if (memcmp(n, S_DDATA, 16)) return;
     unsigned nt = NTRK, blen = 0;
     for (unsigned t = 0; t < nt; t++) {
-        os_seq_name(D_SEQ, (int)t + 1, n);
+        osseqnm(D_SEQ, (int)t + 1, n);
         memcpy(s->cbuf + t * 16, n, 16);
         memcpy(s->saved + t * 16, n, 16);
         if (t == 0) {
-            song_dec(s);
+            songdec(s);
             if (s->blob[0] != 'R' || s->blob[1] != 'S' || s->blob[2] != 2 || s->blob[3] > MAXI) return;
             blen = s->blob[3] * 5u + 4 + sizeof s->snames + sizeof s->sloop + 2;
-            nt = tracks_for(blen);
+            nt = tracksfor(blen);
         }
     }
-    song_dec(s);
+    songdec(s);
     unsigned k = blen - 2;
     uint16_t sum = 0;
     for (unsigned i = 0; i < k; i++) sum = (uint16_t)(sum + s->blob[i]);
@@ -475,15 +475,15 @@ void song_load(song_t *s)
     memcpy(s->sloop, s->blob + 4 + sizeof s->snames, sizeof s->sloop);
     const uint8_t *p = s->blob + 4 + sizeof s->snames + sizeof s->sloop;
     for (unsigned i = 0; i < s->blob[3]; i++, p += 5)
-        s->items[i] = (song_block_t){p[0], p[1], (uint16_t)(p[2] | p[3] << 8), p[4]};
+        s->items[i] = (SONGBLK){p[0], p[1], (uint16_t)(p[2] | p[3] << 8), p[4]};
     s->savok = 1;
-    song_sanity(s);
+    songsanity(s);
 }
 
-void song_sanity(song_t *s)
+void songsanity(SONGST *s)
 {
     for (int i = 0; i < MAXI; i++) {
-        song_block_t *b = &s->items[i];
+        SONGBLK *b = &s->items[i];
         uint8_t c = b->container;
         if (!c) continue;
         int bad;

@@ -3,9 +3,9 @@
 #include <stdint.h>
 #include <stddef.h>
 
-typedef struct { int size, decay, damp, predelay_ms, mix; } reverb_params_t;
+typedef struct { int size, decay, damp, predelayms, mix; } RVBPARS;
 
-void reverb_process(const int16_t *l, const int16_t *r, size_t n,
-                    const reverb_params_t *p, size_t n_out, int16_t *out_l, int16_t *out_r);
+void rvbproc(const int16_t *l, const int16_t *r, size_t n,
+                    const RVBPARS *p, size_t nout, int16_t *outl, int16_t *outr);
 
 #endif

@@ -3,12 +3,12 @@
 #include <stdint.h>
 #include <stddef.h>
 
-enum ts_mode { TS_MUSIC = 0, TS_DRUMS = 1 };
-enum ts_quality { TS_FAST = 0, TS_MEDIUM = 1, TS_HIGH = 2 };
+enum tsmode { TS_MUSIC = 0, TS_DRUMS = 1 };
+enum tsquality { TS_FAST = 0, TS_MEDIUM = 1, TS_HIGH = 2 };
 
-size_t ts_output_length(size_t n, int from_bpm, int to_bpm);
-size_t ts_stretch(const int16_t *x, size_t n, int from_bpm, int to_bpm,
-                  enum ts_mode mode, enum ts_quality q, int16_t *out);
-size_t ts_attacks(const int16_t *x, size_t n, uint32_t *pos, size_t max);
+size_t tsoutlen(size_t n, int frombpm, int tobpm);
+size_t tsstr(const int16_t *x, size_t n, int frombpm, int tobpm,
+                  enum tsmode mode, enum tsquality q, int16_t *out);
+size_t tsattacks(const int16_t *x, size_t n, uint32_t *pos, size_t max);
 
 #endif

@@ -8,13 +8,13 @@ static const int APR[2] = {579, 464};
 
 static inline int32_t sat(int32_t v) { return v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
 
-void reverb_process(const int16_t *xl, const int16_t *xr, size_t n,
-                    const reverb_params_t *p, size_t n_out, int16_t *out_l, int16_t *out_r)
+void rvbproc(const int16_t *xl, const int16_t *xr, size_t n,
+                    const RVBPARS *p, size_t nout, int16_t *outl, int16_t *outr)
 {
     int cl[4];
     for (int j = 0; j < 4; j++) cl[j] = (CB[j] * (50 + p->size / 2) / 100) / 4;
     int32_t fb = 22938 + p->decay * 92, dmp = p->damp * 131, wet = p->mix * 327, dry = (100 - p->mix) * 327;
-    int pre = p->predelay_ms * 11;
+    int pre = p->predelayms * 11;
     int32_t *cb[4], ci[4] = {0}, filt[4] = {0};
     for (int j = 0; j < 4; j++) cb[j] = calloc(cl[j], sizeof(int32_t));
     int apn[2][2] = {{APL[0] / 4, APL[1] / 4}, {APR[0] / 4, APR[1] / 4}};
@@ -24,7 +24,7 @@ void reverb_process(const int16_t *xl, const int16_t *xr, size_t n,
     int32_t *pd = calloc(pre > 0 ? pre : 1, sizeof(int32_t));
     int pi = 0;
     int32_t wp[2] = {0, 0};
-    size_t blocks = (n_out + 3) / 4;
+    size_t blocks = (nout + 3) / 4;
     int16_t *tl = malloc(sizeof(int16_t) * blocks * 4), *tr = malloc(sizeof(int16_t) * blocks * 4);
     // better for loop... Ivan check pls
     for (size_t k = 0; k < blocks; k++) {
@@ -61,8 +61,8 @@ void reverb_process(const int16_t *xl, const int16_t *xr, size_t n,
             wp[c] = w;
         }
     }
-    memcpy(out_l, tl, sizeof(int16_t) * n_out);
-    memcpy(out_r, tr, sizeof(int16_t) * n_out);
+    memcpy(outl, tl, sizeof(int16_t) * nout);
+    memcpy(outr, tr, sizeof(int16_t) * nout);
     free(tl); free(tr); free(pd);
     for (int j = 0; j < 4; j++) free(cb[j]);
     for (int c = 0; c < 2; c++) for (int j = 0; j < 2; j++) free(ap[c][j]);

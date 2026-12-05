@@ -4,7 +4,7 @@ static const uint8_t NFAC[14] = {0, 6, 8, 12, 16, 18, 24, 32, 36, 48, 72, 96, 14
 static const char *const NOTES[14] = {"OFF", "1/32", "1/16T", "1/16", "1/8T", "1/16.", "1/8",
                                       "1/4T", "1/8.", "1/4", "1/4.", "1/2", "1/2.", "1/1"};
 static const char *const PRESETS[7] = {"FX OFF", "SLAP", "ECHO 1/4", "DOTTED", "PING-PONG", "ROOM", "DOUBLER"};
-static const delay_t PR[7][3] = {
+static const DLYCFG PR[7][3] = {
     {{0, 50, 333, 0, 0}, {0, 50, 666, 0, 0}, {0, 50, 999, 0, 0}},
     {{60, 50, 90, 0, 0}, {0, 50, 666, 0, 0}, {0, 50, 999, 0, 0}},
     {{50, 50, 500, 40, 9}, {0, 50, 666, 0, 0}, {0, 50, 999, 0, 0}},
@@ -14,14 +14,14 @@ static const delay_t PR[7][3] = {
     {{70, 100, 15, 0, 0}, {60, 0, 27, 0, 0}, {0, 50, 999, 0, 0}},
 };
 
-int tempo_tenths(uint16_t base, uint16_t factor)
+int tmpotenths(uint16_t base, uint16_t factor)
 {
     uint32_t p = (uint32_t)base * factor;
     int t = (int)((p + (1u << 10)) >> 11);
     return t > 3000 ? 3000 : t < 300 ? 300 : t;
 }
 
-int delay_ms(int nv, int tempo)
+int dlyms(int nv, int tempo)
 {
     if (nv <= 0 || nv > 13) return 0;
     uint32_t ms = (uint32_t)NFAC[nv] * 12500u / (uint32_t)tempo;
@@ -29,10 +29,10 @@ int delay_ms(int nv, int tempo)
     return ms ? (int)ms : 1;
 }
 
-const char *delay_note_name(int nv) { return NOTES[nv < 0 || nv > 13 ? 0 : nv]; }
-const char *delay_preset_name(int p) { return PRESETS[p < 0 || p > 6 ? 0 : p]; }
+const char *dlynotenm(int nv) { return NOTES[nv < 0 || nv > 13 ? 0 : nv]; }
+const char *dlyprenm(int p) { return PRESETS[p < 0 || p > 6 ? 0 : p]; }
 
-int delay_preset(int p, delay_t out[3])
+int dlypre(int p, DLYCFG out[3])
 {
     if (p < 0 || p > 6) return -1;
     for (int i = 0; i < 3; i++) out[i] = PR[p][i];

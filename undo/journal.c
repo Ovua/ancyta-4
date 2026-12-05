@@ -1,17 +1,17 @@
 #include "journal.h"
 #include <string.h>
 
-uint32_t j_linear(uint16_t off, uint16_t seg)
+uint32_t jlinear(uint16_t off, uint16_t seg)
 {
     return ((uint32_t)seg << 4) + off;
 }
 
-static uint32_t rec_addr(const j_record_t *r)
+static uint32_t recaddr(const JREC *r)
 {
-    return j_linear(r->off, r->seg);
+    return jlinear(r->off, r->seg);
 }
 
-void j_clear(journal_t *j)
+void jclear(JRN *j)
 {
     memset(j->journal, 0, sizeof j->journal);
     memset(j->oldmap, 0, sizeof j->oldmap);
@@ -20,20 +20,20 @@ void j_clear(journal_t *j)
     j->requests = 0;
 }
 
-void j_init(journal_t *j)
+void jinit(JRN *j)
 {
     memset(j, 0, sizeof *j);
     memset(j->before, 0xFF, sizeof j->before);
-    producer_epoch = 1;
+    producerep = 1;
     j->epoch = 1;
     j->lifetime = 1;
     j->active = 1;
 }
 
-static j_entry_t *find_alias(journal_t *j, uint32_t a)
+static JENT *findalias(JRN *j, uint32_t a)
 {
     for (int i = 0; i < J_ENTRIES; i++) {
-        j_entry_t *e = &j->journal[i];
+        JENT *e = &j->journal[i];
         if (!e->state) continue;
         for (int k = 0; k < J_ALIASES; k++)
             if (e->alias[k] == a) return e;
@@ -41,29 +41,29 @@ static j_entry_t *find_alias(journal_t *j, uint32_t a)
     return 0;
 }
 
-static j_entry_t *find_id(journal_t *j, uint16_t id)
+static JENT *findid(JRN *j, uint16_t id)
 {
     for (int i = 0; i < J_ENTRIES; i++)
         if (j->journal[i].state && j->journal[i].id == id) return &j->journal[i];
     return 0;
 }
 
-static void add_alias(j_entry_t *e, uint32_t a)
+static void addalias(JENT *e, uint32_t a)
 {
     for (int k = 0; k < J_ALIASES; k++)
         if (e->alias[k] == a) return;
-    e->alias[e->next_alias] = a;
-    e->next_alias = (uint8_t)((e->next_alias + 1) & 3);
+    e->alias[e->nxtalias] = a;
+    e->nxtalias = (uint8_t)((e->nxtalias + 1) & 3);
 }
 
-static void invalidate_alias(journal_t *j, uint32_t a)
+static void invalidatealias(JRN *j, uint32_t a)
 {
     for (int i = 0; i < J_ENTRIES; i++)
         for (int k = 0; k < J_ALIASES; k++)
             if (j->journal[i].alias[k] == a) j->journal[i].alias[k] = 0;
 }
 
-int j_queue(journal_t *j, const j_record_t *r, uint16_t epoch)
+int jqueue(JRN *j, const JREC *r, uint16_t epoch)
 {
     if (!j->lifetime || j->active != 1) return 0;
     if (j->lock) {
@@ -84,54 +84,54 @@ int j_queue(journal_t *j, const j_record_t *r, uint16_t epoch)
     return 0;
 }
 
-static void advance(journal_t *j)
+static void advance(JRN *j)
 {
     j->qtail = (uint16_t)((j->qtail + 1) & (J_QUEUE - 1));
 }
 
-static void rec_old(journal_t *j, const j_record_t *r, uint32_t a, uint16_t id)
+static void recold(JRN *j, const JREC *r, uint32_t a, uint16_t id)
 {
-    j_old_t *o = &j->oldmap[r->note & 0x7F];
+    JOLD *o = &j->oldmap[r->note & 0x7F];
     o->id = id;
     o->addr = a;
     memcpy(o->ev, r->data, EV_LEN);
     o->valid = 1;
 }
 
-static void rec_new(journal_t *j, const j_record_t *r)
+static void recnew(JRN *j, const JREC *r)
 {
-    uint32_t a = rec_addr(r);
-    invalidate_alias(j, a);
-    j_entry_t *e = &j->journal[j->jslot];
+    uint32_t a = recaddr(r);
+    invalidatealias(j, a);
+    JENT *e = &j->journal[j->jslot];
     memset(e, 0, sizeof *e);
     e->state = 1;
     e->seq = r->seq;
     e->note = r->note;
     e->track = r->data[1];
     if (++j->nextid == 0) {
-        j_clear(j);
+        jclear(j);
         j->nextid++;
         return;
     }
     e->id = j->nextid;
     j->pending[r->note & 0x7F] = e->id;
-    add_alias(e, a);
+    addalias(e, a);
     memcpy(e->ev, r->data, EV_LEN);
-    j_old_t *o = &j->oldmap[r->note & 0x7F];
+    JOLD *o = &j->oldmap[r->note & 0x7F];
     if (r->before == 0xFF) o->valid = 0;
     else if (o->valid) {
         e->parent = o->id;
-        e->has_before = 1;
+        e->hasbefore = 1;
         memcpy(e->before, o->ev, EV_LEN);
         o->valid = 0;
     }
     j->jslot = (uint16_t)((j->jslot + 1) & (J_ENTRIES - 1));
 }
 
-static void rec_duration(journal_t *j, const j_record_t *r, int complete)
+static void recduration(JRN *j, const JREC *r, int complete)
 {
     uint16_t *p = &j->pending[r->note & 0x7F];
-    j_entry_t *e = find_id(j, *p);
+    JENT *e = findid(j, *p);
     if (!e) return;
     if (complete) e->ev[4] = r->data[0];
     e->ev[5] = r->data[1];
@@ -140,10 +140,10 @@ static void rec_duration(journal_t *j, const j_record_t *r, int complete)
     *p = 0;
 }
 
-static void rec_move(journal_t *j, const j_record_t *r)
+static void recmove(JRN *j, const JREC *r)
 {
-    uint32_t src = rec_addr(r);
-    uint32_t dst = j_linear((uint16_t)(r->data[0] | r->data[1] << 8), (uint16_t)(r->data[2] | r->data[3] << 8));
+    uint32_t src = recaddr(r);
+    uint32_t dst = jlinear((uint16_t)(r->data[0] | r->data[1] << 8), (uint16_t)(r->data[2] | r->data[3] << 8));
     uint32_t len = (uint32_t)(r->data[4] | r->data[5] << 8) | (uint32_t)(r->data[6] | r->data[7] << 8) << 16;
     for (int i = 0; i < J_ENTRIES; i++)
         for (int k = 0; k < J_ALIASES; k++) {
@@ -157,23 +157,23 @@ static void rec_move(journal_t *j, const j_record_t *r)
         }
 }
 
-static void rec_live(journal_t *j, const j_record_t *r)
+static void reclive(JRN *j, const JREC *r)
 {
-    uint32_t a = rec_addr(r);
-    j_entry_t *e = find_alias(j, a);
+    uint32_t a = recaddr(r);
+    JENT *e = findalias(j, a);
     if (e && !memcmp(r->data, e->ev, 5)) {
         j->pending[r->note & 0x7F] = e->id;
         return;
     }
-    j_record_t n = *r;
+    JREC n = *r;
     n.before = 0xFF;
-    rec_new(j, &n);
+    recnew(j, &n);
 }
 
-void j_idle(journal_t *j)
+void jidle(JRN *j)
 {
     if (j->qover) {
-        j_clear(j);
+        jclear(j);
         j->qtail = j->qhead;
         j->qover = 0;
         j->notice = N_LOST;
@@ -181,94 +181,94 @@ void j_idle(journal_t *j)
     uint16_t seq = *jos->seqnum;
     if (j->jseq != seq) {
         uint16_t req = seq == j->requestseq ? j->requests : 0;
-        j_clear(j);
+        jclear(j);
         j->requests = req;
         j->jseq = seq;
     }
     for (;;) {
         if (j->qtail == j->qhead) return;
-        const j_record_t *r = &j->queue[j->qtail];
+        const JREC *r = &j->queue[j->qtail];
         uint16_t ep = j->qepoch[j->qtail];
         if (r->seq != *jos->seqnum) break;
         if (ep != j->epoch) {
-            if (ep == producer_epoch) {
-                j->epoch = os_sync_epoch();
+            if (ep == producerep) {
+                j->epoch = ossyncep();
                 continue;
             }
-            if (r->type == R_OLD) rec_old(j, r, rec_addr(r), 0);
+            if (r->type == R_OLD) recold(j, r, recaddr(r), 0);
             break;
         }
         switch (r->type) {
-        case R_LIVE: rec_live(j, r); break;
-        case R_NEW: rec_new(j, r); break;
+        case R_LIVE: reclive(j, r); break;
+        case R_NEW: recnew(j, r); break;
         case R_OLD: {
-            uint32_t a = rec_addr(r);
-            j_entry_t *e = find_alias(j, a);
-            rec_old(j, r, a, e ? e->id : 0);
+            uint32_t a = recaddr(r);
+            JENT *e = findalias(j, a);
+            recold(j, r, a, e ? e->id : 0);
             break;
         }
-        case R_COMPLETE: rec_duration(j, r, 1); break;
-        case R_SHORT: rec_duration(j, r, 0); break;
+        case R_COMPLETE: recduration(j, r, 1); break;
+        case R_SHORT: recduration(j, r, 0); break;
         case R_COPY_OLD: {
-            j_old_t *o = &j->oldmap[r->note & 0x7F];
+            JOLD *o = &j->oldmap[r->note & 0x7F];
             o->valid = 0;
-            j_entry_t *e = find_id(j, o->id);
+            JENT *e = findid(j, o->id);
             if (e) {
-                uint32_t a = rec_addr(r);
-                invalidate_alias(j, a);
-                add_alias(e, a);
+                uint32_t a = recaddr(r);
+                invalidatealias(j, a);
+                addalias(e, a);
             }
             break;
         }
         case R_DIRECT: {
-            j_entry_t *e = find_alias(j, j_linear((uint16_t)(r->data[0] | r->data[1] << 8), (uint16_t)(r->data[2] | r->data[3] << 8)));
+            JENT *e = findalias(j, jlinear((uint16_t)(r->data[0] | r->data[1] << 8), (uint16_t)(r->data[2] | r->data[3] << 8)));
             if (e) {
-                uint32_t a = rec_addr(r);
-                invalidate_alias(j, a);
-                add_alias(e, a);
+                uint32_t a = recaddr(r);
+                invalidatealias(j, a);
+                addalias(e, a);
             }
             break;
         }
-        case R_MOVE: rec_move(j, r); break;
+        case R_MOVE: recmove(j, r); break;
         }
         break;
     }
     advance(j);
 }
 
-static int in_seq(uint32_t a)
+static int inseq(uint32_t a)
 {
-    return a < 0x80000 && (a & 0xFFFF) <= 0xFFF9 && a >= jos->seq_start && a + 7 <= jos->seq_end;
+    return a < 0x80000 && (a & 0xFFFF) <= 0xFFF9 && a >= jos->seqst && a + 7 <= jos->seqend;
 }
 
-static void undo_old_buffer(journal_t *j, j_entry_t *e)
+static void undooldbuf(JRN *j, JENT *e)
 {
     uint8_t n = e->note & 0x7F;
-    j_old_t *o = &j->oldmap[n];
+    JOLD *o = &j->oldmap[n];
     if (!o->valid || o->id != e->id) return;
-    if (!e->has_before) {
+    if (!e->hasbefore) {
         o->valid = 0;
-        jos->note_before[n] = 0xFF;
-        if (jos->note_state[n] == 0xFD) jos->note_state[n] = 0xFF;
+        jos->notebefore[n] = 0xFF;
+        if (jos->notesta[n] == 0xFD) jos->notesta[n] = 0xFF;
         return;
     }
-    jos->note_kind[n] = e->before[0] & 7;
-    jos->note_before[n] = e->before[3];
-    jos->note_aux[n] = e->before[4];
-    jos->note_word[n] = (uint16_t)(e->before[5] | e->before[6] << 8);
+    jos->notekind[n] = e->before[0] & 7;
+    jos->notebefore[n] = e->before[3];
+    jos->noteaux[n] = e->before[4];
+    jos->noteword[n] = (uint16_t)(e->before[5] | e->before[6] << 8);
     o->id = e->parent;
     memcpy(o->ev, e->before, EV_LEN);
 }
 
-int j_undo(journal_t *j)
+int jundo(JRN *j)
 {
-    if (!j->requests || producer_epoch != j->epoch || j->qhead != j->qtail || j->qover) return 0;
-    (*jos->seq_lock_cnt)++;
+    if (!j->requests || producerep != j->epoch || j->qhead != j->qtail || j->qover) return 0;
+    (*jos->seqlockcnt)++;
     int done = 0;
     for (int i = 0; i < J_NOTES; i++)
-        if (jos->note_state[i] < 0x80) goto out;
+        if (jos->notesta[i] < 0x80) goto out;
     for (;;) {
-        j_entry_t *top = 0;
+        JENT *top = 0;
         for (int i = 0; i < J_ENTRIES; i++)
             if (j->journal[i].state && (!top || j->journal[i].id > top->id)) top = &j->journal[i];
         if (!top) {
@@ -279,7 +279,7 @@ int j_undo(journal_t *j)
         int live = 0;
         for (int k = 0; k < J_ALIASES; k++) {
             uint32_t a = top->alias[k];
-            if (in_seq(a) && !memcmp(os_lin(a), top->ev, EV_LEN)) live++;
+            if (inseq(a) && !memcmp(oslin(a), top->ev, EV_LEN)) live++;
             else top->alias[k] = 0;
         }
         if (!live) {
@@ -288,18 +288,18 @@ int j_undo(journal_t *j)
         }
         for (int k = 0; k < J_ALIASES; k++) {
             if (!top->alias[k]) continue;
-            uint8_t *p = os_lin(top->alias[k]);
-            if (top->has_before) memcpy(p, top->before, EV_LEN);
+            uint8_t *p = oslin(top->alias[k]);
+            if (top->hasbefore) memcpy(p, top->before, EV_LEN);
             else {
                 p[0] = 0x88;
                 memset(p + 1, 0, 6);
             }
         }
-        undo_old_buffer(j, top);
-        j_entry_t *par = top->parent ? find_id(j, top->parent) : 0;
+        undooldbuf(j, top);
+        JENT *par = top->parent ? findid(j, top->parent) : 0;
         if (par)
             for (int k = 0; k < J_ALIASES; k++)
-                if (top->alias[k]) add_alias(par, top->alias[k]);
+                if (top->alias[k]) addalias(par, top->alias[k]);
         top->state = 0;
         j->notice = N_UNDONE;
         break;
@@ -309,13 +309,13 @@ int j_undo(journal_t *j)
     j->valid = 0;
     done = 1;
 out:
-    (*jos->seq_lock_cnt)--;
+    (*jos->seqlockcnt)--;
     return done;
 }
 
-void j_key(journal_t *j)
+void jkey(JRN *j)
 {
-    j->key_epoch = producer_epoch;
+    j->keyep = producerep;
     j->native = 0;
     uint16_t s = *jos->seqnum;
     if (s != j->requestseq) {
@@ -325,49 +325,49 @@ void j_key(journal_t *j)
     if (j->requests < 64) j->requests++;
 }
 
-void j_run(journal_t *j, int gate)
+void jrun(JRN *j, int gate)
 {
     if (gate == 1) return;
     if (gate == 3) {
         if (j->lifetime == 1 && j->active == 1) return;
-        j_init(j);
+        jinit(j);
     } else if (!j->lifetime || (j->active != 1 && gate == 2)) {
         j->native = 1;
         return;
     } else if (j->active != 1)
-        j_init(j);
+        jinit(j);
     if (gate == 2) {
-        j_key(j);
+        jkey(j);
         return;
     }
     for (int i = 0; i < 64; i++) {
-        j_idle(j);
+        jidle(j);
         if (j->qhead == j->qtail) {
-            j_undo(j);
+            jundo(j);
             return;
         }
     }
 }
 
-void j_before_note(journal_t *j, uint8_t note)
+void jbeforenote(JRN *j, uint8_t note)
 {
     note &= 0x7F;
     if (j->lifetime) {
-        j->before[note] = jos->note_before[note];
-        j->owners[note] = producer_epoch;
+        j->before[note] = jos->notebefore[note];
+        j->owners[note] = producerep;
     }
-    jos->note_before[note] = 0xFF;
+    jos->notebefore[note] = 0xFF;
 }
 
-int j_live_note(journal_t *j, uint8_t note, uint8_t track, uint32_t lin)
+int jlivenote(JRN *j, uint8_t note, uint8_t track, uint32_t lin)
 {
-    if (!j->lifetime || note >= J_NOTES || !in_seq(lin)) return 0;
-    const uint8_t *p = os_lin(lin);
+    if (!j->lifetime || note >= J_NOTES || !inseq(lin)) return 0;
+    const uint8_t *p = oslin(lin);
     if ((p[0] & 0xF8) != 0x98 || p[2] != note || p[1] != track) return 0;
-    j_record_t r = {R_LIVE, (uint8_t)*jos->seqnum, note, 0, (uint16_t)(lin & 0xFFFF), (uint16_t)((lin >> 16) << 12), {0}};
+    JREC r = {R_LIVE, (uint8_t)*jos->seqnum, note, 0, (uint16_t)(lin & 0xFFFF), (uint16_t)((lin >> 16) << 12), {0}};
     memcpy(r.data, p, EV_LEN);
-    j_queue(j, &r, producer_epoch);
-    j_record_t c = {R_COMPLETE, (uint8_t)*jos->seqnum, note, 0, 0, 0, {p[4], p[5], p[6], 0, 0, 0, 0, 0}};
-    j_queue(j, &c, producer_epoch);
+    jqueue(j, &r, producerep);
+    JREC c = {R_COMPLETE, (uint8_t)*jos->seqnum, note, 0, 0, 0, {p[4], p[5], p[6], 0, 0, 0, 0, 0}};
+    jqueue(j, &c, producerep);
     return 1;
 }

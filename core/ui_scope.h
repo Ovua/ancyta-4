@@ -3,9 +3,9 @@
 #include <stdint.h>
 
 typedef struct {
-    uint8_t notice, live_sequence;
+    uint8_t notice, liveseq;
     uint16_t tick;
-} ui_scope_t;
+} UISCP;
 
 #ifdef __ia16__
 #define OS8(s, o) (*(volatile uint8_t __far *)(((uint32_t)(s) << 16) | (o)))
@@ -24,13 +24,13 @@ typedef struct {
 #define ACK OS8(0x06DF, 0x0005)
 #else
 typedef struct {
-    uint8_t *rec_flags, *pkt, *transport, *seqnum;
+    uint8_t *recflags, *pkt, *transport, *seqnum;
     uint16_t *tick, *owners, *retry, *qover;
     uint16_t *epoch;
     uint8_t *lifetime, *mode, *ack;
-} scope_os_t;
-extern scope_os_t *sos;
-#define REC_FLAGS (*sos->rec_flags)
+} SCPOS;
+extern SCPOS *sos;
+#define REC_FLAGS (*sos->recflags)
 #define PKT(i) (sos->pkt[i])
 #define TRANSPORT (*sos->transport)
 #define SEQNUM (*sos->seqnum)
@@ -44,18 +44,18 @@ extern scope_os_t *sos;
 #define ACK (*sos->ack)
 #endif
 
-void os_draw_at(int row, int col, const char *s);
-void os_draw_counter(void);
-void os_draw_solo(void);
-void os_cursor_save(void);
-void os_cursor_restore(void);
-void os_live_register(void);
+void osdrwat(int row, int col, const char *s);
+void osdrwcntr(void);
+void osdrwsolo(void);
+void oscursv(void);
+void oscurrestore(void);
+void oslivereg(void);
 
-void scope_show(void);
-void scope_idle(void);
-void scope_close(void);
-uint16_t scope_owner_epoch(uint16_t note);
-void scope_live_complete(void);
-void scope_live_retry(void);
+void scpshow(void);
+void scpidle(void);
+void scpclose(void);
+uint16_t scpownep(uint16_t note);
+void scplivedone(void);
+void scplivertry(void);
 
 #endif

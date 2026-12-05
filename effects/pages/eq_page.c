@@ -19,12 +19,12 @@ static const char *const TYPES[6] = {"LO CUT", "LO SHELF", "BELL", "NOTCH", "HI 
 static const uint16_t F12[12] = {1920, 2034, 2155, 2283, 2419, 2563, 2715, 2877, 3048, 3229, 3421, 3624};
 static uint8_t ys[120];
 
-static int has_gain(int t) { return t == 1 || t == 2 || t == 4; }
+static int hasgn(int t) { return t == 1 || t == 2 || t == 4; }
 
 static const char *gtxt(int g, char *b)
 {
     char n[12];
-    snprintf(b, 16, "%sdB", fx_num(g, 1, n));
+    snprintf(b, 16, "%sdB", fxnum(g, 1, n));
     return b;
 }
 
@@ -73,12 +73,12 @@ static int edb(int p)
 
 static void pset(int x, int y)
 {
-    if ((unsigned)x < 240 && (unsigned)y < 64) os_fb()[y * 30 + (x >> 3)] |= (uint8_t)(1 << (x & 7));
+    if ((unsigned)x < 240 && (unsigned)y < 64) osfb()[y * 30 + (x >> 3)] |= (uint8_t)(1 << (x & 7));
 }
 
 static void rect(int x, int y, int w, int h, int xr)
 {
-    uint8_t *fb = os_fb();
+    uint8_t *fb = osfb();
     for (int r = 0; r < h; r++)
         for (int i = 0; i < w; i++) {
             int px = x + i, py = y + r;
@@ -97,23 +97,23 @@ static void node(int i)
     if (y < YT) y = YT;
     if (y > YB - 9) y = YB - 9;
     rect(x, y, 9, 10, 0);
-    os_draw_char(x + 2, y + 1, (char)('1' + i));
+    osdrwchar(x + 2, y + 1, (char)('1' + i));
     if (!bands[i][0]) return;
     if (i == ebd) rect(x, y, 9, 10, 1);
-    else os_draw_key(x, y, 9, 10);
+    else osdrwkey(x, y, 9, 10);
 }
 
-static void eqdraw(fx_page_t *p)
+static void eqdraw(FXPG *p)
 {
     char b[16], n[12];
-    os_draw_clear();
+    osdrwclear();
     static const int HL[5][2] = {{Y0, 2}, {Y0 - 10, 6}, {Y0 + 10, 6}, {Y0 - 21, 6}, {Y0 + 21, 6}};
     for (int i = 0; i < 5; i++)
         for (int x = 0; x < 240; x += HL[i][1]) pset(x, HL[i][0]);
     static const struct { int x; const char *t; } VL[3] = {{56, "100"}, {134, "1k"}, {214, "10k"}};
     for (int i = 0; i < 3; i++) {
         for (int y = YT; y <= YB; y += 3) pset(VL[i].x, y);
-        fx_text(VL[i].x + 2, 46, VL[i].t);
+        fxtxt(VL[i].x + 2, 46, VL[i].t);
     }
     for (int s = 0; s < 120; s++) {
         int y = Y0 - ((edb(s) * 7) >> 6);
@@ -129,47 +129,47 @@ static void eqdraw(fx_page_t *p)
         if (i != ebd) node(i);
     if (ebd < NB) node(ebd);
     if (p->msg) {
-        fx_text(0, 0, "EQ");
-        int x = fx_text(30, 0, p->msg);
+        fxtxt(0, 0, "EQ");
+        int x = fxtxt(30, 0, p->msg);
         if (p->pct >= 0) {
-            x = fx_text(x, 0, fx_num(p->pct, 0, n));
-            os_draw_char(x, 0, '%');
+            x = fxtxt(x, 0, fxnum(p->pct, 0, n));
+            osdrwchar(x, 0, '%');
         }
     } else if (ebd >= NB) {
-        fx_text(0, 0, "OUTPUT GAIN");
-        fx_text(84, 0, gtxt(eqout, b));
-        fx_inv(83, 0, 32, 8);
+        fxtxt(0, 0, "OUTPUT GAIN");
+        fxtxt(84, 0, gtxt(eqout, b));
+        fxinv(83, 0, 32, 8);
     } else {
         int *d = bands[ebd];
-        os_draw_char(0, 0, (char)('1' + ebd));
-        fx_text(EFX[0], 0, TYPES[d[1]]);
-        fx_text(EFX[1], 0, ftxt(d[2], b));
-        fx_text(EFX[2], 0, has_gain(d[1]) ? gtxt(d[3], b) : "--");
-        fx_text(EFX[3], 0, qtxt(d[4], b));
-        fx_text(EFX[4], 0, d[0] ? "ON" : "OFF");
-        fx_inv(EFX[efld] - 1, 0, EFW[efld], 8);
+        osdrwchar(0, 0, (char)('1' + ebd));
+        fxtxt(EFX[0], 0, TYPES[d[1]]);
+        fxtxt(EFX[1], 0, ftxt(d[2], b));
+        fxtxt(EFX[2], 0, hasgn(d[1]) ? gtxt(d[3], b) : "--");
+        fxtxt(EFX[3], 0, qtxt(d[4], b));
+        fxtxt(EFX[4], 0, d[0] ? "ON" : "OFF");
+        fxinv(EFX[efld] - 1, 0, EFW[efld], 8);
     }
     char k2[24];
     snprintf(k2, sizeof k2, "OUT %s", gtxt(eqout, b));
     const char *K[4] = {"PROCESS", p->tslot >= 0 ? "KEEP" : k2, "PLAY/STOP", "BACK"};
     for (int i = 0; i < 4; i++) {
-        os_draw_key(i * 60, 0x37, 60, 9);
-        fx_text(i * 60 + 3, 0x38, K[i]);
+        osdrwkey(i * 60, 0x37, 60, 9);
+        fxtxt(i * 60 + 3, 0x38, K[i]);
     }
-    if (ebd >= NB) fx_inv(61, 0x38, 58, 7);
-    os_draw_flush();
+    if (ebd >= NB) fxinv(61, 0x38, 58, 7);
+    osdrwflush();
 }
 
-void fx_eq_apply(const int16_t *l, const int16_t *r, uint32_t n, int16_t *ol, int16_t *orr)
+void fxeqapl(const int16_t *l, const int16_t *r, uint32_t n, int16_t *ol, int16_t *orr)
 {
-    eq_band_t eb[NB];
+    EQBAND eb[NB];
     for (int i = 0; i < NB; i++)
-        eb[i] = (eq_band_t){bands[i][0], (enum eq_type)bands[i][1], bands[i][2], bands[i][3], bands[i][4]};
-    eq_process(l, n, eb, eqout, ol);
-    if (r) eq_process(r, n, eb, eqout, orr);
+        eb[i] = (EQBAND){bands[i][0], (enum eqtype)bands[i][1], bands[i][2], bands[i][3], bands[i][4]};
+    eqproc(l, n, eb, eqout, ol);
+    if (r) eqproc(r, n, eb, eqout, orr);
 }
 
-void fx_eq_page(fx_page_t *p, fx_sound_t *s)
+void fxeqpg(FXPG *p, FXSND *s)
 {
     p->kind = FX_EQ;
     p->msg = NULL;
@@ -178,32 +178,32 @@ void fx_eq_page(fx_page_t *p, fx_sound_t *s)
     if (!s->present) {
         p->msg = "NO SOUND";
         eqdraw(p);
-        while (!fx_getkey(p)) {}
+        while (!fxgetkey(p)) {}
         return;
     }
     for (;;) {
         eqdraw(p);
         int k;
-        while (!(k = fx_getkey(p))) {}
-        if (k == 0x75 || os_mode_key((uint8_t)k)) {
-            os_voices_release();
-            fx_freetmp(p);
+        while (!(k = fxgetkey(p))) {}
+        if (k == 0x75 || osmodekey((uint8_t)k)) {
+            osvoicesrelease();
+            fxfreetmp(p);
             return;
         }
         p->msg = NULL;
         if ((k >= 0x80 && k <= 0xBF) || k == 0xF3) {
-            os_voices_release();
-            fx_preview(p, s);
+            osvoicesrelease();
+            fxprv(p, s);
             continue;
         }
         if (k == 0x7A) {
-            if (os_voices_sounding()) os_voices_release();
-            else fx_preview(p, s);
+            if (osvoicessounding()) osvoicesrelease();
+            else fxprv(p, s);
             continue;
         }
-        if (k == 0x78) { fx_process(p, s); continue; }
+        if (k == 0x78) { fxproc(p, s); continue; }
         if (k == 0x79) {
-            if (fx_keep(p, s)) return;
+            if (fxkeep(p, s)) return;
             continue;
         }
         if (k >= '1' && k <= '5') { ebd = k - '1'; continue; }
@@ -223,14 +223,14 @@ void fx_eq_page(fx_page_t *p, fx_sound_t *s)
             eqout = v;
         } else {
             int *b = bands[ebd];
-            if (efld == 2 && !has_gain(b[1])) continue;
+            if (efld == 2 && !hasgn(b[1])) continue;
             int idx = efld == 4 ? 0 : efld + 1, v = b[idx] + d;
             if (v < EMIN[efld] || v > EMAX[efld]) continue;
             b[idx] = v;
         }
         p->dirty = 1;
         p->tsdg = 0;
-        os_voices_release();
-        fx_freetmp(p);
+        osvoicesrelease();
+        fxfreetmp(p);
     }
 }

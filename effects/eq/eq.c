@@ -39,16 +39,16 @@ static void tables(void)
 
 static inline int64_t m16(int64_t a, int64_t b) { return (a * b + 0x8000) >> 16; }
 
-typedef struct { int64_t g, a1, c1, c2, aa; int gs, neg, typ; int64_t ic1, ic2; } band_t;
+typedef struct { int64_t g, a1, c1, c2, aa; int gs, neg, typ; int64_t ic1, ic2; } BAND;
 
-static int active(const eq_band_t *b)
+static int active(const EQBAND *b)
 {
-    return b->on && !((b->type == EQ_LO_SHELF || b->type == EQ_BELL || b->type == EQ_HI_SHELF) && b->gain_db == 0);
+    return b->on && !((b->type == EQ_LO_SHELF || b->type == EQ_BELL || b->type == EQ_HI_SHELF) && b->gndb == 0);
 }
 
-static void coefs(const eq_band_t *b, band_t *c)
+static void coefs(const EQBAND *b, BAND *c)
 {
-    int gi = b->gain_db + 12, typ = b->type, g = b->gain_db, qi = b->q_index, k = b->freq_index;
+    int gi = b->gndb + 12, typ = b->type, g = b->gndb, qi = b->qidx, k = b->freqidx;
     int64_t G16 = k < KH ? GTAN[k] : (int64_t)GTAN[k] << 2;
     if (typ == EQ_LO_SHELF) G16 = (G16 * ISQ[gi]) >> 14;
     if (typ == EQ_HI_SHELF) G16 = (G16 * SQ[gi]) >> 14;
@@ -70,16 +70,16 @@ static void coefs(const eq_band_t *b, band_t *c)
     c->ic1 = c->ic2 = 0;
 }
 
-void eq_process(const int16_t *x, size_t n, const eq_band_t bands[4], int out, int16_t *y)
+void eqproc(const int16_t *x, size_t n, const EQBAND bands[4], int out, int16_t *y)
 {
     tables();
-    band_t C[4];
+    BAND C[4];
     int nb = 0;
     for (int i = 0; i < 4; i++) if (active(&bands[i])) coefs(&bands[i], &C[nb++]);
     for (size_t s = 0; s < n; s++) {
         int64_t v0 = (int64_t)x[s] << FB;
         for (int i = 0; i < nb; i++) {
-            band_t *c = &C[i];
+            BAND *c = &C[i];
             if (v0 < -(1 << 25)) v0 = -(1 << 25);
             if (v0 > (1 << 25) - 1) v0 = (1 << 25) - 1;
             int64_t v3 = v0 - c->ic2;

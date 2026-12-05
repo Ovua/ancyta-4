@@ -7,7 +7,7 @@ static int32_t cdc(int32_t v, uint16_t b)
     return (int32_t)(((int64_t)v * b + 0x8000) >> 16);
 }
 
-int dfilter_block(const dfilter_coef_t *c, dfilter_state_t *st, int16_t *x, unsigned n, int *clip)
+int dfilterblk(const DFILTERCF *c, DFILTERSTA *st, int16_t *x, unsigned n, int *clip)
 {
     if (c->k) return -1;
     int32_t s1 = st->s1, s2 = st->s2;
@@ -43,7 +43,7 @@ int dfilter_block(const dfilter_coef_t *c, dfilter_state_t *st, int16_t *x, unsi
     return 0;
 }
 
-int dfilter_preview_limit(int preview, uint32_t *total, int *limited)
+int dfilterprvlim(int preview, uint32_t *total, int *limited)
 {
     *limited = 0;
     if (!preview || *total <= PVN) return 0;

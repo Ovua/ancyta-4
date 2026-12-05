@@ -15,7 +15,7 @@ typedef struct {
     uint8_t type, seq, note, before;
     uint16_t off, seg;
     uint8_t data[8];
-} j_record_t;
+} JREC;
 
 typedef struct {
     uint8_t state, seq, note, track;
@@ -23,52 +23,52 @@ typedef struct {
     uint32_t alias[J_ALIASES];
     uint8_t ev[EV_LEN];
     uint8_t before[EV_LEN];
-    uint8_t has_before, next_alias;
-} j_entry_t;
+    uint8_t hasbefore, nxtalias;
+} JENT;
 
 typedef struct {
     uint16_t id;
     uint32_t addr;
     uint8_t ev[EV_LEN];
     uint8_t valid;
-} j_old_t;
+} JOLD;
 
 typedef struct {
     uint16_t native, active, valid, nextid;
     uint16_t qhead, qtail, qover, requests, notice, noticetime;
-    uint16_t jslot, jseq, lock, epoch, key_epoch, requestseq;
+    uint16_t jslot, jseq, lock, epoch, keyep, requestseq;
     uint8_t lifetime;
-    j_entry_t journal[J_ENTRIES];
-    j_old_t oldmap[J_NOTES];
+    JENT journal[J_ENTRIES];
+    JOLD oldmap[J_NOTES];
     uint16_t pending[J_NOTES];
-    j_record_t queue[J_QUEUE];
+    JREC queue[J_QUEUE];
     uint16_t qepoch[J_QUEUE];
     uint16_t owners[J_NOTES];
     uint8_t before[J_NOTES];
-} journal_t;
+} JRN;
 
 typedef struct {
-    uint8_t *seqnum, *seq_lock_cnt;
+    uint8_t *seqnum, *seqlockcnt;
     uint16_t *tick;
-    uint32_t seq_start, seq_end;
-    uint8_t *note_state, *note_before, *note_kind, *note_aux;
-    uint16_t *note_word;
-} j_os_t;
+    uint32_t seqst, seqend;
+    uint8_t *notesta, *notebefore, *notekind, *noteaux;
+    uint16_t *noteword;
+} JOS;
 
-extern j_os_t *jos;
-extern uint16_t producer_epoch;
-uint8_t *os_lin(uint32_t lin);
-uint16_t os_sync_epoch(void);
+extern JOS *jos;
+extern uint16_t producerep;
+uint8_t *oslin(uint32_t lin);
+uint16_t ossyncep(void);
 
-uint32_t j_linear(uint16_t off, uint16_t seg);
-void j_init(journal_t *j);
-void j_clear(journal_t *j);
-int j_queue(journal_t *j, const j_record_t *r, uint16_t epoch);
-void j_key(journal_t *j);
-void j_idle(journal_t *j);
-int j_undo(journal_t *j);
-void j_run(journal_t *j, int gate);
-void j_before_note(journal_t *j, uint8_t note);
-int j_live_note(journal_t *j, uint8_t note, uint8_t track, uint32_t lin);
+uint32_t jlinear(uint16_t off, uint16_t seg);
+void jinit(JRN *j);
+void jclear(JRN *j);
+int jqueue(JRN *j, const JREC *r, uint16_t epoch);
+void jkey(JRN *j);
+void jidle(JRN *j);
+int jundo(JRN *j);
+void jrun(JRN *j, int gate);
+void jbeforenote(JRN *j, uint8_t note);
+int jlivenote(JRN *j, uint8_t note, uint8_t track, uint32_t lin);
 
 #endif

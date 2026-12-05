@@ -38,15 +38,15 @@ static int32_t *phases(int L, int M, int T, double beta, double cut)
     return P;
 }
 
-int msv_tune_compensation(enum msv_grade g) { return GR[g][2]; }
+int msvtunecompensation(enum msvgrade g) { return GR[g][2]; }
 
-size_t msv_output_length(size_t n, enum msv_grade g) { return n * GR[g][0] / GR[g][1]; }
+size_t msvoutlen(size_t n, enum msvgrade g) { return n * GR[g][0] / GR[g][1]; }
 
-size_t msv_resample(const int16_t *x, size_t n, enum msv_grade g, int16_t *y)
+size_t msvrsmp(const int16_t *x, size_t n, enum msvgrade g, int16_t *y)
 {
     int L = GR[g][0], M = GR[g][1], T = GR[g][3];
     int32_t *P = phases(L, M, T, 7.5, 0.85);
-    size_t no = msv_output_length(n, g);
+    size_t no = msvoutlen(n, g);
     long Dly = (long)(L * T) / 2;
     for (size_t k = 0; k < no; k++) {
         long u = (long)k * M + Dly, i = u / L;

@@ -10,24 +10,24 @@
 #define MAXON 255
 #define MAXCUT 512
 
-typedef struct { int D, cs, cp, fp, f, Lo; } tsq_t;
-static const tsq_t QP[3] = {
+typedef struct { int D, cs, cp, fp, f, Lo; } TSQ;
+static const TSQ QP[3] = {
     {256, 16, 16, 32, 8, 256},
     {512, 16, 32, 128, 8, 1024},
     {512, 8, 32, 256, 4, 1024},
 };
 
 static int16_t WIN[HS_MAX];
-static int win_ready;
+static int winready;
 
-static void win_init(void)
+static void wininit(void)
 {
-    if (win_ready) return;
+    if (winready) return;
     for (int i = 0; i < HS_MAX; i++) {
         int v = (int)(32768.0 * (1.0 - cos(M_PI * (i + 0.5) / HS_MAX)) / 2.0);
         WIN[i] = (int16_t)(v > 32767 ? 32767 : v);
     }
-    win_ready = 1;
+    winready = 1;
 }
 
 static inline int16_t xfv(int p, int f, int w)
@@ -53,7 +53,7 @@ static int64_t sad(const int16_t *x, long p, long r, int n, int step, int64_t be
     return s;
 }
 
-size_t ts_attacks(const int16_t *x, size_t n, uint32_t *pos, size_t max)
+size_t tsattacks(const int16_t *x, size_t n, uint32_t *pos, size_t max)
 {
     size_t nb = n / 256, cnt = 0;
     if (!nb) return 0;
@@ -87,7 +87,7 @@ size_t ts_attacks(const int16_t *x, size_t n, uint32_t *pos, size_t max)
     return cnt;
 }
 
-static size_t cuts_drums(const int16_t *x, size_t n, uint32_t *res, int minlen)
+static size_t cutsdrums(const int16_t *x, size_t n, uint32_t *res, int minlen)
 {
     size_t nb = n / 256, cnt = 0;
     int32_t mx = 0;
@@ -129,18 +129,18 @@ static size_t cuts_drums(const int16_t *x, size_t n, uint32_t *res, int minlen)
 typedef struct {
     int16_t *out;
     size_t len;
-} sink_t;
+} SINK;
 
 static int seg(const int16_t *x, long length, long a, long b, long n, int L, int q,
-               sink_t *o_, int16_t *tail, int tl, long guard, int frm, int to,
+               SINK *snk, int16_t *tail, int tl, long guard, int frm, int to,
                const uint32_t *ons, size_t non)
 {
     int Hs = L / 2;
-    const tsq_t *P = &QP[q];
+    const TSQ *P = &QP[q];
     int D = P->D < Hs / 2 ? P->D : Hs / 2;
     int Lo = P->Lo < Hs ? P->Lo : Hs;
     int Lc = Lo, ws = HS_MAX / Lo;
-    long o = 0, prev = -1, last_on = -1;
+    long o = 0, prev = -1, laston = -1;
     size_t ki = 0;
     int16_t *fr = malloc(sizeof(int16_t) * (Hs + Lo + XF + 8));
     int16_t *pend = malloc(sizeof(int16_t) * (Lo + 8));
@@ -154,7 +154,7 @@ static int seg(const int16_t *x, long length, long a, long b, long n, int L, int
                 long T = ((long)ons[ki] * frm) / to;
                 if (o + Hs / 2 <= T && T < o + Hs + Hs / 2) {
                     p = imax(0, imin((long)ons[ki] - (T - o), length - L));
-                    last_on = ons[ki];
+                    laston = ons[ki];
                     ki++;
                 }
             }
@@ -166,7 +166,7 @@ static int seg(const int16_t *x, long length, long a, long b, long n, int L, int
             long ref = prev + Hs;
             long lo = imax(imax(a - (a > XF ? XF : 0), nom - D), guard);
             long hi = imin(length - L, nom + D);
-            if (last_on >= 0) lo = imax(lo, last_on + TA);
+            if (laston >= 0) lo = imax(lo, laston + TA);
             if (ki < non && (long)ons[ki] - L + TP >= lo) hi = imin(hi, (long)ons[ki] - L + TP);
             if (hi < lo || ref + Lc > length) {
                 p = imax(imin(nom, length - L), 0);
@@ -200,8 +200,8 @@ static int seg(const int16_t *x, long length, long a, long b, long n, int L, int
                 long e = Lo < m ? Lo : m;
                 for (long i = 0; i < e; i++) if (i < r) fr[i] = xfv(pend[i], fr[i], WIN[i * ws]);
             }
-            memcpy(o_->out + o_->len, fr, sizeof(int16_t) * r);
-            o_->len += r;
+            memcpy(snk->out + snk->len, fr, sizeof(int16_t) * r);
+            snk->len += r;
             memcpy(tail, fr + r, sizeof(int16_t) * XF);
             free(fr); free(pend);
             return XF;
@@ -209,39 +209,39 @@ static int seg(const int16_t *x, long length, long a, long b, long n, int L, int
         for (long i = 0; i < Hs + Lo; i++) fr[i] = p + i < length ? x[p + i] : 0;
         if (prev < 0) {
             for (int i = 0; i < tl; i++) fr[i] = xfv(tail[i], fr[i], WIN[(i * HS_MAX) / tl]);
-            memcpy(o_->out + o_->len, fr, sizeof(int16_t) * Hs);
+            memcpy(snk->out + snk->len, fr, sizeof(int16_t) * Hs);
         } else {
-            for (int i = 0; i < Lo; i++) o_->out[o_->len + i] = xfv(pend[i], fr[i], WIN[i * ws]);
-            memcpy(o_->out + o_->len + Lo, fr + Lo, sizeof(int16_t) * (Hs - Lo));
+            for (int i = 0; i < Lo; i++) snk->out[snk->len + i] = xfv(pend[i], fr[i], WIN[i * ws]);
+            memcpy(snk->out + snk->len + Lo, fr + Lo, sizeof(int16_t) * (Hs - Lo));
         }
-        o_->len += Hs;
+        snk->len += Hs;
         memcpy(pend, fr + Hs, sizeof(int16_t) * Lo);
         prev = p;
         o += Hs;
     }
 }
 
-size_t ts_output_length(size_t n, int from_bpm, int to_bpm)
+size_t tsoutlen(size_t n, int frombpm, int tobpm)
 {
-    return ((uint64_t)n * from_bpm + to_bpm / 2) / to_bpm;
+    return ((uint64_t)n * frombpm + tobpm / 2) / tobpm;
 }
 
-size_t ts_stretch(const int16_t *x, size_t n, int from_bpm, int to_bpm,
-                  enum ts_mode mode, enum ts_quality q, int16_t *out)
+size_t tsstr(const int16_t *x, size_t n, int frombpm, int tobpm,
+                  enum tsmode mode, enum tsquality q, int16_t *out)
 {
-    win_init();
-    int frm = from_bpm, to = to_bpm;
-    size_t n_out = ts_output_length(n, frm, to);
+    wininit();
+    int frm = frombpm, to = tobpm;
+    size_t nout = tsoutlen(n, frm, to);
     uint32_t *cuts = malloc(sizeof(uint32_t) * (MAXCUT + 2));
     size_t nc;
-    if (mode == TS_DRUMS) nc = cuts_drums(x, n, cuts, 4096);
+    if (mode == TS_DRUMS) nc = cutsdrums(x, n, cuts, 4096);
     else { cuts[0] = 0; nc = 1; }
     cuts[nc++] = (uint32_t)n;
     uint32_t ons[MAXON];
     size_t non = 0;
-    if (q == TS_HIGH && mode == TS_MUSIC) non = ts_attacks(x, n, ons, MAXON);
-    sink_t sk;
-    sk.out = malloc(sizeof(int16_t) * (n_out + 8192));
+    if (q == TS_HIGH && mode == TS_MUSIC) non = tsattacks(x, n, ons, MAXON);
+    SINK sk;
+    sk.out = malloc(sizeof(int16_t) * (nout + 8192));
     sk.len = 0;
     int16_t tail[XF];
     int tl = 0;
@@ -249,13 +249,13 @@ size_t ts_stretch(const int16_t *x, size_t n, int from_bpm, int to_bpm,
     for (size_t i = 0; i + 1 < nc; i++) {
         long a = cuts[i], b = cuts[i + 1];
         long A = ((long)a * frm) / to;
-        long B = i < nc - 2 ? ((long)b * frm) / to : (long)n_out;
+        long B = i < nc - 2 ? ((long)b * frm) / to : (long)nout;
         int Ls = 2048;
         while (Ls > 256 && Ls > b - a) Ls /= 2;
         long guard = (mode == TS_DRUMS && i > 0) ? a + 512 : 0;
         tl = seg(x, (long)n, a, b, B - A, Ls, q, &sk, tail, tl, guard, frm, to, ons, non);
     }
-    size_t m = sk.len < n_out ? sk.len : n_out;
+    size_t m = sk.len < nout ? sk.len : nout;
     memcpy(out, sk.out, sizeof(int16_t) * m);
     free(sk.out);
     free(cuts);

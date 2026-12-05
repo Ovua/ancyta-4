@@ -2,14 +2,14 @@
 #include <stdio.h>
 #include <string.h>
 
-kp_digit_result_t kp_fade_digit(fade_entry_t *f, int key, uint8_t hsel)
+KPDIGRES kpfadedig(FADEENT *f, int key, uint8_t hsel)
 {
     if (key == 0x5E) return KD_UP;
     if (key < '0' || key > '9' || hsel > 1) return KD_PASS;
     unsigned d = (unsigned)(key - '0');
-    uint16_t now = os_tick;
-    uint16_t gap = (uint16_t)(now - f->last_tick);
-    f->last_tick = now;
+    uint16_t now = ostick;
+    uint16_t gap = (uint16_t)(now - f->lasttick);
+    f->lasttick = now;
     uint32_t v = (gap > 150 || hsel != f->func) ? 0 : f->ms;
     f->func = hsel;
     v = v * 10 + d;
@@ -17,18 +17,18 @@ kp_digit_result_t kp_fade_digit(fade_entry_t *f, int key, uint8_t hsel)
     f->ms = (uint16_t)v;
     if (v > 5000) v = 5000;
     unsigned i = 0;
-    while (v > envelope_ms[i]) i++;
-    if (i && (uint16_t)(v - envelope_ms[i - 1]) < (uint16_t)(envelope_ms[i] - v)) i--;
+    while (v > envelopems[i]) i++;
+    if (i && (uint16_t)(v - envelopems[i - 1]) < (uint16_t)(envelopems[i] - v)) i--;
     f->target = (uint8_t)i;
     f->pending = 1;
-    f->set_tick = os_tick;
+    f->settick = ostick;
     return KD_WHEEL;
 }
 
-uint8_t kp_fade_value(fade_entry_t *f, int value, int step)
+uint8_t kpfadeval(FADEENT *f, int value, int step)
 {
     int v;
-    if (f->pending && (f->pending = 0, (uint16_t)(os_tick - f->set_tick) <= 10)) v = f->target;
+    if (f->pending && (f->pending = 0, (uint16_t)(ostick - f->settick) <= 10)) v = f->target;
     else {
         v = value + step;
         if (v < 0) v = 0;
@@ -36,7 +36,7 @@ uint8_t kp_fade_value(fade_entry_t *f, int value, int step)
     return (uint8_t)(v > 100 ? 100 : v);
 }
 
-uint8_t *kp_sound_record(sound_fades_t *s, uint8_t slot, uint32_t length, int *fresh)
+uint8_t *kpsndrec(SNDFADES *s, uint8_t slot, uint32_t length, int *fresh)
 {
     slot &= 0x7F;
     *fresh = s->sig[slot] != length;
@@ -47,10 +47,10 @@ uint8_t *kp_sound_record(sound_fades_t *s, uint8_t slot, uint32_t length, int *f
     return s->rec[slot];
 }
 
-void kp_pad_takes_sound(sound_fades_t *s, uint8_t *note, uint8_t sound, uint32_t length)
+void kppadtakessnd(SNDFADES *s, uint8_t *note, uint8_t sound, uint32_t length)
 {
     int fresh;
-    uint8_t *r = kp_sound_record(s, sound, length, &fresh);
+    uint8_t *r = kpsndrec(s, sound, length, &fresh);
     if (fresh) {
         note[0x0C] = 0;
         return;
@@ -60,7 +60,7 @@ void kp_pad_takes_sound(sound_fades_t *s, uint8_t *note, uint8_t sound, uint32_t
     note[0x0D] = 0;
 }
 
-const char *kp_disk_line4(preview_status_t st, int code, char buf[40])
+const char *kpdiskline4(PRVSTAT st, int code, char buf[40])
 {
     switch (st) {
     case PV_NO_MEMORY: return "Preview: no new sound in memory";
@@ -71,45 +71,45 @@ const char *kp_disk_line4(preview_status_t st, int code, char buf[40])
     }
 }
 
-int kp_is_snd(const char *name)
+int kpissnd(const char *name)
 {
     const char *z = memchr(name, 0, 20);
     return z && z - name >= 3 && !memcmp(z - 3, "SND", 3);
 }
 
-void kp_assign_start(assign_t *a, uint8_t sound)
+void kpasgst(ASG *a, uint8_t sound)
 {
     a->sound = sound;
     a->state = ASG_WAITING;
 }
 
-int kp_assign_note_on(assign_t *a, int live, int seq_running, uint8_t note, uint8_t pad_reg, uint8_t bank_reg)
+int kpasgnoteon(ASG *a, int live, int seqrunning, uint8_t note, uint8_t padreg, uint8_t bankreg)
 {
-    if (a->state != ASG_WAITING || !live || seq_running) return 0;
+    if (a->state != ASG_WAITING || !live || seqrunning) return 0;
     a->note = note;
     a->state = ASG_TAKEN;
-    a->pad = pad_reg & 0x0F;
-    a->bank = (bank_reg >> 4) & 3;
+    a->pad = padreg & 0x0F;
+    a->bank = (bankreg >> 4) & 3;
     return 1;
 }
 
-int kp_assign_voice_blocked(const assign_t *a, int live, int seq_running, uint8_t note)
+int kpasgvoiceblocked(const ASG *a, int live, int seqrunning, uint8_t note)
 {
-    if (!live || seq_running) return 0;
+    if (!live || seqrunning) return 0;
     if (a->state == ASG_WAITING) return 1;
     return a->state == ASG_TAKEN && note == a->note;
 }
 
-int kp_assign_poll(assign_t *a, int on_actions, int key_pending, uint8_t *program, sound_fades_t *sf, uint32_t length, int (*play)(int))
+int kpasgpoll(ASG *a, int onactions, int keypend, uint8_t *program, SNDFADES *sf, uint32_t length, int (*play)(int))
 {
     if (a->state == ASG_IDLE) return 0;
-    if (!on_actions) {
+    if (!onactions) {
         a->state = ASG_IDLE;
         return 0;
     }
     if (a->state == ASG_TAKEN) {
         a->state = ASG_SHOWN;
-        a->tick = os_tick;
+        a->tick = ostick;
         unsigned i = (unsigned)(uint8_t)(a->note - 35);
         if (i >= 64) {
             a->state = ASG_IDLE;
@@ -118,19 +118,19 @@ int kp_assign_poll(assign_t *a, int on_actions, int key_pending, uint8_t *progra
         uint8_t *n = program + 0x3E + i * 24;
         if (n[0] != a->sound) {
             n[0] = a->sound;
-            kp_pad_takes_sound(sf, n, a->sound, length);
+            kppadtakessnd(sf, n, a->sound, length);
         }
         play((int8_t)a->sound);
         return 1;
     }
-    if (a->state == ASG_SHOWN && (key_pending || (uint16_t)(os_tick - a->tick) >= 200)) {
+    if (a->state == ASG_SHOWN && (keypend || (uint16_t)(ostick - a->tick) >= 200)) {
         a->state = ASG_IDLE;
         return 1;
     }
     return 0;
 }
 
-const char *kp_assign_title(const assign_t *a, char buf[40])
+const char *kpasgtitle(const ASG *a, char buf[40])
 {
     if (a->state == ASG_WAITING) return "HIT A PAD TO ASSIGN";
     if (a->state == ASG_SHOWN) {
@@ -140,10 +140,10 @@ const char *kp_assign_title(const assign_t *a, char buf[40])
     return "EDIT SOUND / ACTIONS";
 }
 
-const char *kp_rec_arm_left(int clean) { return clean ? "------------ " : "============ "; }
-const char *kp_rec_arm_right(int clean) { return clean ? " -----------" : " ==========="; }
+const char *kprecarmleft(int clean) { return clean ? "------------ " : "============ "; }
+const char *kprecarmright(int clean) { return clean ? " -----------" : " ==========="; }
 
-int kp_main_nav(int field, int key, int *nf)
+int kpmainnav(int field, int key, int *nf)
 {
     if (key == 0x21) {
         if (field <= 7) *nf = 18;
@@ -159,13 +159,13 @@ int kp_main_nav(int field, int key, int *nf)
     return 0;
 }
 
-int kp_mode_key(uint8_t k)
+int kpmodekey(uint8_t k)
 {
     static const uint8_t M[9] = {0x4D, 0x4C, 0x46, 0x47, 0x4F, 0x48, 0x45, 0x4E, 0x44};
     return memchr(M, k, 9) != NULL;
 }
 
-int kp_effect_name(const char *src, const char cc[2], int (*exists)(const char *), char out[17])
+int kpfxnm(const char *src, const char cc[2], int (*exists)(const char *), char out[17])
 {
     for (unsigned n = 1; n <= 999; n++) {
         int room = n < 10 ? 12 : n < 100 ? 11 : 10;
@@ -178,7 +178,7 @@ int kp_effect_name(const char *src, const char cc[2], int (*exists)(const char *
     return -1;
 }
 
-void kp_r55_name(char *name)
+void kpr55nm(char *name)
 {
     size_t n = strlen(name);
     if (n < 6) return;
@@ -191,7 +191,7 @@ void kp_r55_name(char *name)
     memmove(d, s, strlen(s) + 1);
 }
 
-int kp_resampling_index(const uint8_t *list, int count, uint16_t shown)
+int kpresamplingidx(const uint8_t *list, int count, uint16_t shown)
 {
     for (int i = 0; i < count; i++)
         if ((uint16_t)(0x4800 + list[i] * 0x24) == shown) return i;

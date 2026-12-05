@@ -8,14 +8,14 @@
 #define RYS 12
 #define BY 54
 
-uint8_t song_fb[64 * 30];
+uint8_t songfb[64 * 30];
 static int gx1, gy1, gx2, gy2;
 static char lbl[24];
 
 static int pxa(int x, int y, uint8_t **p, uint8_t *m)
 {
     if ((unsigned)x >= 240 || (unsigned)y >= 64) return -1;
-    *p = song_fb + y * 30 + (x >> 3);
+    *p = songfb + y * 30 + (x >> 3);
     *m = (uint8_t)(0x80 >> (x & 7));
     return 0;
 }
@@ -80,12 +80,12 @@ static void gchar(int x, int y, char c)
 {
     if (x > 235 || y > 57) return;
     if ((uint8_t)c < 0x20 || (uint8_t)c > 0x7F) c = '?';
-    const uint8_t *g = song_font + (c - 0x20) * 7;
-    uint8_t *p = song_fb + y * 30 + (x >> 3);
+    const uint8_t *g = songfont + (c - 0x20) * 7;
+    uint8_t *p = songfb + y * 30 + (x >> 3);
     for (int r = 0; r < 7; r++, p += 30) {
         uint16_t w = (uint16_t)((g[r] & 0x1F) << 11) >> (x & 7);
         p[0] |= (uint8_t)(w >> 8);
-        if (p < song_fb + 30 * 64 - 1) p[1] |= (uint8_t)w;
+        if (p < songfb + 30 * 64 - 1) p[1] |= (uint8_t)w;
     }
 }
 
@@ -101,20 +101,20 @@ static const char *fmtn(unsigned v, int digits, char *buf)
     return buf;
 }
 
-void song_fill1(song_t *s, int q)
+void songfill1(SONGST *s, int q)
 {
     char n[17];
-    os_seq_name(q, -1, n);
+    osseqnm(q, -1, n);
     if (!memcmp(n, "(unused)        ", 16)) memset(s->names[q], ' ', 16);
     else memcpy(s->names[q], n, 16);
 }
 
-void song_fill_names(song_t *s)
+void songfillnames(SONGST *s)
 {
-    for (int q = 1; q <= MAXS; q++) song_fill1(s, q);
+    for (int q = 1; q <= MAXS; q++) songfill1(s, q);
 }
 
-static void mkname(const song_t *s, int q)
+static void mkname(const SONGST *s, int q)
 {
     memcpy(lbl, s->names[q], 16);
     int n = 16;
@@ -130,7 +130,7 @@ static void lcat(const char *t)
     lbl[n < 22 ? n : 22] = 0;
 }
 
-static void dtitle(song_t *s)
+static void dtitle(SONGST *s)
 {
     char b[12];
     int x = gtext(0, 0, 240, "SONG");
@@ -150,7 +150,7 @@ static void dtitle(song_t *s)
         mkname(s, s->cur);
         if (!(lbl[0] == 'S' && lbl[1] == 'E' && lbl[2] == 'Q' && lbl[5] == 0)) gtext(x, 0, 180, lbl);
     }
-    unsigned t = os_tempo_tenths;
+    unsigned t = ostmpotenths;
     snprintf(lbl, sizeof lbl, "%u.%u BPM", t / 10 % 1000, t % 10);
     int w = (int)strlen(lbl) * 6;
     gtext(240 - w + 1, 0, 240, lbl);
@@ -165,14 +165,14 @@ static void dtitle(song_t *s)
     rect(R_XOR);
 }
 
-static void druler(song_t *s)
+static void druler(SONGST *s)
 {
     char b[12];
     gtext(0, 10, X0, "SEQ");
     unsigned bar = s->vbar;
     for (int x = X0; x <= 240 - 18 && bar <= MAXBAR; x += s->bpb, bar++) gtext(x + 1, 10, 240, fmtn(bar, 3, b));
     if (s->cur != 0x80 + s->song) return;
-    uint16_t now = song_nowbar();
+    uint16_t now = songnowbar();
     s->lastnow = now;
     if (now < s->vbar) return;
     unsigned x = (unsigned)(now - s->vbar) * s->bpb + X0;
@@ -184,11 +184,11 @@ static void druler(song_t *s)
     rect(R_XOR);
 }
 
-static void dblock(song_t *s, int idx, int top)
+static void dblock(SONGST *s, int idx, int top)
 {
-    song_block_t *b = &s->items[idx];
+    SONGBLK *b = &s->items[idx];
     char nb[12];
-    uint32_t w = (uint32_t)(song_itlen(s, b) ? song_itlen(s, b) : 1) * s->bpb;
+    uint32_t w = (uint32_t)(songitlen(s, b) ? songitlen(s, b) : 1) * s->bpb;
     if (w > 0xFFFF) w = 0xFFFF;
     int32_t xs = (int32_t)((int16_t)(b->bar - s->vbar)) * s->bpb + X0;
     int32_t xe = xs + (int32_t)w - 1;
@@ -212,7 +212,7 @@ static void dblock(song_t *s, int idx, int top)
     if (!s->tsel && idx == s->sel) rect(R_XOR);
 }
 
-static void drows(song_t *s)
+static void drows(SONGST *s)
 {
     char b[12];
     if (!s->nrows) {
@@ -240,7 +240,7 @@ static void key(int x1, int x2, const char *t)
     gtext((x2 - x1 - w + 1) / 2 + x1, BY + 2, x2, t);
 }
 
-static void dbottom(song_t *s)
+static void dbottom(SONGST *s)
 {
     char b[12];
     gy1 = BY;
@@ -264,7 +264,7 @@ static void dbottom(song_t *s)
             gtext(3, BY + 2, 118, "NAME: < > WHEEL");
             return;
         }
-        song_block_t *bl = song_selected(s);
+        SONGBLK *bl = songsel(s);
         if (!bl) return;
         int x = gtext(3, BY + 2, 118, "SEQ:");
         x = gtext(x, BY + 2, 118, fmtn(bl->seq, 2, b)) + 6;
@@ -286,43 +286,43 @@ static void dbottom(song_t *s)
     key(180, 239, "BACK");
 }
 
-void song_draw(song_t *s)
+void songdrw(SONGST *s)
 {
-    memset(song_fb, 0, sizeof song_fb);
+    memset(songfb, 0, sizeof songfb);
     dtitle(s);
     druler(s);
     drows(s);
     dbottom(s);
-    os_lcd_graphic(!s->gmode);
+    oslcdgraphic(!s->gmode);
     s->gmode = 1;
 }
 
-static unsigned nvis(const song_t *s) { return (240 - X0) / s->bpb; }
+static unsigned nvis(const SONGST *s) { return (240 - X0) / s->bpb; }
 
-void song_fixview(song_t *s)
+void songfixview(SONGST *s)
 {
-    uint16_t len = song_contlen(s, s->cur);
+    uint16_t len = songcontlen(s, s->cur);
     s->bpb = len > 4 ? 26 : 52;
     unsigned nv = nvis(s);
-    song_block_t *b;
+    SONGBLK *b;
     if (len <= nv) s->vbar = 1;
-    else if ((b = song_selected(s)) != NULL) {
+    else if ((b = songsel(s)) != NULL) {
         if (b->bar < s->vbar) s->vbar = b->bar;
         else if (b->bar >= s->vbar + nv) s->vbar = (uint16_t)(b->bar - nv + 1);
     }
     int mx = s->nrows > NVR ? s->nrows - NVR : 0;
     if (s->vrow > mx) s->vrow = (uint8_t)mx;
-    if ((b = song_selected(s)) == NULL) return;
-    int r = song_rowof(s, b->seq);
+    if ((b = songsel(s)) == NULL) return;
+    int r = songrowof(s, b->seq);
     if (r == 0xFF) return;
     if (r < s->vrow) s->vrow = (uint8_t)r;
     else if (r >= s->vrow + NVR) s->vrow = (uint8_t)(r - NVR + 1);
 }
 
-int song_nowview(song_t *s)
+int songnowview(SONGST *s)
 {
     if (s->cur != 0x80 + s->song) return 0;
-    uint16_t now = song_nowbar();
+    uint16_t now = songnowbar();
     if (now >= s->vbar && now < s->vbar + nvis(s)) return 0;
     s->vbar = now;
     return 1;

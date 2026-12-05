@@ -2,12 +2,12 @@
 #define ANCYTA_DELAY_TEMPO_H
 #include <stdint.h>
 
-typedef struct { uint8_t vol, pan; uint16_t time_ms; uint8_t fdbk, note; } delay_t;
+typedef struct { uint8_t vol, pan; uint16_t tmms; uint8_t fdbk, note; } DLYCFG;
 
-int tempo_tenths(uint16_t base, uint16_t factor);
-int delay_ms(int note_value, int tempo_tenths);
-const char *delay_note_name(int note_value);
-int delay_preset(int preset, delay_t out[3]);
-const char *delay_preset_name(int preset);
+int tmpotenths(uint16_t base, uint16_t factor);
+int dlyms(int noteval, int tmpotenths);
+const char *dlynotenm(int noteval);
+int dlypre(int preset, DLYCFG out[3]);
+const char *dlyprenm(int preset);
 
 #endif
