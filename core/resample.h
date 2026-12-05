@@ -30,8 +30,8 @@ typedef struct {
     int16_t st[2][7][4];
 } RSFLT;
 
-extern const int16_t RS_S950[3][5];
-extern const int16_t RS_SP1200[4][5];
+extern const int16_t s950coef[3][5];
+extern const int16_t sp1200coef[4][5];
 
 uint16_t ostick(void);
 uint16_t oswheelcnt(void);
