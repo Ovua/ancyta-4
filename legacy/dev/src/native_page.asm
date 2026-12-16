@@ -1,2 +1,0 @@
-native_page:
- jmp 0x6c00:0x80
