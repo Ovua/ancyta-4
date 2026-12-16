@@ -345,7 +345,7 @@ size_t tsstr(const int16_t *x, size_t n, int frombpm, int tobpm,
 
         tl = segment(&s, a, b, upto - from, l, &qset[q], &snk, tail, tl, guard);
     }
-
+    //gcc to asm fix
     m = snk.len < nout ? snk.len : nout;
     memcpy(out, snk.out, sizeof(int16_t) * m);
     free(snk.out);
