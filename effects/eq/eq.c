@@ -137,7 +137,7 @@ static void setup(const EQBAND *b, BAND *c)
     }
 }
 
-/* one state variable filter per band; HICUT takes the lowpass, the rest mix the bandpass back */
+// one state variable filter per band 
 static int64_t band(BAND *c, int64_t v)
 {
     int64_t v1, v2, w;
