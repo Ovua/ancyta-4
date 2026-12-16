@@ -66,7 +66,7 @@ int asgpoll(ASG *a, int onactions, int keypend, uint8_t *pgm, SNDFADES *sf,
     }
     if (a->state != ASG_TAKEN)
         return 0;
-
+ // fixed
     a->state = ASG_SHOWN;
     a->tick = ostick;
     i = a->note - FIRSTNOTE;
