@@ -40,21 +40,9 @@ The build is reproducible: the output is checked bit for bit (CRC32) against the
 
 The first module compiled with gcc-ia16 (`core/ui_scope.c`) was run against T4Z2 in the emulator: LCD, variables and sequence identical at every step, Step Edit UNDO suite 19/19. Hardware test in progress.
 
-## Milestones
 
-| Date (2026) | |
-| --- | --- |
-| 6 Oct | First waveform drawn from sample memory on the MPC 3000 (proof of concept) |
-| 7-27 Oct | Edit Sound editor, time stretch, BPM detection, chop (DEV1-DEV72) |
-| 27 Oct - 2 Nov | New wave editor, manual chop, effects (R01-R54), then the R55 base |
-| 7-9 Nov | REC ARM live sampling from MAIN, note UNDO |
-| 12 Nov | SONG mode |
-| 13-28 Nov | Effects module (4-band EQ, REVERB, TIME STRETCH), fades, ASSIGN, DISK preview |
-| 29 Nov | Every open bug in the list closed |
-| Dec | T4Z2 release; first module compiled from C for the V53; T4Z3: MAIN runs from EPROM |
 
 ## Version
-
-T4Z3. See `CHANGELOG.md`.
+T4Z3. 
 
 Contact: 90systems.com
