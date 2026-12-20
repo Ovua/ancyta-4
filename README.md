@@ -1,5 +1,7 @@
+### THIS REPO IS STILL BEING UPDATED. 
+
+
 # ANCYTA 4.0
-### THIS REPO IS BEING UPDATED. 
 
 New OS for the Akai MPC 3000. It runs on the original hardware from two 2 Mbit EPROMs (even / odd) and adds sound editing, chop, effects, REC ARM live sampling, song mode, mute groups and many workflow changes to the base OS.
 
